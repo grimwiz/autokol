@@ -595,9 +595,9 @@ int autokol_effectStatGain(stat s)
 	return round(gain);
 }
 
-// A bump raises the floor to one over our stat without buffs (user, 2026-11-22), and never more than 3 over what the
+// A bump raises the floor to one over our stat without buffs (user, 2026-11-22), and never more than 5 over what the
 // zone wanted before (autokol_statNeededFor) (user, 2026-11-28: "leaping up by 52 stat points is unreasonable", "cap
-// gate increase at 3 points", "the raise by 3 means 3 more than it was, irrelevant to stats"). seen, autoscend's figure from before the fight,
+// gate increase at 3 points", "the raise by 3 means 3 more than it was, irrelevant to stats", "change 3 to 5"). seen, autoscend's figure from before the fight,
 // had none of the effects the fight itself gave, so only the effects that raise the stat come off it: Beaten Up's
 // -50% and a poison's loss, gained in the fight, were taken off as well and pushed it up. On 2026-11-26 autogrim lost
 // to a black adder at 117 Muscle (105+12) and came away Beaten Up and Really Quite Poisoned; the Black Forest's floor
@@ -607,7 +607,7 @@ void autokol_raiseStatFloor(location loc, string why, int seen)
 {
 	int ours = max(autokol_gateStatNow(), get_property("_autokol_gateStat").to_int());
 	int seenGear = seen > 0 ? seen - autokol_effectStatGain(my_primestat()) : 0;
-	int floor = min(max(seenGear, ours) + 1, autokol_statNeededFor(loc) + 3);
+	int floor = min(max(seenGear, ours) + 1, autokol_statNeededFor(loc) + 5);
 	autokol_setStatFloor(loc, floor, why, "one over ours, without buffs");
 }
 
