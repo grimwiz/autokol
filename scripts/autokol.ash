@@ -1,0 +1,971 @@
+script "autokol.ash";
+since r29000;
+import <autoscend.ash>
+import <autokol/autokol_tasks.ash>
+import <autokol/autokol_upgrade.ash>
+
+// autostart: plays the lives autoscend won't start on its own (design: KOL Helper designs/autokol.md).
+//
+// autoscend aborts unless the character knows both Saucestorm (Sauceror) and Cannelloni Cocoon (Pastamancer), see
+// auto_meetsMinimumRequirements() in auto_util.ash. A new account is a Seal Clubber with neither, so the first lives
+// need this:
+//   life 1  Seal Clubber (the only class at creation)  ->  free the King
+//   life 2  Sauceror                                    ->  learn Saucestorm to perm it
+//   life 3  Pastamancer                                 ->  learn Cannelloni Cocoon to perm it
+// From then on autoscend runs by itself.
+//
+// autoscend already does the start-of-account jobs (the guild test, the council quests), so autostart only fills the
+// gaps:
+//   - the missing-skills check: autoscend's own override, the day-only _auto_im_cool_with_dying_a_lot = -1
+//   - the Toot Oriole: on a new account it is a tutorial, which autoscend doesn't know. Skipping it finishes the quest
+//     and hands over everything the lessons would have (gear, a tent, an oven, a cocktail shaker, fruit and booze).
+//   - the starting items: the tent is the dwelling, the oven and shaker go in the campground, the nest egg and the
+//     certificate are usable
+//   - the first familiar: buy a terrarium and hatch the mosquito larva the level 2 quest leaves you
+// Once the King is freed it stops and says so: Valhalla isn't automated yet.
+//
+// autostart runs autoscend's day itself (autokol_play, below): autoscend's own setup, then its task loop one turn at a
+// time with autokol's work between turns, then its bedtime. autoscend is imported, not changed: where autokol needs a
+// different decision it supplies its own script for that hook, such as autokol_choice.ash for choice adventures.
+
+boolean essentialsKnown()
+{
+	return have_skill($skill[Saucestorm]) && have_skill($skill[Cannelloni Cocoon]);
+}
+
+// A new account's Toot Oriole is a tutorial with six lessons and a skip button ("Forget this Toot Oriole nonsense"),
+// then a confirmation. Skipping finishes questM05Toot. An ascended character gets the letter instead, which autoscend's
+// tootOriole() handles, so leave that to it.
+void skipTutorial()
+{
+	// Only a new account has the tutorial. On 2026-11-26 (ascension 110) this visit gave grimwiz the letter, KoLmafia
+	// marked questM05Toot finished on getting it, and tootOriole() then returned without reading it: the council gave no
+	// quests all day ("Some mail to read, perhaps?") and level 8 came with every level quest unstarted.
+	if(my_ascensions() > 0 || get_property("questM05Toot") == "finished")
+	{
+		return;
+	}
+	string page = visit_url("tutorial.php?action=toot");
+	if(!page.contains_text("skiptutorial"))
+	{
+		return;
+	}
+	print("autostart: skipping the Toot Oriole's tutorial.", "blue");
+	visit_url("tutorial.php?action=skiptutorial");
+	visit_url("tutorial.php?action=confirmskip");
+	cli_execute("refresh quests");		// mafia doesn't notice the quest finishing on its own
+	if(get_property("questM05Toot") != "finished")
+	{
+		abort("autostart: skipped the Toot Oriole's tutorial, but the quest isn't finished. The council quests need it.");
+	}
+	visit_url("council.php");
+}
+
+// The tutorial's items: the tent becomes the dwelling, the oven and shaker are campground items for cooking and
+// cocktails, and the nest egg and certificate are usable.
+void useStarterItems()
+{
+	foreach it in $items[Newbiesport&trade; tent, E-Z Cook&trade; oven, My First Shaker&trade;, nest egg, Certificate of Participation]
+	{
+		if(item_amount(it) > 0)
+		{
+			print("autostart: using " + it + ".", "blue");
+			use(item_amount(it), it);
+		}
+	}
+}
+
+// The first familiar: the level 2 council quest pays 500 Meat and lets you keep the mosquito larva, but hatching it
+// needs a Familiar-Gro Terrarium (General Store, 500 Meat), which autoscend doesn't buy. Anyone who owns a familiar
+// already has a terrarium.
+void hatchFirstFamiliar()
+{
+	if(item_amount($item[mosquito larva]) == 0 || have_familiar($familiar[Mosquito]))
+	{
+		return;
+	}
+	if(get_property("questL02Larva") != "finished")
+	{
+		return;		// the council still wants the larva
+	}
+	boolean ownsFamiliar = false;
+	foreach fam in $familiars[]
+	{
+		if(have_familiar(fam))
+		{
+			ownsFamiliar = true;
+			break;
+		}
+	}
+	if(!ownsFamiliar)
+	{
+		item terrarium = $item[Familiar-Gro&trade; Terrarium];
+		if(item_amount(terrarium) == 0)
+		{
+			if(my_meat() < npc_price(terrarium))
+			{
+				print("autostart: can't afford a terrarium (" + npc_price(terrarium) + " Meat) to hatch the mosquito larva yet.", "blue");
+				return;
+			}
+			print("autostart: buying a terrarium to hatch the mosquito larva.", "blue");
+			buy(1, terrarium);
+		}
+		use(1, terrarium);
+	}
+	print("autostart: hatching the mosquito larva.", "blue");
+	use(1, $item[mosquito larva]);
+}
+
+// A run that aborted mid-fight leaves the fight open, and then every page autoscend loads at the start redirects to it
+// ("charsheet.php: redirected to a fight page"), so it stops before doing anything. Finish the fight first. Losing it
+// only means Beaten Up, which autoscend rests off.
+boolean fightOpen()
+{
+	string page = visit_url("main.php");
+	return current_round() > 0 || page.contains_text("fight.php") || page.contains_text("Combat!");
+}
+
+void finishLeftoverFight()
+{
+	if(!fightOpen())
+	{
+		return;
+	}
+	print("autostart: a fight was left open by the last run, finishing it.", "blue");
+	run_combat();
+}
+
+
+// What happened in one turn of autoscend's loop, read from the session log (user, 2026-11-19): what dropped, and what
+// else helps to debug a turn or decide on the next one.
+record autokol_turn
+{
+	boolean found;		// a new turn to report on
+	int turn;			// the adventure's turn number, 0 for a turn without one
+	string loc;
+	string encounter;
+	string choice;		// "choice/option: text" for a non-combat
+	string result;		// won, lost, ran away or ""
+	int rounds;
+	int dealt;			// damage done to the monster
+	int taken;			// hit points lost
+	int hitRounds;		// rounds in which we damaged the monster: 1 is a single-hit kill
+	int[int] roundDealt;	// damage done to the monster, by round
+	string[int] roundAction;	// our action in each round: "attack" or the skill's name (its damage shows the next round)
+	int weapon;			// the weapon worn for the turn (item id), from autoscend's equipment line
+	int hitStat;		// our buffed hit stat for that weapon (Moxie for a ranged one, else Muscle) before the turn
+	int defence;		// the monster's defence as the fight began, from autoscend's "auto_combat initialized" line
+	string monster;		// the monster's name from that line ("Encounter:" can add "the")
+	int healed;			// hit points gained during the adventure (a familiar's heal, in a fight)
+	int mainstat;		// our buffed main stat before the turn, from autoscend's status line ("mus: 42+17."), 0 if none
+	int meat;
+	int levels;
+	int rests;			// turns spent resting in the dwelling before the adventure (a free rest repeats the turn number)
+	int[item] drops;	// what the fight dropped or the non-combat gave
+	string effects;
+	string notes;		// autoscend's decisions for the turn: its [INFO] and [WARNING] lines before the adventure
+};
+
+int numberIn(string s)
+{
+	return create_matcher("[^0-9]", s).replace_all("").to_int();
+}
+
+// One turn's part of the session log.
+autokol_turn parseTurn(string section)
+{
+	autokol_turn t;
+	t.found = true;
+	boolean deciding = false;	// between the turn's status block and the pre-adventure script
+	boolean adventure = false;	// from "[N] location" to the post-adventure script
+	boolean crafting = false;	// the next item acquired was made, not dropped
+	boolean escaped = false;	// the fight's last round line so far is our runaway ("casts RETURN!")
+	int lastHitRound = -1;		// the last round we damaged the monster in
+	boolean[int] restTurns;		// the rests' turn numbers: a free rest shares the next turn's
+	int mus = 0;
+	int mox = 0;
+	foreach i, raw in split_string(section, "\n")
+	{
+		string line = create_matcher("\r$", raw).replace_all("");
+		// autoscend starting again after an abort: its greeting and setup aren't decisions for a turn
+		if(line.contains_text("time to explode!")) { deciding = false; t.notes = ""; continue; }
+		if(line.contains_text("Delay between adventures")) { deciding = true; continue; }
+		if(line.contains_text("Starting preadventure script")) { deciding = false; continue; }
+		matcher stats = create_matcher("mus: (\\d+)\\+(\\d+)\\. mys: (\\d+)\\+(\\d+)\\. mox: (\\d+)\\+(\\d+)", line);
+		if(stats.find())
+		{
+			int g = my_primestat() == $stat[Muscle] ? 1 : (my_primestat() == $stat[Mysticality] ? 3 : 5);
+			t.mainstat = stats.group(g).to_int() + stats.group(g + 1).to_int();
+			mus = stats.group(1).to_int() + stats.group(2).to_int();
+			mox = stats.group(5).to_int() + stats.group(6).to_int();
+		}
+		matcher worn = create_matcher("\\bweapon=\\[(.*?)\\]\\.", line);
+		if(worn.find()) t.weapon = worn.group(1).to_item().to_int();
+		if(deciding && (line.starts_with("> [INFO] ") || line.starts_with("> [WARNING] ")))
+		{
+			t.notes += (t.notes == "" ? "" : " | ") + line.substring(line.index_of("] ") + 2);
+			continue;
+		}
+		matcher adv = create_matcher("^\\[(\\d+)\\] (.*)$", line);
+		if(adv.find())
+		{
+			if(adv.group(2) == "Rest in your dwelling")
+			{
+				restTurns[adv.group(1).to_int()] = true;		// a rest: not the turn's adventure
+				continue;
+			}
+			// crafting that takes a turn is logged with the turn's number too ("[694] Cook 1 wad of dough + 1 soda water";
+			// in autogrim's and grimwiz's logs only Cook, Mix and Smith): not an adventure
+			if(create_matcher("^[A-Z][A-Za-z-]+ \\d+ ", adv.group(2)).find())
+			{
+				continue;
+			}
+			t.turn = adv.group(1).to_int();
+			t.loc = adv.group(2);
+			adventure = true;
+			continue;
+		}
+		if(!adventure) continue;
+		if(line.contains_text("Running auto_post_adv")) { adventure = false; continue; }
+		matcher began = create_matcher("auto_combat initialized fighting \\[(.*)\\]: atk = -?\\d+\\. def = (-?\\d+)", line);
+		if(began.find())
+		{
+			t.monster = began.group(1);
+			t.defence = began.group(2).to_int();
+		}
+		matcher acted = create_matcher("(?i)^Round (\\d+): " + my_name() + " (attacks!|casts (.*)!)$", line);
+		if(acted.find())
+		{
+			if(acted.group(2).to_lower_case() == "attacks!")
+			{
+				t.roundAction[acted.group(1).to_int()] = "attack";
+			}
+			else if(acted.group(3).to_skill() != $skill[none])	// not our runaway ("casts RETURN!")
+			{
+				t.roundAction[acted.group(1).to_int()] = acted.group(3).to_skill().to_string();
+			}
+		}
+		if(line.starts_with("Encounter: ")) t.encounter = line.substring(11);
+		else if(line.starts_with("Took choice ")) t.choice = line.substring(12);
+		else if(line.contains_text("wins the fight")) t.result = "won";
+		else if(line.contains_text("You lose the fight") || line.contains_text("slink away")) t.result = "lost";
+		matcher round = create_matcher("^Round (\\d+): ", line);
+		if(round.find())
+		{
+			t.rounds = max(t.rounds, round.group(1).to_int());
+			escaped = line.contains_text("casts RETURN!");
+		}
+		matcher hit = create_matcher("^Round (\\d+): .* takes (\\d+) damage", line);
+		if(hit.find())
+		{
+			t.dealt += hit.group(2).to_int();
+			t.roundDealt[hit.group(1).to_int()] += hit.group(2).to_int();
+			// a delayed hit (a mortar shell) lands in the same round as the next one: still one hit's worth
+			if(hit.group(1).to_int() != lastHitRound) t.hitRounds += 1;
+			lastHitRound = hit.group(1).to_int();
+		}
+		matcher hurt = create_matcher("You lose (\\d+) hit points?", line);
+		if(hurt.find())
+		{
+			t.taken += hurt.group(1).to_int();
+		}
+		matcher healed = create_matcher("You gain (\\d+) hit points?", line);
+		if(healed.find()) t.healed += healed.group(1).to_int();
+		matcher meat = create_matcher("You gain ([0-9,]+) Meat", line);
+		if(meat.find()) t.meat += numberIn(meat.group(1));
+		if(line.contains_text("You gain a Level") || line.contains_text("You gain some Levels")) t.levels += 1;
+		// KoLmafia's crafting is logged as a recipe ("Combine 1 batskin belt + 1 skull of the Bonerdagon"), then what it
+		// made: that's not a drop
+		if(create_matcher("^[A-Z][A-Za-z-]+ \\d+ .+ \\+ \\d+ ", line).find()) { crafting = true; continue; }
+		matcher gotEffect = create_matcher("You acquire an effect: (.*?)( \\(\\d+\\))?$", line);
+		if(gotEffect.find()) { t.effects += (t.effects == "" ? "" : ", ") + gotEffect.group(1); continue; }
+		item got = $item[none];
+		int n = 0;
+		matcher one = create_matcher("You acquire an item: (.*)$", line);
+		matcher many = create_matcher("You acquire (.*) \\((\\d+)\\)$", line);
+		if(one.find()) { got = one.group(1).to_item(); n = 1; }
+		else if(many.find()) { got = many.group(1).to_item(); n = many.group(2).to_int(); }
+		if(n == 0) continue;
+		if(crafting) crafting = false;
+		else t.drops[got] += n;
+	}
+	// a lost fight leaves no line of its own: the rounds just stop, with our HP at 0, and Beaten Up. A runaway that
+	// worked also just stops, straight after it; one that failed is followed by the monster's next hit. A fight an item
+	// ends also just stops, so only Beaten Up makes it a loss (user, 2026-11-27, after grimwiz's short writ of habeas
+	// corpus ended a pygmy witch lawyer fight in round 1 on turn 483, which read as a loss and raised the Hidden Office
+	// Building's floor to 206): anything else with no win is "ended".
+	if(t.rounds > 0 && t.result == "")
+	{
+		if(contains_text(", " + t.effects + ",", ", Beaten Up,")) t.result = "lost";
+		else t.result = escaped ? "ran away" : "ended";
+	}
+	foreach n in restTurns
+	{
+		if(n != t.turn) t.rests += 1;		// a paid rest took a turn of its own
+	}
+	remove t.drops[$item[none]];
+	t.hitStat = weapon_type(t.weapon.to_item()) == $stat[Moxie] ? mox : mus;
+	return t;
+}
+
+// autostart prints this before each turn of autoscend's loop, so a turn is everything from the last one to the end of
+// today's log.
+string TURN_MARK = "autostart: next turn, from turn ";
+
+// The turn since the last mark, once: _autokol_logPos holds where that mark was.
+autokol_turn lastTurn()
+{
+	autokol_turn t;
+	string[int] logs = session_logs(1);
+	if(count(logs) == 0) return t;
+	string log = logs[0];
+	int start = log.last_index_of(TURN_MARK);
+	if(start < 0 || start.to_string() == get_property("_autokol_logPos")) return t;
+	set_property("_autokol_logPos", start);
+	return parseTurn(log.substring(start));
+}
+
+// This turn's log: today's session log from the last TURN_MARK, or "" before the first.
+string autokol_thisTurnLog()
+{
+	string[int] logs = session_logs(1);
+	if(count(logs) == 0) return "";
+	int start = logs[0].last_index_of(TURN_MARK);
+	return start < 0 ? "" : logs[0].substring(start);
+}
+
+// autoscend giving up a fight counts as losing it (user, 2026-11-26: "count it as a lost fight and bump the gate").
+// Its last-resort combat stage logs "Uh oh, I'm having trouble in combat." and, a round later if that didn't work,
+// aborts with "Could not handle monster, sorry", leaving the fight open. That stopped autogrim's day twice on
+// 2026-11-26 against a fleaman in Vanya's Castle (hit stat 107 against defence 56-67), and as it wasn't a loss the
+// zone's floor never rose. Here: the turn stopped with a fight open and that warning in this turn's log, so the zone's
+// floor goes up as for a loss, the zone goes on the task's record so the gate holds the task, and the driver runs
+// again (finishLeftoverFight ends the open fight). The same abort at the same turn again isn't worked around.
+boolean autokol_noteGaveUpFight()
+{
+	location loc = my_location();
+	string task = get_property("_autokol_currentTask");
+	if(loc == $location[none] || !fightOpen()) return false;
+	if(!autokol_thisTurnLog().contains_text("Uh oh, I'm having trouble in combat.")) return false;
+	string key = my_turncount() + "@" + loc + "@gaveup";
+	if(get_property("_autokol_lastAbort") == key) return false;
+	set_property("_autokol_lastAbort", key);
+	remove_property("_autokol_currentTask");
+	if(task != "") autokol_noteTaskZone(task, loc);
+	autokol_raiseStatFloor(loc, "autoscend gave up a fight there (\"Could not handle monster\"), which counts as a loss", 0);
+	return true;
+}
+
+// A fight with no zone that autoscend gave up, such as bedtime's free fights: try it, pass or fail, and move on (user,
+// 2026-11-26: "there is no downside to trying a free fight, just do it, pass or fail, and move on"). On 2026-11-26
+// autogrim's bedtime fought the Science Tent's Eldritch Tentacle (fightScienceTentacle), did 4-6 a hit, and autoscend
+// gave up, which stopped the day with 2 adventures and bedtime's nightcap left. No zone means no floor to raise;
+// finishLeftoverFight ends the fight on the run again, and the fight's day flag (_eldritchTentacleFought here) keeps
+// autoscend from trying it again. The same give-up at the same turn again isn't worked around.
+boolean autokol_noteGaveUpFreeFight()
+{
+	if(!fightOpen()) return false;
+	if(!autokol_thisTurnLog().contains_text("Uh oh, I'm having trouble in combat.")) return false;
+	string key = my_turncount() + "@" + get_property("lastEncounter") + "@freefight";
+	if(get_property("_autokol_lastAbort") == key) return false;
+	set_property("_autokol_lastAbort", key);
+	print("autokol: autoscend gave up a fight with no zone (" + get_property("lastEncounter") + "), so autokol finishes it, pass or fail, and plays on.", "blue");
+	return true;
+}
+
+// autoscend stops when it finds no restore it would use ("couldnt determine an effective restoration mechanism", then
+// "Aborting due to restore failure"). autokol farms the HP instead and plays on (user, 2026-11-26: "autokol can always
+// hp farm, there is never a good reason to stop"): on 2026-11-26 autogrim stopped there at 268/295 HP with 911 Meat and
+// 27 adventures left, after the war outfit's mall pieces. _autokol_hpFarmToFull has autokol_lowHpDecide farm the best
+// farm location, with regen gear and the regen pet, until we're full. A second such stop with no turn between ends the
+// day, as for the other aborts.
+boolean autokol_noteRestoreFailure()
+{
+	if(!autokol_thisTurnLog().contains_text("Aborting due to restore failure")) return false;
+	string key = my_turncount() + "@restore";
+	if(get_property("_autokol_lastAbort") == key) return false;
+	set_property("_autokol_lastAbort", key);
+	remove_property("_autokol_currentTask");
+	set_property("_autokol_hpFarmToFull", true);
+	print("autokol: autoscend found no restore it would use at " + my_hp() + "/" + my_maxhp() + " HP, so autokol farms HP until we're full.", "blue");
+	return true;
+}
+
+string dropsText(int[item] drops)
+{
+	string s = "";
+	foreach it, n in drops s += (s == "" ? "" : ", ") + (n > 1 ? n + " " : "") + it;
+	return s;
+}
+
+// One line in the session log and one row in data/autokol_turns_<name>_<ascension>_<day>.txt for each turn.
+void reportTurn(autokol_turn t)
+{
+	string what = (t.rests > 0 ? "rested " + t.rests + " turn(s) for HP, then " : "")
+		+ (t.turn == 0 ? "no adventure" : "turn " + t.turn + " at " + t.loc + ": " + t.encounter
+		+ (t.choice != "" ? " (choice " + t.choice + ")" : "")
+		+ (t.result != "" ? ", " + t.result + " in " + t.rounds + " rounds (dealt " + t.dealt + ", took " + t.taken + ")" : "")
+		+ (t.meat > 0 ? ", +" + t.meat + " Meat" : "")
+		+ (t.levels > 0 ? ", gained a level" : "")
+		+ (count(t.drops) > 0 ? "; drops: " + dropsText(t.drops) : "")
+		+ (t.effects != "" ? "; effects: " + t.effects : ""));
+	print("autostart: " + what + (t.notes != "" ? ". autoscend: " + t.notes : ""), "blue");
+	string file = "autokol_turns_" + my_name() + "_" + my_ascensions() + "_" + my_daycount() + ".txt";
+	string[int] rows;
+	file_to_map(file, rows);
+	rows[count(rows)] = t.turn + "\t" + t.loc + "\t" + t.encounter + "\t" + t.choice + "\t" + t.result + "\t" + t.rounds
+		+ "\t" + t.dealt + "\t" + t.taken + "\t" + t.meat + "\t" + t.levels + "\t" + dropsText(t.drops) + "\t" + t.effects
+		+ "\t" + create_matcher("\t", t.notes).replace_all(" ") + "\t" + t.rests;
+	map_to_file(rows, file);
+}
+
+// Why the upgrade check is due, or "" when it isn't: the day's first turn, 10 turns since the last one, a new need in the
+// maximizer statement, or a part it was waiting for (autokol_watchItems) has just dropped (user, 2026-11-19). Not a new
+// level any more (user, 2026-11-23: "we need to move away from one per level to one every 10 turns").
+string checkDue(int[item] drops)
+{
+	if(get_property("_autokol_checkDue").to_boolean()) return "the day's first turn";
+	string need = get_property("_autokol_needAdded");
+	if(need != "")
+	{
+		remove_property("_autokol_needAdded");
+		return need;		// the maximizer statement has a new need, which the upgrade check scores gear for
+	}
+	if(my_turncount() >= get_property("_autokol_lastCheckTurn").to_int() + 10) return "10 turns since the last check";
+	foreach i, id in split_string(get_property("autokol_watchItems"), ",")
+	{
+		item it = id.to_int().to_item();
+		if(it != $item[none] && (drops contains it)) return it + " dropped";
+	}
+	return "";
+}
+
+// Stops the day here (the turn limit, or autoscend making no progress). Day-only, and the driver clears it when the
+// next session starts.
+void halt(string why)
+{
+	set_property("_autokol_halt", true);
+	print("autostart: stopping: " + why + ".", "blue");
+}
+
+// Bedtime has run: its nightcap takes drunkenness over the liver's limit (user, 2026-11-19).
+boolean bedtimeDone()
+{
+	return my_inebriety() > inebriety_limit();
+}
+
+// The jobs autoscend doesn't do, once a day.
+void startDay()
+{
+	if(essentialsKnown())
+	{
+		print("autostart: Saucestorm and Cannelloni Cocoon are known, so autoscend runs as usual.", "blue");
+	}
+	else
+	{
+		// autoscend's own override for its missing-skills check. It's a day-only property, so set it every day.
+		print("autostart: " + my_class() + " without Saucestorm and Cannelloni Cocoon, so autoscend is told to run anyway.", "blue");
+		set_property("_auto_im_cool_with_dying_a_lot", "-1");
+	}
+	skipTutorial();
+	useStarterItems();
+	hatchFirstFamiliar();
+	// The steel organ is on by default (user, 2026-11-28: "enable auto_getSteelOrgan by default in autokol"): autoscend's
+	// LX_steelOrgan runs only with auto_getSteelOrgan set, and an account autokol starts never has it (autogrim's Azazel
+	// quest sat started with the setting unset). autoscend sets auto_getSteelOrgan from the player's preference,
+	// auto_getSteelOrgan_initialize, at the start of each ascension, so both are set when unset: the preference for the
+	// lives to come, and this life's setting. A value the player set, true or false, is left as it is; autoscend turns
+	// this life's off itself once the organ is had, or for a class that can't use one.
+	if(get_property("auto_getSteelOrgan_initialize") == "") set_property("auto_getSteelOrgan_initialize", true);
+	if(get_property("auto_getSteelOrgan") == "")
+	{
+		print("autostart: auto_getSteelOrgan isn't set, so it's turned on: autoscend gets the steel organ.", "blue");
+		set_property("auto_getSteelOrgan", true);
+	}
+	set_property("_autokol_checkDue", true);
+	set_property("_autokol_dayStarted", true);
+}
+
+// autokol's work before each turn of autoscend's loop: report the last turn and sell what it dropped, run the upgrade
+// check when it's due, and stop at the turn limit or when autoscend keeps making no adventure. False stops the day.
+boolean autokol_betweenTurns()
+{
+	autokol_turn last = lastTurn();
+	if(last.found) autokol_noteStuck(autokol_thisTurnLog());	// a quest check that refused us for want of gear
+	autokol_applyNeeds();	// before the upgrade check, which scores gear with the statement
+	autokol_safeFarmZones();	// rechecked every 10 turns and after a level, so the list follows our stats and gear
+	if(last.found)
+	{
+		reportTurn(last);
+		sellDrops(last.drops);
+		boolean tower = autokol_inTower();	// no zone records in the tower, which is autoscend's (autokol_inTower)
+		// a fight autokol stalled for the pet (autokol_stallCombat): its rounds say nothing about how fast we kill, so
+		// only the pet's heal is recorded
+		boolean stalled = get_property("_autokol_stalledFight").to_boolean();
+		remove_property("_autokol_stalledFight");
+		if(stalled && last.result != "")
+		{
+			autokol_notePetHeal(my_familiar(), last.result, last.healed, last.hitRounds);
+		}
+		else if(last.result != "")
+		{
+			if(!tower) autokol_noteHitFloor(last.loc.to_location(), last.encounter.to_monster(), last.dealt, last.result);
+			if(!tower) autokol_noteLostFight(last.loc.to_location(), last.result, last.mainstat);
+			autokol_noteAttackRounds(last.roundAction, last.roundDealt, last.rounds, last.result, last.weapon.to_item(),
+				last.hitStat - last.defence, last.monster.to_monster(), last.defence > 0 && last.hitStat > 0);
+			if(!tower) autokol_noteFreeFight(last.loc.to_location(), last.result, last.rounds, last.taken - last.healed);
+			if(!tower) autokol_noteOneHitRecord(last.loc.to_location(), last.encounter.to_monster(), last.result, last.hitRounds);
+			if(!tower) autokol_noteOneHitFight(last.loc.to_location(), last.result, last.hitRounds);	// after the record it reads
+			autokol_notePetHeal(my_familiar(), last.result, last.healed, last.hitRounds);	// the familiar it was fought with, until the next pre-adventure
+		}
+		if(last.turn > 0 && !tower)
+		{
+			autokol_noteRests(last.loc.to_location(), last.rests, last.mainstat);
+		}
+		// a free action is fine now and then, and autoscend releases its softblocks one loop at a time without a turn
+		// (four, then the power-level one, on 2026-11-22); thirty loops in a row without an adventure means something's wrong
+		int idle = last.turn == 0 ? get_property("_autokol_idleTurns").to_int() + 1 : 0;
+		set_property("_autokol_idleTurns", idle);
+		if(idle >= 30)
+		{
+			halt("autoscend made no adventure in " + idle + " turns in a row (see the log above for why)");
+			return false;
+		}
+	}
+	int stopAt = get_property("_autokol_stopAtTurn").to_int();
+	if(stopAt > 0 && my_turncount() >= stopAt)
+	{
+		remove_property("_autokol_stopAtTurn");
+		halt("reached turn " + stopAt);
+		return false;
+	}
+	string why = checkDue(last.drops);
+	if(why != "")
+	{
+		print("autostart: running the upgrade check (" + why + ").", "blue");
+		autokol_upgrade();
+		set_property("_autokol_checkDue", false);
+		set_property("_autokol_lastCheckTurn", my_turncount());
+		remove_property("_autokol_lastLevel");		// no longer used
+	}
+	// Deaths are part of how autokol works: it pushes on, fails, falls back to get what it lacked and tries again, with
+	// autoscend tuned for other uses (user, 2026-11-20). autoscend counts every beaten-up this life and aborts past 10, so
+	// a death in autokol's loop is taken back off the count: _autokol_beatenUpCount is the count when autoscend was
+	// handed the last turn. Checked here rather than straight after the turn, so a turn that aborted is covered too.
+	string handedOver = get_property("_autokol_beatenUpCount");
+	int counted = get_property("auto_beatenUpCount").to_int();
+	if(handedOver != "" && counted > handedOver.to_int())
+	{
+		print("autostart: beaten up " + (counted - handedOver.to_int()) + " time(s) last turn; taking it off autoscend's count ("
+			+ counted + " back to " + handedOver + ").", "blue");
+		set_property("auto_beatenUpCount", handedOver);
+	}
+	set_property("_autokol_beatenUpCount", get_property("auto_beatenUpCount").to_int());
+	print(TURN_MARK + my_turncount() + ".", "blue");
+	return true;
+}
+
+// autoscend's auto_begin up to its task loop, copied from autoscend.ash (grimwiz/autoscend tim, e5a83ffa). The one change
+// is the choice script. Keep it in step with autoscend's.
+void autokol_begin()
+{
+	auto_settings();
+
+	if(get_auto_attack() != 0)
+	{
+		boolean shouldUnset = user_confirm("You have an auto attack enabled. This can cause issues. Would you like us to disable it? Will default to 'No' in 30 seconds.", 30000, false);
+		if(shouldUnset)
+		{
+			set_auto_attack(0);
+		}
+		else
+		{
+			auto_log_warning("Okay, but the warranty is off.", "red");
+		}
+	}
+
+	if(in_community() || in_gyou())
+	{
+		abort(`{my_path().to_string()} is no longer supported.`);
+	}
+
+	if (in_bad_moon())
+	{
+		boolean nope = user_confirm("Bad moon is not a thing we will ever support even if you can somehow meet the scripts minimum requirements. Do you understand?");
+		string failure = (nope ? "Just no." : "Even if you don't understand, it's still no.");
+		abort(failure);
+	}
+
+	if (!auto_meetsMinimumRequirements())
+	{
+		auto_log_warning("Minimum skill requirements to run autoscend are not met.", "red");
+		if(get_property("_auto_im_cool_with_dying_a_lot").to_int() == -1)
+		{
+			auto_log_warning("Don't come crying to us when you get beat up.", "red");
+		}
+		else
+		{
+			auto_log_warning("Aborting to avoid dying a lot and making very little progress. To override:", "red");
+			auto_log_warning("set _auto_im_cool_with_dying_a_lot = -1", "red");
+			abort();
+		}
+	}
+
+	LX_handleIntroAdventures(); // handle early non-combats in challenge paths.
+	cli_execute("refresh all");
+
+	if(to_string(my_class()) == "Astral Spirit")
+	{
+		# my_class() can report Astral Spirit even though it is not a valid class....
+		//workaround for this bug specifically https://kolmafia.us/showthread.php?25579
+		abort("Mafia thinks you are an astral spirit. Type \"logout\" in gCLI and then log back in afterwards. as this is needed to fix this and identify what your class actually is");
+	}
+
+	auto_log_info("Hello " + my_name() + ", time to explode!");
+	auto_log_info("This is version: " + git_info("autoscend").commit + " Mafia: " + get_revision());
+	auto_log_info("This is day " + my_daycount() + ".");
+	auto_log_info("Turns played: " + my_turncount() + " current adventures: " + my_adventures());
+	auto_log_info("Current Ascension: " + my_path().name);
+	auto_log_info("You have: " + banishSources() + " banish sources, " + freeRunSources() + " free-run sources, " +
+	freeKillSources() + " free kill sources, " + instaKillSources() + " insta-kill sources, " + yellowRaySources() +
+	" yellow ray sources, " + copySources() + " copy sources, and " + sniffSources() + " sniff sources.");
+
+	backupSetting("promptAboutCrafting", 0);
+	backupSetting("requireBoxServants", false);
+	backupSetting("breakableHandling", 4);
+	backupSetting("trackLightsOut", false);
+	backupSetting("autoSatisfyWithCloset", false);
+	backupSetting("autoSatisfyWithCoinmasters", true);
+	backupSetting("autoSatisfyWithNPCs", true);
+	backupSetting("removeMalignantEffects", false);
+	backupSetting("autoAntidote", 0);
+	backupSetting("dontStopForCounters", true);
+	backupSetting("maximizerCombinationLimit", "100000");
+	backupSetting("afterAdventureScript", "scripts/autoscend/auto_post_adv.ash");
+	backupSetting("choiceAdventureScript", "scripts/autokol/autokol_choice.ash");	// autokol: its choice script, which hands on to autoscend's
+	backupSetting("betweenBattleScript", "scripts/autokol/autokol_pre_adv.ash");	// autokol: its pre-adventure script, which hands on to autoscend's
+	backupSetting("recoveryScript", "");
+	backupSetting("counterScript", "");
+	if (!get_property("auto_disableExcavator").to_boolean())
+	{
+		backupSetting("spadingScript", "excavator.js");
+	}
+	backupSetting("hpAutoRecovery", -0.05);
+	backupSetting("hpAutoRecoveryTarget", -0.05);
+	backupSetting("mpAutoRecovery", -0.05);
+	backupSetting("mpAutoRecoveryTarget", -0.05);
+	// KoLmafia restores MP before any skill cast that lacks it, whatever the targets above, using these lists. Sleeping
+	// on the clan sofa or resting at the campground (once free rests are gone) costs adventures: run 99 spent 4 turns
+	// on the sofa to cast Cannelloni Cocoon. autoscend uses free rests itself.
+	foreach prop in $strings[hpAutoRecoveryItems, mpAutoRecoveryItems]
+	{
+		string kept = "";
+		foreach i, option in split_string(get_property(prop), ";")
+		{
+			if(option != "sleep on your clan sofa" && option != "rest at your campground" && option != "")
+			{
+				kept += (kept == "" ? "" : ";") + option;
+			}
+		}
+		if(kept != get_property(prop))
+		{
+			backupSetting(prop, kept);
+		}
+	}
+	backupSetting("manaBurningTrigger", -0.05);
+	backupSetting("manaBurningThreshold", -0.05);
+	backupSetting("autoAbortThreshold", -0.05);
+	backupSetting("currentMood", "apathetic");
+	backupSetting("logPreferenceChange", "true");
+	backupSetting("logPreferenceChangeFilter", "maximizerMRUList,testudinalTeachings,auto_maximize_current");
+	backupSetting("maximizerMRUSize", 0); // shuts the maximizer spam up!
+	backupSetting("allowNonMoodBurning", true); // required to be true for burn cli cmd to work properly
+	backupSetting("lastChanceThreshold", 1); // burn command will always use last chance skill, if we have no active buffs
+	backupSetting("lastChanceBurn",""); // clear default mana burn skill so mafia doesn't attempt to cast a skill we don't currently have
+
+	string charpane = visit_url("charpane.php");
+	if(contains_text(charpane, "<hr width=50%><table"))
+	{
+		auto_log_info("Switching off Compact Character Mode, will resume during bedtime");
+		set_property("auto_priorCharpaneMode", 1);
+		visit_url("account.php?am=1&pwd=&action=flag_compactchar&value=0&ajax=0", true);
+	}
+
+	initializeSettings(); // sets properties (once) for the entire run (all paths).
+	pathDroppedCheck();		//detects path changing. such as due to being dropped. and reinitialize appropriate settings
+
+	initializeSession(); // sets properties for the current session (should all be reset when we're done)
+
+	if(my_familiar() == $familiar[Stooper] && pathAllowsChangingFamiliar())
+	{
+		auto_log_info("Avoiding stooper stupor...", "blue");
+		familiar fam = (is100FamRun() ? get_property("auto_100familiar").to_familiar() : findNonRockFamiliarInTerrarium());
+		use_familiar(fam);
+	}
+
+	// =================================================
+	// Actually doing stuff should start from here down.
+	// =================================================
+
+	resetMaximize(); // initializeDay calls equipBaseline for some reason so this is needed until it is refactored.
+	initializeDay(my_daycount());
+	handlePulls(my_daycount());
+
+	dailyEvents(); // All once-per-day stuff (which doesn't spend adventures) should go in here
+}
+
+// Seals at bedtime (user, 2026-11-22: "meat spent on seals should be equivalent or better than spending on better food
+// and having stats by fighting"). Vanilla bedtime summons up to 5 seals a day for their stats while it has 4,500 Meat
+// (auto_bedtime.ash), buying each one's figurine and candles. The same Meat spent on better food buys turns at a turn's
+// value (autokol_turnValue), and each turn is a fight's stats, so a seal is worth it when its stats, in fights, times a
+// turn's value is at least what it costs. Only stats are counted for the turns: they also bring Meat and quest progress.
+// On 2026-11-22 an armored seal (1,425 Meat) gave grimwiz 35 Muscle substats against 29 from an ordinary fight.
+float autokol_sealFights = 35.0 / 29.0;	// a seal's stats, in ordinary fights
+
+// What the seal vanilla bedtime would summon next costs, at the guild store's price: the figurine and the candles it buys.
+// The ancient seal (day 1) has its figurine made from a hermit trade, so only its candles are counted.
+int autokol_sealCost()
+{
+	int candle = npc_price($item[seal-blubber candle]);
+	if(my_daycount() == 1 && my_level() >= 6 && isHermitAvailable()) return 3 * candle;
+	if(my_level() >= 9) return npc_price($item[figurine of an armored seal]) + 10 * candle;
+	if(my_level() >= 5) return npc_price($item[figurine of a Cute Baby Seal]) + 5 * candle;
+	return npc_price($item[figurine of a Wretched-Looking Seal]) + candle;
+}
+
+// How many of today's seals are worth their Meat, each one judged with the Meat left after buying the ones before it.
+int autokol_sealsWorthSummoning()
+{
+	if(my_class() != $class[Seal Clubber] || inAftercore()) return 5;	// vanilla's own rules apply
+	int cost = autokol_sealCost();
+	if(cost <= 0) return 5;		// no guild store price: leave it to vanilla, which can't buy them either
+	int left = 5 - get_property("_sealsSummoned").to_int();
+	int meat = my_meat();
+	int worth = 0;
+	string why = "";
+	while(worth < left)
+	{
+		float value = autokol_sealFights * autokol_turnValue(meat);
+		if(value < cost)
+		{
+			why = "a seal costs " + cost + " Meat and its stats are worth " + value.to_int() + " in turns of better food";
+			break;
+		}
+		worth += 1;
+		meat -= cost;
+	}
+	if(worth < left)
+	{
+		print("autokol: summoning " + worth + " of the " + left + " seals left today: " + why + ".", "blue");
+	}
+	return worth;
+}
+
+// autoscend's day as its auto_begin plays it, with autokol_betweenTurns before each turn of the task loop.
+void autokol_play()
+{
+	autokol_begin();
+	// autoscend aborts when a zone has had over 50 turns (adventureFailureHandler), except its power-levelling zones;
+	// autokol's farming zones are treated the same, by autoscend's own override, for the session (user, 2026-11-22)
+	set_property("_auto_override_tooManyAdv", 2000000000);
+
+	// Try to consume something if not enough adventures to get going
+	if(!auto_unreservedAdvRemaining())
+	{
+		consumeStuff();
+	}
+
+	while(autokol_betweenTurns())
+	{
+		set_property("_autokol_inTurn", true);
+		boolean more = autokol_doTasks();	// autoscend's doTasks() with autokol's task list (autokol_tasks.ash)
+		set_property("_autokol_inTurn", false);
+		if(!more)
+		{
+			break;
+		}
+		consumeStuff();
+	}
+	if(get_property("_autokol_halt").to_boolean())
+	{
+		return;
+	}
+
+	if(inAftercore())
+	{
+		autokol_emptyStorageWhenFree();	// each part once per ascension; doTasks stops before it when overdrunk
+		autokol_outOfRoninTasks();
+	}
+	int sealsAllowed = autokol_sealsWorthSummoning();
+	int sealsBefore = get_property("_sealsSummoned").to_int();
+	int sealsSet = max(sealsBefore, 5 - sealsAllowed);	// vanilla bedtime summons while _sealsSummoned < 5
+	set_property("_sealsSummoned", sealsSet);
+	boolean bedtime = false;
+	try
+	{
+		bedtime = doBedtime();
+		if(bedtime)
+		{
+			autokol_sparePullsForMeat();	// after bedtime's own pulls (the grimwiz fork did this in its bedtime)
+			auto_log_info("Done for today (" + my_daycount() + "), beep boop");
+		}
+	}
+	finally
+	{
+		// put the real count back: the seals bedtime did summon, on top of the day's own
+		set_property("_sealsSummoned", sealsBefore + max(0, get_property("_sealsSummoned").to_int() - sealsSet));
+	}
+	// Only a bedtime that ran ends the day (user, 2026-11-25): on turn 936 grimwiz's ran out of tasks with 51 adventures
+	// left, bedtime stopped itself ("Still adventurous!"), and the day-done mark kept every later autostart from playing.
+	if(!bedtime)
+	{
+		print("autostart: autoscend stopped at turn " + my_turncount() + " with " + my_adventures()
+			+ " adventures left and bedtime didn't run, so the day isn't over.", "blue");
+		return;
+	}
+	set_property("_autokol_dayDone", true);
+	print("autostart: autoscend finished its day at turn " + my_turncount() + ".", "blue");
+}
+
+// autoscend's safe_preference_reset_wrapper: its settings are put back however the day ends, an abort included.
+void autokol_playWrapped(int level)
+{
+	if(level <= 0)
+	{
+		set_property("_autokol_playing", true);		// cleared only by a normal finish (see main)
+		autokol_play();
+		remove_property("_autokol_playing");
+		return;
+	}
+	try
+	{
+		autokol_playWrapped(level - 1);
+	}
+	finally
+	{
+		restoreAllSettings();
+		if(level == 1 && get_property("_autokol_inTurn").to_boolean())
+		{
+			set_property("_autokol_inTurn", false);
+			print("autostart: autoscend stopped during a turn; its reason is in the CLI output just above.", "blue");
+			if(autokol_noteGaveUpFight() || autokol_noteAbortedTurn() || autokol_noteRestoreFailure()
+				|| autokol_noteGaveUpFreeFight())
+			{
+				set_property("_autokol_restart", true);		// an abort autokol works around: run again
+			}
+		}
+		// outside a turn (bedtime's free fights): only a given-up fight is worked around
+		else if(level == 1 && get_property("_autokol_playing").to_boolean() && autokol_noteGaveUpFreeFight())
+		{
+			set_property("_autokol_restart", true);
+		}
+		// autoscend's pre- and post-adventure wrappers set auto_interrupt when their script fails, as a restore failure
+		// there does, and its next loop then aborts on the flag alone. Worked around, that failure is handled, so the
+		// flag goes (user, 2026-11-27: "clear auto interrupt when that failure is handled"). On 2026-11-27 autogrim's
+		// post-adventure restore failure at turn 1143 was worked around, and the flag then stopped the day on the run again.
+		if(level == 1 && get_property("_autokol_restart").to_boolean())
+		{
+			set_property("auto_interrupt", false);
+		}
+	}
+}
+
+// Plays the day in one call. The driver (run_autokol_daily) calls it again only when it stopped on an abort autokol
+// works around (_autokol_restart, set by autokol_noteAbortedTurn); any other stop ends the day there, with the error
+// above it in the log (user, 2026-11-23: "there should not be a numbered set of restarts, just run it once and restart
+// if the exits are understood to be where we have to work around autoscend aborting"). A crash that repeated before
+// any turn restarted about 140 times on grimwiz that day under the old fixed count.
+// `autokol N` plays N adventures (user, 2026-11-26: "you should be able to log in and use 'autokol 10'"). Asking for
+// turns clears a stop from an earlier run today (the turn limit or no progress), as the driver does before its call.
+// Arguments as autoscend's main takes them, so a bare `autokol` asks for nothing.
+void main(string... input)
+{
+	int turns = count(input) > 0 ? input[0].to_int() : 0;
+	if(turns > 0)
+	{
+		remove_property("_autokol_halt");
+		remove_property("_autokol_idleTurns");
+		set_property("autostart_stopAfterTurns", turns);
+	}
+	remove_property("_autokol_restart");
+	if(get_property("_autokol_dayDone").to_boolean() || get_property("_autokol_halt").to_boolean())
+	{
+		return;
+	}
+	finishLeftoverFight();
+
+	if(get_property("kingLiberated").to_boolean())
+	{
+		// The Nemesis is the aftercore step before Valhalla, for its Instant Karma (user, 2026-11-25: "after killing the
+		// king and emptying hagnk it should continue to get the 11 karma from the nemesis boss"). The in-run Nemesis
+		// (autokol_nemesisTask) leaves only the volcano lair; our nemesis.ash fork (github.com/grimwiz/nemesis) fights
+		// the boss, where the original stops. Called for now ("just call it for the moment"); its changes may move into
+		// autokol later. It can't keep to a turn limit, so a limited run leaves it for a full one.
+		int nemesis = internalQuestStatus("questG04Nemesis");
+		if(isGuildClass() && nemesis >= 0 && nemesis < 9999)
+		{
+			autokol_emptyStorageWhenFree();
+			if(get_property("autostart_stopAfterTurns").to_int() > 0)
+			{
+				remove_property("autostart_stopAfterTurns");
+				print("autostart: the King is free and the Nemesis quest is open, but nemesis.ash can't keep to a turn"
+					+ " limit, so it waits for a run without one.", "blue");
+				return;
+			}
+			print("autostart: the King is free, so on to the Nemesis with nemesis.ash.", "blue");
+			cli_execute("call nemesis.ash");
+		}
+		print("autostart: the King is free. Next is Valhalla (" + my_class() + " life " + (my_ascensions() + 1)
+			+ " done), which autokol doesn't automate yet.", "blue");
+		set_property("_autokol_dayDone", true);
+		return;
+	}
+	if(bedtimeDone())
+	{
+		print("autostart: bedtime has run (drunkenness " + my_inebriety() + " over the liver's " + inebriety_limit() + "), so the day is done.", "blue");
+		set_property("_autokol_dayDone", true);
+		return;
+	}
+	if(!get_property("_autokol_dayStarted").to_boolean())
+	{
+		startDay();
+	}
+
+	// For trying things by hand: `set autostart_stopAfterTurns = N` (on its own line) before a run stops after N
+	// adventures, leaving the rest of the day's. It's used up when read, so the scheduled run plays in full.
+	int stopAfter = get_property("autostart_stopAfterTurns").to_int();
+	if(stopAfter > 0)
+	{
+		remove_property("autostart_stopAfterTurns");
+		set_property("_autokol_stopAtTurn", my_turncount() + stopAfter);
+		print("autostart: stopping after " + stopAfter + " adventures, at turn " + (my_turncount() + stopAfter) + ".", "blue");
+	}
+
+	// what autoscend's main does before its wrapper
+	backupSetting("printStackOnAbort", true);
+	if(!autoscend_migrate() && !user_confirm("autoscend might not have upgraded from a previous version correctly, do you want to continue? Will default to true in 10 seconds.", 10000, true))
+	{
+		abort("User aborted script after failed migration.");
+	}
+	try
+	{
+		autokol_playWrapped(3);
+	}
+	finally
+	{
+		// still set: autokol_play didn't finish, so an abort or a script error ended it
+		if(get_property("_autokol_playing").to_boolean())
+		{
+			remove_property("_autokol_playing");
+			if(get_property("_autokol_restart").to_boolean())
+			{
+				print("autostart: that stop is one autokol works around, so autostart runs again.", "blue");
+			}
+			else
+			{
+				set_property("_autokol_halt", true);
+				print("autostart: stopped by something autokol doesn't work around (the error is above), so the day stops here.", "red");
+			}
+		}
+	}
+}

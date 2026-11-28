@@ -1,0 +1,223 @@
+a few extra pounds	true
+acting jerky	true
+all glory to the toad	true
+all revved up	true
+aloysius' antiphon of aptitude	true
+antibiotic saucesphere	true
+arched eyebrow of the archmage	true
+astral shell	true
+baited hook	true
+balls of ectoplasm	true
+beef goggles	true
+bendin' hell	true
+benetton's medley of diversity	true
+best pals	true
+big	true
+black eyes	true
+blessing of serqet	true
+blessing of the bird	true
+blessing of the war snapper	true
+blessing of your favorite bird	true
+blood bond	true
+blood-gorged	true
+bloodbathed	true
+blooper inked	true
+blubbered up	true
+blue swayed	true
+bone springs	true
+boner battalion	true
+boon of she-who-was	true
+boon of the storm tortoise	true
+boon of the war snapper	true
+bounty of renenutet	true
+bow-legged swagger	true
+brilliant resolve	true
+butt-rock hair	true
+carol of the bulls	true
+carol of the hells	true
+carol of the thrills	true
+ceaseless snarling	true
+chalky hand	true
+cheddarmored	true
+cheerled	true
+chow downed	true
+cinnamon challenger	true
+cletus's canticle of celerity	true
+cold hard skin	true
+covered in the rainbow	true
+curiosity of br'er tarrypin	true
+darkened meat	true
+dirge of dreadfulness	true
+dirge of dreadfulness (remastered)	true
+disco fever	true
+disco smirk	true
+disco state of mind	true
+disdain of the storm tortoise	true
+disdain of the war snapper	true
+drenched with filth	true
+drescher's annoying noise	true
+drunk and avuncular	true
+ear winds	true
+eau de tortue	true
+elemental saucesphere	true
+empathy	true
+everything is bananas	true
+experimental effect g-9	true
+expert oiliness	true
+extra-green	true
+fat leon's phat loot lyric	true
+feeling fancy	true
+feeling peaceful	true
+fire inside	true
+fishy whiskers	true
+flamibili tea	true
+flaming weapon	true
+flimsy shield of the pastalord	true
+float like a butterfly, smell like a bee	true
+frigidalmatian	true
+from nantucket	true
+frostbeard	true
+frosty	true
+ghostly shell	true
+glittering eyelashes	true
+go get 'em, tiger!	true
+greasy peasy	true
+gummi-grin	true
+hamming it up	true
+hardened sweatshirt	true
+hide of sobek	true
+human-demon hybrid	true
+hyphemariffic	true
+icy glare	true
+impeccable coiffure	true
+imported strength	true
+industrial strength starch	true
+insulated trousers	true
+intimidating mien	true
+invisible avatar	true
+irresistible resolve	true
+jackasses' symphony of destruction	true
+jalape&ntilde;o saucesphere	true
+jingle jangle jingle	true
+joyful resolve	true
+juiced and loose	true
+knob goblin perfume	true
+leash of linguini	true
+lit up	true
+litterbug	true
+magnetized ears	true
+mariachi mood	true
+mathematically precise	true
+meat puppet	true
+merry smithsness	true
+milk of familiar cruelty	true
+milk of familiar kindness	true
+mind vision	true
+minor invulnerability	true
+misplaced rage	true
+musk of the moose	true
+musky	true
+mystically oiled	true
+ode to booze	true
+of course it looks great	true
+oiled-up	true
+omg wtf	true
+only dogs love a drunken sailor	true
+orange crusher	true
+pasta oneness	true
+patience of the tortoise	true
+paul's passionate pop song	true
+polka of plenty	true
+power ballad of the arrowsmith	true
+power of heka	true
+prayer of seshat	true
+pride of the puffin	true
+punchable face	true
+purple reign	true
+purr of the feline	true
+pyromania	true
+queso fustulento	true
+quiet desperation	true
+rad-pro tected	true
+rage of the reindeer	true
+record hunger	true
+red door syndrome	true
+reliable backup	true
+reptilian fortitude	true
+rosewater mark	true
+rotten memories	true
+ruthlessly efficient	true
+sauce monocle	true
+saucemastery	true
+scariersauce	true
+scarysauce	true
+scavengers scavenging	true
+scorched earth	true
+seal clubbing frenzy	true
+seeing colors	true
+shadow waters	true
+shield of the pastalord	true
+simmering	true
+singer's faithful ocelot	true
+slippery oiliness	true
+smooth movements	true
+snarl of the timberwolf	true
+snarl of three timberwolves	true
+song of accompaniment	true
+song of fortune	true
+song of sauce	true
+song of starch	true
+song of the glorious lunch	true
+song of the north	true
+soothing flute	true
+spectral awareness	true
+spiky hair	true
+spiky shell	true
+spooky hands	true
+spooky weapon	true
+spookypants	true
+springy fusilli	true
+squatting and thrusting	true
+stabilizing oiliness	true
+steak skirt	true
+steely-eyed squint	true
+stevedave's shanty of superiority	true
+stewing	true
+stinky hands	true
+stinky weapon	true
+stone-faced	true
+strong grip	true
+strong resolve	true
+superheroic	true
+sweetbreads flamb&eacute;	true
+takin' it greasy	true
+taped up	true
+temporary lycanthropy	true
+tenacity of the snapper	true
+tenderized	true
+the dinsey look	true
+the magical mojomuscular melody	true
+the moxious madrigal	true
+the odour of magick	true
+there is a spoon	true
+they've got fleas	true
+thoughtful empathy	true
+tingling insides	true
+tingly tongue	true
+tomato power	true
+tortious	true
+tricky timpani	true
+triple-sized	true
+truly gritty	true
+ur-kel's aria of annoyance	true
+using protection	true
+vital	true
+waking the dead	true
+walberg's dim bulb	true
+well-oiled	true
+wisdom of others	true
+wisdom of the autumn years	true
+wisdom of thoth	true
+you read the manual	true
+your fifteen minutes	true
+zomg wtf	true

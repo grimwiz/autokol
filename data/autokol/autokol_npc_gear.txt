@@ -1,0 +1,117 @@
+0	457|Shadowy Store|guildstore1
+1	517|Shadowy Store|guildstore1
+2	519|Shadowy Store|guildstore1
+3	3435|Gouda's Grimoire and Grocery|guildstore2
+4	532|Gouda's Grimoire and Grocery|guildstore2
+5	521|Gouda's Grimoire and Grocery|guildstore2
+6	1547|Gouda's Grimoire and Grocery|guildstore2
+7	1548|Gouda's Grimoire and Grocery|guildstore2
+8	531|Gouda's Grimoire and Grocery|guildstore2
+9	686|Smacketeria|guildstore3
+10	3927|Smacketeria|guildstore3
+11	169|Degrassi Knoll Bakery and Hardware Store|gnoll
+12	79|Degrassi Knoll Bakery and Hardware Store|gnoll
+13	131|Degrassi Knoll Bakery and Hardware Store|gnoll
+14	123|Degrassi Knoll Bakery and Hardware Store|gnoll
+15	117|Degrassi Knoll Bakery and Hardware Store|gnoll
+16	998|Degrassi Knoll Bakery and Hardware Store|gnoll
+17	4544|The Tweedleporium|tweedle
+18	4545|The Tweedleporium|tweedle
+19	4546|The Tweedleporium|tweedle
+20	4547|The Tweedleporium|tweedle
+21	4548|The Tweedleporium|tweedle
+22	4549|The Tweedleporium|tweedle
+23	4550|The Tweedleporium|tweedle
+24	4537|The Tweedleporium|tweedle
+25	4538|The Tweedleporium|tweedle
+26	4540|The Tweedleporium|tweedle
+27	4539|The Tweedleporium|tweedle
+28	7031|The General Store|generalstore
+29	7030|The General Store|generalstore
+30	1080|The General Store|generalstore
+31	2945|The General Store|generalstore
+32	3235|The General Store|generalstore
+33	3233|The General Store|generalstore
+34	3234|The General Store|generalstore
+35	7711|The General Store|generalstore
+36	7643|The General Store|generalstore
+37	7644|The General Store|generalstore
+38	6809|Uncle P's Antiques|unclep
+39	4542|Uncle P's Antiques|unclep
+40	4541|Uncle P's Antiques|unclep
+41	4543|Uncle P's Antiques|unclep
+42	108|Meatsmith's Shop|meatsmith
+43	634|Armory and Leggery|armory
+44	21|Armory and Leggery|armory
+45	8138|Armory and Leggery|armory
+46	8139|Armory and Leggery|armory
+47	1465|Armory and Leggery|armory
+48	8140|Armory and Leggery|armory
+49	1467|Armory and Leggery|armory
+50	8141|Armory and Leggery|armory
+51	1466|Armory and Leggery|armory
+52	8142|Armory and Leggery|armory
+53	1468|Armory and Leggery|armory
+54	8143|Armory and Leggery|armory
+55	1469|Armory and Leggery|armory
+56	6808|Armory and Leggery|armory
+57	1471|Armory and Leggery|armory
+58	1470|Armory and Leggery|armory
+59	1472|Armory and Leggery|armory
+60	1473|Armory and Leggery|armory
+61	1474|Armory and Leggery|armory
+62	33|Armory and Leggery|armory
+63	20|Armory and Leggery|armory
+64	1475|Armory and Leggery|armory
+65	1476|Armory and Leggery|armory
+66	1477|Armory and Leggery|armory
+67	1478|Armory and Leggery|armory
+68	1479|Armory and Leggery|armory
+69	22|Armory and Leggery|armory
+70	1480|Armory and Leggery|armory
+71	1481|Armory and Leggery|armory
+72	1482|Armory and Leggery|armory
+73	1483|Armory and Leggery|armory
+74	1484|Armory and Leggery|armory
+75	9011|Armory and Leggery|armory
+76	1189|Gift Shop|town_giftshop.php
+77	1190|Gift Shop|town_giftshop.php
+78	1191|Gift Shop|town_giftshop.php
+79	1192|Gift Shop|town_giftshop.php
+80	1193|Gift Shop|town_giftshop.php
+81	1194|Gift Shop|town_giftshop.php
+82	1196|Gift Shop|town_giftshop.php
+83	1197|Gift Shop|town_giftshop.php
+84	1198|Gift Shop|town_giftshop.php
+85	1199|Gift Shop|town_giftshop.php
+86	1211|Gift Shop|town_giftshop.php
+87	1212|Gift Shop|town_giftshop.php
+88	1213|Gift Shop|town_giftshop.php
+89	1214|Gift Shop|town_giftshop.php
+90	1215|Gift Shop|town_giftshop.php
+91	1216|Gift Shop|town_giftshop.php
+92	1217|Gift Shop|town_giftshop.php
+93	1219|Gift Shop|town_giftshop.php
+94	1220|Gift Shop|town_giftshop.php
+95	1221|Gift Shop|town_giftshop.php
+96	6126|Chinatown Shops|chinatown
+97	6131|Chinatown Shops|chinatown
+98	8267|The Mayo Clinic|mayoclinic
+99	8266|The Mayo Clinic|mayoclinic
+100	9108|Fallout Shelter Medical Supply|vault1
+101	9102|Fallout Shelter Electronics Supply|vault2
+102	10079|Crimbo Town Gift-O-Mat|crimbo18giftomat
+103	10441|Drip Institute Armory|driparmory
+104	10442|Drip Institute Armory|driparmory
+105	10679|The Black and White and Red All Over Market|crimbo20blackmarket
+106	10680|The Black and White and Red All Over Market|crimbo20blackmarket
+107	10681|The Black and White and Red All Over Market|crimbo20blackmarket
+108	10762|Clan Underground Fireworks Shop|fwshop
+109	10764|Clan Underground Fireworks Shop|fwshop
+110	10763|Clan Underground Fireworks Shop|fwshop
+111	10770|Clan Underground Fireworks Shop|fwshop
+112	10772|Clan Underground Fireworks Shop|fwshop
+113	10771|Clan Underground Fireworks Shop|fwshop
+114	10790|FDKOL Auxiliary|wildfire
+115	10792|FDKOL Auxiliary|wildfire
+116	10793|FDKOL Auxiliary|wildfire

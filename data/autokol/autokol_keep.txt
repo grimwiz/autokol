@@ -1,0 +1,7 @@
+# Items autokol keeps a set number of when they drop, instead of its usual 3 for what's useful and 1 for the rest.
+# One item per line: name<TAB>how many to keep, -1 for all. Read by sellDrops in autokol_upgrade.ash.
+# Richard's star key (the tower's key): 8 stars, 7 lines and a star chart.
+star	8
+line	7
+star chart	1
+11-leaf clover	-1

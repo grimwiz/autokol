@@ -1,0 +1,10246 @@
+[
+{
+"id": 2,
+"title": "Denim Axes Examined",
+"group": "Palindome",
+"zone": "Palindome",
+"options": [
+[
+"denim axe",
+"denim axe"
+],
+[
+"skip adventure",
+"rubber axe"
+]
+],
+"loc": "Inside the Palindome",
+"autoscend": []
+},
+{
+"id": 3,
+"title": "The Oracle Will See You Now",
+"group": "Teleportitis",
+"zone": "Teleportitis",
+"options": [
+[
+"randomly sink 100 meat"
+],
+[
+"make plus sign usable"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 4,
+"title": "Finger-Lickin'... Death.",
+"group": "Beach",
+"zone": "South of the Border",
+"options": [
+[
+"small meat boost"
+],
+[
+"try for poultrygeist",
+"poultrygeist"
+],
+[
+"500 Meat and 30 Animal Lover (+2 fam exp / combat)"
+]
+],
+"loc": "South of the Border",
+"autoscend": []
+},
+{
+"id": 5,
+"title": "Heart of Very, Very Dark Darkness",
+"group": "MusSign",
+"zone": "Gravy Barrow",
+"options": [
+[
+"fight the fairy queen"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 6,
+"title": "Darker Than Dark",
+"group": "Gravy Barrow",
+"zone": "Gravy Barrow",
+"options": [
+[
+"get Beaten Up"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 8,
+"title": "On the Verge of a Dirge -> Self Explanatory",
+"group": "Gravy Barrow",
+"zone": "Gravy Barrow",
+"options": [
+[
+"enter the chamber"
+],
+[
+"enter the chamber"
+],
+[
+"enter the chamber"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 9,
+"title": "Wheel In the Sky Keep on Turning: Muscle Position",
+"group": "Castle Wheel",
+"zone": "Castle Wheel",
+"options": [
+[
+"Turn to mysticality"
+],
+[
+"Turn to moxie"
+],
+[
+"Leave at muscle"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 10,
+"title": "Wheel In the Sky Keep on Turning: Mysticality Position",
+"group": "Castle Wheel",
+"zone": "Castle Wheel",
+"options": [
+[
+"Turn to Map Quest"
+],
+[
+"Turn to muscle"
+],
+[
+"Leave at mysticality"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 11,
+"title": "Wheel In the Sky Keep on Turning: Map Quest Position",
+"group": "Castle Wheel",
+"zone": "Castle Wheel",
+"options": [
+[
+"Turn to moxie"
+],
+[
+"Turn to mysticality"
+],
+[
+"Leave at map quest"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 12,
+"title": "Wheel In the Sky Keep on Turning: Moxie Position",
+"group": "Castle Wheel",
+"zone": "Castle Wheel",
+"options": [
+[
+"Turn to muscle"
+],
+[
+"Turn to map quest"
+],
+[
+"Leave at moxie"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 14,
+"title": "A Bard Day's Night",
+"group": "Knob",
+"zone": "Cobb's Knob Harem",
+"options": [
+[
+"Knob goblin harem veil",
+"Knob goblin harem veil"
+],
+[
+"Knob goblin harem pants",
+"Knob goblin harem pants"
+],
+[
+"small meat boost"
+],
+[
+"complete the outfit"
+]
+],
+"loc": "Cobb's Knob Harem",
+"autoscend": []
+},
+{
+"id": 15,
+"title": "Yeti Nother Hippy",
+"group": "McLarge",
+"zone": "eXtreme Slope",
+"options": [
+[
+"eXtreme mittens",
+"eXtreme mittens"
+],
+[
+"eXtreme scarf",
+"eXtreme scarf"
+],
+[
+"small meat boost"
+],
+[
+"complete the outfit"
+]
+],
+"loc": "The eXtreme Slope",
+"autoscend": []
+},
+{
+"id": 16,
+"title": "Saint Beernard",
+"group": "McLarge",
+"zone": "eXtreme Slope",
+"options": [
+[
+"snowboarder pants",
+"snowboarder pants"
+],
+[
+"eXtreme scarf",
+"eXtreme scarf"
+],
+[
+"small meat boost"
+],
+[
+"complete the outfit"
+]
+],
+"loc": "The eXtreme Slope",
+"autoscend": []
+},
+{
+"id": 17,
+"title": "Generic Teen Comedy",
+"group": "McLarge",
+"zone": "eXtreme Slope",
+"options": [
+[
+"eXtreme mittens",
+"eXtreme mittens"
+],
+[
+"snowboarder pants",
+"snowboarder pants"
+],
+[
+"small meat boost"
+],
+[
+"complete the outfit"
+]
+],
+"loc": "The eXtreme Slope",
+"autoscend": []
+},
+{
+"id": 18,
+"title": "A Flat Miner",
+"group": "McLarge",
+"zone": "Itznotyerzitz Mine",
+"options": [
+[
+"miner's pants",
+"miner's pants"
+],
+[
+"7-Foot Dwarven mattock",
+"7-Foot Dwarven mattock"
+],
+[
+"small meat boost"
+],
+[
+"complete the outfit"
+]
+],
+"loc": "Itznotyerzitz Mine",
+"autoscend": []
+},
+{
+"id": 19,
+"title": "100% Legal",
+"group": "McLarge",
+"zone": "Itznotyerzitz Mine",
+"options": [
+[
+"miner's helmet",
+"miner's helmet"
+],
+[
+"miner's pants",
+"miner's pants"
+],
+[
+"small meat boost"
+],
+[
+"complete the outfit"
+]
+],
+"loc": "Itznotyerzitz Mine",
+"autoscend": []
+},
+{
+"id": 20,
+"title": "See You Next Fall",
+"group": "McLarge",
+"zone": "Itznotyerzitz Mine",
+"options": [
+[
+"miner's helmet",
+"miner's helmet"
+],
+[
+"7-Foot Dwarven mattock",
+"7-Foot Dwarven mattock"
+],
+[
+"small meat boost"
+],
+[
+"complete the outfit"
+]
+],
+"loc": "Itznotyerzitz Mine",
+"autoscend": []
+},
+{
+"id": 21,
+"title": "Under the Knife",
+"group": "Town",
+"zone": "Sleazy Back Alley",
+"options": [
+[
+"switch genders"
+]
+],
+"loc": "The Sleazy Back Alley",
+"autoscend": [
+"2"
+]
+},
+{
+"id": 22,
+"title": "The Arrrbitrator",
+"group": "Island",
+"zone": "Pirate's Cove",
+"options": [
+[
+"eyepatch",
+"eyepatch"
+],
+[
+"swashbuckling pants",
+"swashbuckling pants"
+],
+[
+"small meat boost"
+],
+[
+"complete the outfit"
+]
+],
+"loc": "The Obligatory Pirate's Cove",
+"autoscend": []
+},
+{
+"id": 23,
+"title": "Barrie Me at Sea",
+"group": "Island",
+"zone": "Pirate's Cove",
+"options": [
+[
+"stuffed shoulder parrot",
+"stuffed shoulder parrot"
+],
+[
+"swashbuckling pants",
+"swashbuckling pants"
+],
+[
+"small meat boost"
+],
+[
+"complete the outfit"
+]
+],
+"loc": "The Obligatory Pirate's Cove",
+"autoscend": []
+},
+{
+"id": 24,
+"title": "Amatearrr Night",
+"group": "Island",
+"zone": "Pirate's Cove",
+"options": [
+[
+"stuffed shoulder parrot",
+"stuffed shoulder parrot"
+],
+[
+"small meat boost"
+],
+[
+"eyepatch",
+"eyepatch"
+],
+[
+"complete the outfit"
+]
+],
+"loc": "The Obligatory Pirate's Cove",
+"autoscend": []
+},
+{
+"id": 25,
+"title": "Ouch! You bump into a door!",
+"group": "Dungeon",
+"zone": "Dungeon of Doom",
+"options": [
+[
+"magic lamp",
+"magic lamp"
+],
+[
+"dead mimic",
+"dead mimic"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 26,
+"title": "A Three-Tined Fork",
+"group": "Woods",
+"zone": "Spooky Forest",
+"options": [
+[
+"muscle classes"
+],
+[
+"mysticality classes"
+],
+[
+"moxie classes"
+]
+],
+"loc": "The Spooky Forest",
+"autoscend": []
+},
+{
+"id": 27,
+"title": "Footprints",
+"group": "Woods",
+"zone": "Spooky Forest",
+"options": [
+[],
+[]
+],
+"loc": "The Spooky Forest",
+"autoscend": []
+},
+{
+"id": 28,
+"title": "A Pair of Craters",
+"group": "Woods",
+"zone": "Spooky Forest",
+"options": [
+[],
+[]
+],
+"loc": "The Spooky Forest",
+"autoscend": []
+},
+{
+"id": 29,
+"title": "The Road Less Visible",
+"group": "Woods",
+"zone": "Spooky Forest",
+"options": [
+[],
+[]
+],
+"loc": "The Spooky Forest",
+"autoscend": []
+},
+{
+"id": 40,
+"title": "The Effervescent Fray",
+"group": "Rift",
+"zone": "Cola Wars",
+"options": [
+[
+"Cloaca-Cola fatigues",
+"Cloaca-Cola fatigues"
+],
+[
+"Dyspepsi-Cola shield",
+"Dyspepsi-Cola shield"
+],
+[
+"mysticality substats"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 41,
+"title": "Smells Like Team Spirit",
+"group": "Rift",
+"zone": "Cola Wars",
+"options": [
+[
+"Dyspepsi-Cola fatigues",
+"Dyspepsi-Cola fatigues"
+],
+[
+"Cloaca-Cola helmet",
+"Cloaca-Cola helmet"
+],
+[
+"muscle substats"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 42,
+"title": "What is it Good For?",
+"group": "Rift",
+"zone": "Cola Wars",
+"options": [
+[
+"Dyspepsi-Cola helmet",
+"Dyspepsi-Cola helmet"
+],
+[
+"Cloaca-Cola shield",
+"Cloaca-Cola shield"
+],
+[
+"moxie substats"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 45,
+"title": "Maps and Legends",
+"group": "Woods",
+"zone": "Spooky Forest",
+"options": [
+[
+"Spooky Temple map",
+"Spooky Temple map"
+]
+],
+"loc": "The Spooky Forest",
+"autoscend": []
+},
+{
+"id": 46,
+"title": "An Interesting Choice",
+"group": "Woods",
+"zone": "Spooky Forest Vampire",
+"options": [
+[
+"moxie substats"
+],
+[
+"muscle substats"
+],
+[
+"vampire heart",
+"vampire heart"
+]
+],
+"loc": "The Spooky Forest",
+"autoscend": []
+},
+{
+"id": 47,
+"title": "Have a Heart",
+"group": "Woods",
+"zone": "Spooky Forest Vampire Hunter",
+"options": [
+[
+"bottle of used blood",
+"bottle of used blood"
+],
+[
+"skip adventure and keep vampire hearts",
+"vampire heart"
+]
+],
+"loc": "The Spooky Forest",
+"autoscend": []
+},
+{
+"id": 72,
+"title": "Lording Over The Flies",
+"group": "Island",
+"zone": "The Orcish Frat House",
+"options": [
+[
+"around the world",
+"around the world"
+],
+[
+"skip adventure",
+"Spanish fly"
+]
+],
+"loc": "The Orcish Frat House",
+"autoscend": []
+},
+{
+"id": 73,
+"title": "Don't Fence Me In",
+"group": "Woods",
+"zone": "Whitey's Grove",
+"options": [
+[
+"muscle substats"
+],
+[
+"white picket fence",
+"white picket fence"
+],
+[
+"wedding cake, white rice 3x (+2x w/ rice bowl)",
+"piece of wedding cake"
+]
+],
+"loc": "Whitey's Grove",
+"autoscend": []
+},
+{
+"id": 74,
+"title": "The Only Thing About Him is the Way That He Walks",
+"group": "Woods",
+"zone": "Whitey's Grove",
+"options": [
+[
+"moxie substats"
+],
+[
+"boxed wine",
+"boxed wine"
+],
+[
+"mullet wig",
+"mullet wig"
+]
+],
+"loc": "Whitey's Grove",
+"autoscend": []
+},
+{
+"id": 75,
+"title": "Rapido!",
+"group": "Woods",
+"zone": "Whitey's Grove",
+"options": [
+[
+"mysticality substats"
+],
+[
+"white lightning",
+"white lightning"
+],
+[
+"white collar",
+"white collar"
+]
+],
+"loc": "Whitey's Grove",
+"autoscend": []
+},
+{
+"id": 76,
+"title": "Junction in the Trunction",
+"group": "Knob",
+"zone": "Knob Shaft",
+"options": [
+[
+"cardboard ore",
+"cardboard ore"
+],
+[
+"styrofoam ore",
+"styrofoam ore"
+],
+[
+"bubblewrap ore",
+"bubblewrap ore"
+]
+],
+"loc": "The Knob Shaft",
+"autoscend": []
+},
+{
+"id": 86,
+"title": "History is Fun!",
+"group": "Haunted Library",
+"zone": "Haunted Library",
+"options": [
+[
+"Spookyraven Chapter 1"
+],
+[
+"Spookyraven Chapter 2"
+],
+[
+"Spookyraven Chapter 3"
+]
+],
+"loc": "The Haunted Library",
+"autoscend": []
+},
+{
+"id": 87,
+"title": "History is Fun!",
+"group": "Haunted Library",
+"zone": "Haunted Library",
+"options": [
+[
+"Spookyraven Chapter 4"
+],
+[
+"Spookyraven Chapter 5"
+],
+[
+"Spookyraven Chapter 6"
+]
+],
+"loc": "The Haunted Library",
+"autoscend": []
+},
+{
+"id": 88,
+"title": "Naughty, Naughty",
+"group": "Haunted Library",
+"zone": "Haunted Library",
+"options": [
+[
+"mysticality substats"
+],
+[
+"moxie substats"
+],
+[
+"Fettucini / Scarysauce"
+]
+],
+"loc": "The Haunted Library",
+"autoscend": []
+},
+{
+"id": 90,
+"title": "Curtains",
+"group": "Manor2",
+"zone": "Haunted Ballroom",
+"options": [
+[
+"enter combat"
+],
+[
+"moxie substats"
+]
+],
+"loc": "The Haunted Ballroom",
+"autoscend": [
+"3"
+]
+},
+{
+"id": 105,
+"title": "Having a Medicine Ball",
+"group": "Manor2",
+"zone": "Haunted Bathroom",
+"options": [
+[
+"mysticality substats"
+],
+[
+"other options"
+],
+[
+"guy made of bees"
+]
+],
+"loc": "The Haunted Bathroom",
+"autoscend": [
+"1",
+"2"
+]
+},
+{
+"id": 106,
+"title": "Strung-Up Quartet",
+"group": "Manor2",
+"zone": "Haunted Ballroom",
+"options": [
+[
+"increase monster level"
+],
+[
+"decrease combat frequency"
+],
+[
+"increase item drops"
+],
+[
+"disable song"
+]
+],
+"loc": "The Haunted Ballroom",
+"autoscend": [
+"3"
+]
+},
+{
+"id": 107,
+"title": "Bad Medicine is What You Need",
+"group": "Manor2",
+"zone": "Haunted Bathroom",
+"options": [
+[
+"antique bottle of cough syrup",
+"antique bottle of cough syrup"
+],
+[
+"tube of hair oil",
+"tube of hair oil"
+],
+[
+"bottle of ultravitamins",
+"bottle of ultravitamins"
+]
+],
+"loc": "The Haunted Bathroom",
+"autoscend": [
+"4"
+]
+},
+{
+"id": 108,
+"title": "Aww, Craps",
+"group": "Town",
+"zone": "Sleazy Back Alley",
+"options": [
+[
+"moxie substats"
+],
+[
+"meat and moxie or lose 2 HP"
+],
+[
+"meat, moxie and Smugness or lose all HP"
+],
+[
+"more meat and moxie"
+]
+],
+"loc": "The Sleazy Back Alley",
+"autoscend": [
+"1",
+"5"
+]
+},
+{
+"id": 109,
+"title": "Dumpster Diving",
+"group": "Town",
+"zone": "Sleazy Back Alley",
+"options": [
+[
+"enter combat"
+],
+[
+"meat and moxie"
+],
+[
+"Mad Train wine",
+"Mad Train wine"
+],
+[
+"11-leaf clover",
+"11-leaf clover"
+]
+],
+"loc": "The Sleazy Back Alley",
+"autoscend": [
+"1",
+"4"
+]
+},
+{
+"id": 110,
+"title": "The Entertainer",
+"group": "Town",
+"zone": "Sleazy Back Alley",
+"options": [
+[
+"moxie substats"
+],
+[
+"moxie and muscle"
+],
+[
+"small meat boost"
+]
+],
+"loc": "The Sleazy Back Alley",
+"autoscend": [
+"4"
+]
+},
+{
+"id": 111,
+"title": "Malice in Chains",
+"group": "Knob",
+"zone": "Outskirts of The Knob",
+"options": [
+[
+"muscle substats"
+],
+[
+"muscle substats"
+],
+[
+"enter combat"
+]
+],
+"loc": "The Outskirts of Cobb's Knob",
+"autoscend": [
+"3"
+]
+},
+{
+"id": 112,
+"title": "Please, Hammer",
+"group": "Town",
+"zone": "Sleazy Back Alley",
+"options": [
+[
+"accept hammer quest"
+],
+[
+"reject quest"
+],
+[
+"muscle substats"
+]
+],
+"loc": "The Sleazy Back Alley",
+"autoscend": [
+"2"
+]
+},
+{
+"id": 113,
+"title": "Knob Goblin BBQ",
+"group": "Knob",
+"zone": "Outskirts of The Knob",
+"options": [
+[
+"complete cake quest"
+],
+[
+"enter combat"
+],
+[
+"get a random item"
+]
+],
+"loc": "The Outskirts of Cobb's Knob",
+"autoscend": [
+"2"
+]
+},
+{
+"id": 114,
+"title": "The Baker's Dilemma",
+"group": "Manor1",
+"zone": "Haunted Pantry",
+"options": [
+[
+"accept cake quest"
+],
+[
+"reject quest"
+],
+[
+"moxie and meat"
+]
+],
+"loc": "The Haunted Pantry",
+"autoscend": [
+"2"
+]
+},
+{
+"id": 115,
+"title": "Oh No, Hobo",
+"group": "Manor1",
+"zone": "Haunted Pantry",
+"options": [
+[
+"enter combat"
+],
+[
+"Good Karma"
+],
+[
+"mysticality, moxie, and meat"
+]
+],
+"loc": "The Haunted Pantry",
+"autoscend": [
+"1"
+]
+},
+{
+"id": 116,
+"title": "The Singing Tree",
+"group": "Manor1",
+"zone": "Haunted Pantry",
+"options": [
+[
+"mysticality substats"
+],
+[
+"moxie substats"
+],
+[
+"random effect"
+]
+],
+"loc": "The Haunted Pantry",
+"autoscend": [
+"4"
+]
+},
+{
+"id": 117,
+"title": "Tresspasser",
+"group": "Manor1",
+"zone": "Haunted Pantry",
+"options": [
+[
+"enter combat"
+],
+[
+"mysticality substats"
+],
+[
+"get a random item"
+]
+],
+"loc": "The Haunted Pantry",
+"autoscend": [
+"1"
+]
+},
+{
+"id": 118,
+"title": "When Rocks Attack",
+"group": "Knob",
+"zone": "Outskirts of The Knob",
+"options": [
+[
+"accept unguent quest"
+]
+],
+"loc": "The Outskirts of Cobb's Knob",
+"autoscend": [
+"2"
+]
+},
+{
+"id": 120,
+"title": "Ennui is Wasted on the Young",
+"group": "Knob",
+"zone": "Outskirts of The Knob",
+"options": [
+[
+"muscle and Pumped Up"
+],
+[
+"ice cold Sir Schlitz",
+"ice cold Sir Schlitz"
+],
+[
+"moxie and lemon",
+"lemon"
+]
+],
+"loc": "The Outskirts of Cobb's Knob",
+"autoscend": [
+"4"
+]
+},
+{
+"id": 123,
+"title": "At Least It's Not Full Of Trash",
+"group": "Hidden Temple",
+"zone": "Hidden Temple",
+"options": [
+[
+"lose HP"
+],
+[
+"Unlock Quest Puzzle"
+],
+[
+"lose HP"
+]
+],
+"loc": "The Hidden Temple",
+"autoscend": []
+},
+{
+"id": 125,
+"title": "No Visible Means of Support",
+"group": "Hidden Temple",
+"zone": "Hidden Temple",
+"options": [
+[
+"lose HP"
+],
+[
+"lose HP"
+],
+[
+"Unlock Hidden City"
+]
+],
+"loc": "The Hidden Temple",
+"autoscend": []
+},
+{
+"id": 126,
+"title": "Sun at Noon, Tan Us",
+"group": "Plains",
+"zone": "Palindome",
+"options": [
+[
+"moxie"
+],
+[
+"chance of more moxie"
+],
+[
+"sunburned"
+]
+],
+"loc": "Inside the Palindome",
+"autoscend": []
+},
+{
+"id": 127,
+"title": "No sir, away!  A papaya war is on!",
+"group": "Plains",
+"zone": "Palindome",
+"options": [
+[
+"3 papayas",
+"papaya"
+],
+[
+"trade 3 papayas for stats"
+],
+[
+"stats"
+],
+[
+"5 papayas, then pick again",
+"papaya"
+]
+],
+"loc": "Inside the Palindome",
+"autoscend": []
+},
+{
+"id": 129,
+"title": "Do Geese See God?",
+"group": "Plains",
+"zone": "Palindome",
+"options": [
+[
+"photograph of God",
+"photograph of God"
+]
+],
+"loc": "Inside the Palindome",
+"autoscend": []
+},
+{
+"id": 136,
+"title": "Peace Wants Love",
+"group": "Island",
+"zone": "The Hippy Camp",
+"options": [
+[
+"filthy corduroys",
+"filthy corduroys"
+],
+[
+"filthy knitted dread sack",
+"filthy knitted dread sack"
+],
+[
+"small meat boost"
+],
+[
+"complete the outfit"
+]
+],
+"loc": "The Hippy Camp",
+"autoscend": []
+},
+{
+"id": 137,
+"title": "An Inconvenient Truth",
+"group": "Island",
+"zone": "The Hippy Camp",
+"options": [
+[
+"filthy knitted dread sack",
+"filthy knitted dread sack"
+],
+[
+"filthy corduroys",
+"filthy corduroys"
+],
+[
+"small meat boost"
+],
+[
+"complete the outfit"
+]
+],
+"loc": "The Hippy Camp",
+"autoscend": []
+},
+{
+"id": 138,
+"title": "Purple Hazers",
+"group": "Island",
+"zone": "The Orcish Frat House",
+"options": [
+[
+"Orcish cargo shorts",
+"Orcish cargo shorts"
+],
+[
+"Orcish baseball cap",
+"Orcish baseball cap"
+],
+[
+"Orcish frat-paddle",
+"Orcish frat-paddle"
+],
+[
+"complete the outfit"
+]
+],
+"loc": "The Orcish Frat House",
+"autoscend": []
+},
+{
+"id": 139,
+"title": "Bait and Switch",
+"group": "IsleWar",
+"zone": "War Hippies",
+"options": [
+[
+"muscle substats"
+],
+[
+"ferret bait",
+"ferret bait"
+],
+[
+"enter combat"
+],
+[
+"war start choice"
+]
+],
+"loc": null,
+"autoscend": [
+"3",
+"4"
+]
+},
+{
+"id": 140,
+"title": "The Thin Tie-Dyed Line",
+"group": "IsleWar",
+"zone": "War Hippies",
+"options": [
+[
+"water pipe bombs",
+"water pipe bomb"
+],
+[
+"moxie substats"
+],
+[
+"enter combat"
+],
+[
+"war start choice"
+]
+],
+"loc": null,
+"autoscend": [
+"3",
+"4"
+]
+},
+{
+"id": 141,
+"title": "Blockin' Out the Scenery",
+"group": "IsleWar",
+"zone": "War Hippies",
+"options": [
+[
+"mysticality substats"
+],
+[
+"get some hippy food"
+],
+[
+"waste a turn"
+]
+],
+"loc": null,
+"autoscend": [
+"1"
+]
+},
+{
+"id": 142,
+"title": "Blockin' Out the Scenery",
+"group": "IsleWar",
+"zone": "War Hippies",
+"options": [
+[
+"mysticality substats"
+],
+[
+"get some hippy food"
+],
+[
+"start the war"
+]
+],
+"loc": null,
+"autoscend": [
+"3"
+]
+},
+{
+"id": 143,
+"title": "Catching Some Zetas",
+"group": "IsleWar",
+"zone": "War Fraternity",
+"options": [
+[
+"muscle substats"
+],
+[
+"sake bombs",
+"sake bomb"
+],
+[
+"enter combat"
+],
+[
+"war start choice"
+]
+],
+"loc": null,
+"autoscend": [
+"3",
+"4"
+]
+},
+{
+"id": 144,
+"title": "One Less Room Than In That Movie",
+"group": "IsleWar",
+"zone": "War Fraternity",
+"options": [
+[
+"moxie substats"
+],
+[
+"beer bombs",
+"beer bomb"
+],
+[
+"enter combat"
+],
+[
+"war start choice"
+]
+],
+"loc": null,
+"autoscend": [
+"3",
+"4"
+]
+},
+{
+"id": 145,
+"title": "Fratacombs",
+"group": "IsleWar",
+"zone": "War Fraternity",
+"options": [
+[
+"muscle substats"
+],
+[
+"get some frat food"
+],
+[
+"waste a turn"
+]
+],
+"loc": null,
+"autoscend": [
+"1"
+]
+},
+{
+"id": 146,
+"title": "Fratacombs",
+"group": "IsleWar",
+"zone": "War Fraternity",
+"options": [
+[
+"muscle substats"
+],
+[
+"get some frat food"
+],
+[
+"start the war"
+]
+],
+"loc": null,
+"autoscend": [
+"3"
+]
+},
+{
+"id": 147,
+"title": "Cornered!",
+"group": "Farm",
+"zone": "McMillicancuddy's Barn",
+"options": [
+[
+"Open The Granary (meat)"
+],
+[
+"Open The Bog (stench)"
+],
+[
+"Open The Pond (cold)"
+]
+],
+"loc": "McMillicancuddy's Barn",
+"autoscend": [
+"3"
+]
+},
+{
+"id": 148,
+"title": "Cornered Again!",
+"group": "Farm",
+"zone": "McMillicancuddy's Barn",
+"options": [
+[
+"Open The Back 40 (hot)"
+],
+[
+"Open The Family Plot (spooky)"
+]
+],
+"loc": "McMillicancuddy's Barn",
+"autoscend": [
+"1"
+]
+},
+{
+"id": 149,
+"title": "How Many Corners Does this Stupid Barn Have!?",
+"group": "Farm",
+"zone": "McMillicancuddy's Barn",
+"options": [
+[
+"Open The Shady Thicket (booze)"
+],
+[
+"Open The Other Back 40 (sleaze)"
+]
+],
+"loc": "McMillicancuddy's Barn",
+"autoscend": [
+"2"
+]
+},
+{
+"id": 151,
+"title": "Adventurer, $1.99",
+"group": "Plains",
+"zone": "Fun House",
+"options": [
+[
+"fight the clownlord"
+],
+[
+"add 25% clowniness, then pick again"
+]
+],
+"loc": "The \"Fun\" House",
+"autoscend": []
+},
+{
+"id": 152,
+"title": "Lurking at the Threshold",
+"group": "Plains",
+"zone": "Fun House",
+"options": [
+[
+"fight the clownlord"
+]
+],
+"loc": "The \"Fun\" House",
+"autoscend": []
+},
+{
+"id": 153,
+"title": "Turn Your Head and Coffin",
+"group": "Cyrpt",
+"zone": "Defiled Alcove",
+"options": [
+[
+"muscle substats"
+],
+[
+"small meat boost"
+],
+[
+"half-rotten brain",
+"half-rotten brain"
+]
+],
+"loc": "The Defiled Alcove",
+"autoscend": []
+},
+{
+"id": 155,
+"title": "Skull, Skull, Skull",
+"group": "Cyrpt",
+"zone": "Defiled Nook",
+"options": [
+[
+"moxie substats"
+],
+[
+"small meat boost"
+],
+[
+"rusty bonesaw",
+"rusty bonesaw"
+],
+[
+"debonair deboner",
+"debonair deboner"
+]
+],
+"loc": "The Defiled Nook",
+"autoscend": []
+},
+{
+"id": 157,
+"title": "Urning Your Keep",
+"group": "Cyrpt",
+"zone": "Defiled Niche",
+"options": [
+[
+"mysticality substats"
+],
+[
+"plus-sized phylactery",
+"plus-sized phylactery"
+],
+[
+"small meat boost"
+]
+],
+"loc": "The Defiled Niche",
+"autoscend": []
+},
+{
+"id": 162,
+"title": "Between a Rock and Some Other Rocks",
+"group": "Goatlet",
+"zone": "Goatlet",
+"options": [
+[
+"Open Goatlet"
+]
+],
+"loc": "The Goatlet",
+"autoscend": []
+},
+{
+"id": 163,
+"title": "Melvil Dewey Would Be Ashamed",
+"group": "Manor1",
+"zone": "Haunted Library",
+"options": [
+[
+"Necrotelicomnicon",
+"Necrotelicomnicon"
+],
+[
+"Cookbook of the Damned",
+"Cookbook of the Damned"
+],
+[
+"Sinful Desires",
+"Sinful Desires"
+]
+],
+"loc": "The Haunted Library",
+"autoscend": [
+"4"
+]
+},
+{
+"id": 164,
+"title": "Down by the Riverside",
+"group": "Wormwood",
+"zone": "Pleasure Dome",
+"options": [
+[
+"muscle substats"
+],
+[
+"MP & Spirit of Alph"
+],
+[
+"enter combat"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 165,
+"title": "Beyond Any Measure",
+"group": "Wormwood",
+"zone": "Pleasure Dome",
+"options": [
+[
+"Rat-Faced -> Night Vision"
+],
+[
+"Bats in the Belfry -> Good with the Ladies"
+],
+[
+"mysticality substats"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 166,
+"title": "Death is a Boat",
+"group": "Wormwood",
+"zone": "Pleasure Dome",
+"options": [
+[
+"No Vertigo -> S.T.L.T.",
+"S.T.L.T."
+],
+[
+"moxie substats"
+],
+[
+"Unusual Fashion Sense -> albatross necklace",
+"albatross necklace"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 167,
+"title": "It's a Fixer-Upper",
+"group": "Wormwood",
+"zone": "Moulder Mansion",
+"options": [
+[
+"enter combat"
+],
+[
+"mysticality substats"
+],
+[
+"HP & MP & Bats in the Belfry"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 168,
+"title": "Midst the Pallor of the Parlor",
+"group": "Wormwood",
+"zone": "Moulder Mansion",
+"options": [
+[
+"moxie substats"
+],
+[
+"Spirit of Alph -> Feelin' Philosophical"
+],
+[
+"Rat-Faced -> Unusual Fashion Sense"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 169,
+"title": "A Few Chintz Curtains, Some Throw Pillows, It",
+"group": "Wormwood",
+"zone": "Moulder Mansion",
+"options": [
+[
+"Night Vision -> flask of Amontillado",
+"flask of Amontillado"
+],
+[
+"muscle substats"
+],
+[
+"Dancing Prowess -> fancy ball mask",
+"fancy ball mask"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 170,
+"title": "La Vie Boheme",
+"group": "Wormwood",
+"zone": "Rogue Windmill",
+"options": [
+[
+"HP & Rat-Faced"
+],
+[
+"enter combat"
+],
+[
+"moxie substats"
+]
+],
+"loc": "The Rogue Windmill",
+"autoscend": []
+},
+{
+"id": 171,
+"title": "Backstage at the Rogue Windmill",
+"group": "Wormwood",
+"zone": "Rogue Windmill",
+"options": [
+[
+"Bats in the Belfry -> No Vertigo"
+],
+[
+"muscle substats"
+],
+[
+"Spirit of Alph -> Dancing Prowess"
+]
+],
+"loc": "The Rogue Windmill",
+"autoscend": []
+},
+{
+"id": 172,
+"title": "Up in the Hippo Room",
+"group": "Wormwood",
+"zone": "Rogue Windmill",
+"options": [
+[
+"Good with the Ladies -> Can-Can skirt",
+"Can-Can skirt"
+],
+[
+"Feelin' Philosophical -> not-a-pipe",
+"not-a-pipe"
+],
+[
+"mysticality substats"
+]
+],
+"loc": "The Rogue Windmill",
+"autoscend": []
+},
+{
+"id": 178,
+"title": "Hammering the Armory",
+"group": "Beanstalk",
+"zone": "Fantasy Airship Shirt",
+"options": [
+[
+"bronze breastplate",
+"bronze breastplate"
+]
+],
+"loc": null,
+"autoscend": [
+"2"
+]
+},
+{
+"id": 180,
+"title": "A Pre-War Dresser Drawer, Pa!",
+"group": "Plains",
+"zone": "Palindome Shirt",
+"options": [
+[
+"Ye Olde Navy Fleece",
+"Ye Olde Navy Fleece"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 181,
+"title": "Chieftain of the Flies",
+"group": "Island",
+"zone": "Frat House (Stone Age)",
+"options": [
+[
+"around the world",
+"around the world"
+],
+[
+"skip adventure",
+"Spanish fly"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 182,
+"title": "Random Lack of an Encounter",
+"group": "Beanstalk",
+"zone": "Fantasy Airship",
+"options": [
+[
+"enter combat"
+],
+[
+"Penultimate Fantasy chest",
+"Penultimate Fantasy chest"
+],
+[
+"stats"
+],
+[
+"model airship",
+"model airship"
+],
+[
+"Penultimate Fantasy chest, metallic A, SGEEA, titanium assault umbrella",
+"Penultimate Fantasy chest",
+"metallic A",
+"soft green echo eyedrop antidote",
+"titanium assault umbrella"
+],
+[
+"advance immateria quest"
+]
+],
+"loc": "The Penultimate Fantasy Airship",
+"autoscend": [
+"1",
+"4",
+"5",
+"6"
+]
+},
+{
+"id": 184,
+"title": "Dynamically calculate options based on mainstat",
+"group": "Pirate",
+"zone": "Barrrney's Barrr",
+"options": [],
+"loc": "Barrrney's Barrr",
+"autoscend": []
+},
+{
+"id": 185,
+"title": "Yes, You're a Rock Starrr",
+"group": "Pirate",
+"zone": "Barrrney's Barrr",
+"options": [],
+"loc": "Barrrney's Barrr",
+"autoscend": []
+},
+{
+"id": 186,
+"title": "A Test of Testarrrsterone",
+"group": "Pirate",
+"zone": "Barrrney's Barrr",
+"options": [
+[
+"stats"
+],
+[
+"drunkenness and stats"
+],
+[
+"moxie"
+]
+],
+"loc": "Barrrney's Barrr",
+"autoscend": []
+},
+{
+"id": 188,
+"title": "The Infiltrationist",
+"group": "Item-Driven",
+"zone": "Frathouse Blueprints",
+"options": [
+[
+"frat boy ensemble"
+],
+[
+"mullet wig and briefcase"
+],
+[
+"frilly skirt and hot wings"
+]
+],
+"loc": null,
+"autoscend": [
+"1",
+"2",
+"3"
+]
+},
+{
+"id": 191,
+"title": "Chatterboxing",
+"group": "Pirate",
+"zone": "F'c'le",
+"options": [
+[
+"moxie substats"
+],
+[
+"use valuable trinket to banish, or lose hp"
+],
+[
+"muscle substats"
+],
+[
+"mysticality substats"
+],
+[
+"use valuable trinket to banish, or moxie"
+],
+[
+"use valuable trinket to banish, or muscle"
+],
+[
+"use valuable trinket to banish, or mysticality"
+],
+[
+"use valuable trinket to banish, or mainstat"
+]
+],
+"loc": "The F'c'le",
+"autoscend": []
+},
+{
+"id": 197,
+"title": "Somewhat Higher and Mostly Dry",
+"group": "Hobopolis",
+"zone": "A Maze of Sewer Tunnels",
+"options": [
+[
+"take the tunnel"
+],
+[
+"sewer gator"
+],
+[
+"turn the valve"
+]
+],
+"loc": "A Maze of Sewer Tunnels",
+"autoscend": []
+},
+{
+"id": 198,
+"title": "Disgustin' Junction",
+"group": "Hobopolis",
+"zone": "A Maze of Sewer Tunnels",
+"options": [
+[
+"take the tunnel"
+],
+[
+"giant zombie goldfish"
+],
+[
+"open the grate"
+]
+],
+"loc": "A Maze of Sewer Tunnels",
+"autoscend": []
+},
+{
+"id": 199,
+"title": "The Former or the Ladder",
+"group": "Hobopolis",
+"zone": "A Maze of Sewer Tunnels",
+"options": [
+[
+"take the tunnel"
+],
+[
+"C. H. U. M."
+],
+[
+"head down the ladder"
+]
+],
+"loc": "A Maze of Sewer Tunnels",
+"autoscend": []
+},
+{
+"id": 200,
+"title": "Enter The Hoboverlord",
+"group": "Hobopolis",
+"zone": "Hobopolis Town Square",
+"options": [
+[
+"enter combat with Hodgman"
+]
+],
+"loc": "Hobopolis Town Square",
+"autoscend": []
+},
+{
+"id": 201,
+"title": "Home, Home in the Range",
+"group": "Hobopolis",
+"zone": "Burnbarrel Blvd.",
+"options": [
+[
+"enter combat with Ol' Scratch"
+]
+],
+"loc": "Burnbarrel Blvd.",
+"autoscend": []
+},
+{
+"id": 202,
+"title": "Bumpity Bump Bump",
+"group": "Hobopolis",
+"zone": "Exposure Esplanade",
+"options": [
+[
+"enter combat with Frosty"
+]
+],
+"loc": "Exposure Esplanade",
+"autoscend": []
+},
+{
+"id": 203,
+"title": "Deep Enough to Dive",
+"group": "Hobopolis",
+"zone": "The Heap",
+"options": [
+[
+"enter combat with Oscus"
+]
+],
+"loc": "The Heap",
+"autoscend": []
+},
+{
+"id": 204,
+"title": "Welcome To You!",
+"group": "Hobopolis",
+"zone": "The Ancient Hobo Burial Ground",
+"options": [
+[
+"enter combat with Zombo"
+]
+],
+"loc": "The Ancient Hobo Burial Ground",
+"autoscend": []
+},
+{
+"id": 205,
+"title": "Van, Damn",
+"group": "Hobopolis",
+"zone": "The Purple Light District",
+"options": [
+[
+"enter combat with Chester"
+]
+],
+"loc": "The Purple Light District",
+"autoscend": []
+},
+{
+"id": 206,
+"title": "Getting Tired",
+"group": "Hobopolis",
+"zone": "Burnbarrel Blvd.",
+"options": [
+[
+"start tirevalanche"
+],
+[
+"add tire to stack"
+]
+],
+"loc": "Burnbarrel Blvd.",
+"autoscend": []
+},
+{
+"id": 207,
+"title": "Hot Dog! I Mean... Door!",
+"group": "Hobopolis",
+"zone": "Burnbarrel Blvd.",
+"options": [
+[
+"increase hot hobos & get clan meat"
+]
+],
+"loc": "Burnbarrel Blvd.",
+"autoscend": []
+},
+{
+"id": 208,
+"title": "Ah, So That's Where They've All Gone",
+"group": "Hobopolis",
+"zone": "The Ancient Hobo Burial Ground",
+"options": [
+[
+"increase spooky hobo ML & decrease stench"
+]
+],
+"loc": "The Ancient Hobo Burial Ground",
+"autoscend": []
+},
+{
+"id": 211,
+"title": "Despite All Your Rage",
+"group": "Hobopolis",
+"zone": "A Maze of Sewer Tunnels",
+"options": [
+[
+"gnaw through the bars"
+]
+],
+"loc": "A Maze of Sewer Tunnels",
+"autoscend": []
+},
+{
+"id": 212,
+"title": "tried to wait for rescue?",
+"group": "Hobopolis",
+"zone": "A Maze of Sewer Tunnels",
+"options": [
+[
+"gnaw through the bars"
+]
+],
+"loc": "A Maze of Sewer Tunnels",
+"autoscend": []
+},
+{
+"id": 213,
+"title": "Piping Hot",
+"group": "Hobopolis",
+"zone": "Burnbarrel Blvd.",
+"options": [
+[
+"increase sleaze hobos & decrease heat"
+]
+],
+"loc": "Burnbarrel Blvd.",
+"autoscend": []
+},
+{
+"id": 214,
+"title": "You vs. The Volcano",
+"group": "Hobopolis",
+"zone": "The Heap",
+"options": [
+[
+"decrease stench hobos & increase stench"
+]
+],
+"loc": "The Heap",
+"autoscend": []
+},
+{
+"id": 215,
+"title": "Piping Cold",
+"group": "Hobopolis",
+"zone": "Exposure Esplanade",
+"options": [
+[
+"decrease heat"
+],
+[
+"decrease sleaze hobos"
+],
+[
+"increase number of icicles"
+]
+],
+"loc": "Exposure Esplanade",
+"autoscend": []
+},
+{
+"id": 216,
+"title": "The Compostal Service",
+"group": "Hobopolis",
+"zone": "The Heap",
+"options": [
+[
+"decrease stench & spooky"
+]
+],
+"loc": "The Heap",
+"autoscend": []
+},
+{
+"id": 217,
+"title": "There Goes Fritz!",
+"group": "Hobopolis",
+"zone": "Exposure Esplanade",
+"options": [
+[
+"yodel a little"
+],
+[
+"yodel a lot"
+],
+[
+"yodel your heart out"
+]
+],
+"loc": "Exposure Esplanade",
+"autoscend": []
+},
+{
+"id": 218,
+"title": "I Refuse!",
+"group": "Hobopolis",
+"zone": "The Heap",
+"options": [
+[
+"explore the junkpile"
+]
+],
+"loc": "The Heap",
+"autoscend": []
+},
+{
+"id": 219,
+"title": "The Furtivity of My City",
+"group": "Hobopolis",
+"zone": "The Purple Light District",
+"options": [
+[
+"fight sleaze hobo"
+],
+[
+"increase stench"
+],
+[
+"increase sleaze hobos & get clan meat"
+]
+],
+"loc": "The Purple Light District",
+"autoscend": []
+},
+{
+"id": 220,
+"title": "Returning to the Tomb",
+"group": "Hobopolis",
+"zone": "The Ancient Hobo Burial Ground",
+"options": [
+[
+"increase spooky hobos & get clan meat"
+]
+],
+"loc": "The Ancient Hobo Burial Ground",
+"autoscend": []
+},
+{
+"id": 221,
+"title": "A Chiller Night",
+"group": "Hobopolis",
+"zone": "The Ancient Hobo Burial Ground",
+"options": [
+[
+"study the dance moves"
+],
+[
+"dance with hobo zombies"
+]
+],
+"loc": "The Ancient Hobo Burial Ground",
+"autoscend": []
+},
+{
+"id": 222,
+"title": "A Chiller Night (2)",
+"group": "Hobopolis",
+"zone": "The Ancient Hobo Burial Ground",
+"options": [
+[
+"dance with hobo zombies"
+]
+],
+"loc": "The Ancient Hobo Burial Ground",
+"autoscend": []
+},
+{
+"id": 223,
+"title": "Getting Clubbed",
+"group": "Hobopolis",
+"zone": "The Purple Light District",
+"options": [
+[
+"try to get inside"
+],
+[
+"try to bamboozle the crowd"
+],
+[
+"try to flimflam the crowd"
+]
+],
+"loc": "The Purple Light District",
+"autoscend": []
+},
+{
+"id": 224,
+"title": "Exclusive!",
+"group": "Hobopolis",
+"zone": "The Purple Light District",
+"options": [
+[
+"fight sleaze hobo"
+],
+[
+"start barfight"
+],
+[
+"gain stats"
+]
+],
+"loc": "The Purple Light District",
+"autoscend": []
+},
+{
+"id": 225,
+"title": "Attention -- A Tent!",
+"group": "Hobopolis",
+"zone": "Hobopolis Town Square",
+"options": [
+[
+"perform on stage"
+],
+[
+"join the crowd"
+]
+],
+"loc": "Hobopolis Town Square",
+"autoscend": []
+},
+{
+"id": 230,
+"title": "Mind Yer Binder",
+"group": "Hobopolis",
+"zone": "Hobopolis Town Square",
+"options": [
+[
+"hobo code binder",
+"hobo code binder"
+]
+],
+"loc": "Hobopolis Town Square",
+"autoscend": []
+},
+{
+"id": 235,
+"title": "Food, Glorious Food",
+"group": "Hobopolis Marketplace",
+"zone": "Hobopolis Marketplace",
+"options": [
+[
+"muscle food"
+],
+[
+"mysticality food"
+],
+[
+"moxie food"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 240,
+"title": "Booze, Glorious Booze",
+"group": "Hobopolis Marketplace",
+"zone": "Hobopolis Marketplace",
+"options": [
+[
+"muscle booze"
+],
+[
+"mysticality booze"
+],
+[
+"moxie booze"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 250,
+"title": "A Hattery",
+"group": "Hobopolis Marketplace",
+"zone": "Hobopolis Marketplace",
+"options": [
+[
+"crumpled felt fedora",
+"crumpled felt fedora"
+],
+[
+"battered old top-hat",
+"battered old top-hat"
+],
+[
+"shapeless wide-brimmed hat",
+"shapeless wide-brimmed hat"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 251,
+"title": "A Pantry",
+"group": "Hobopolis Marketplace",
+"zone": "Hobopolis Marketplace",
+"options": [
+[
+"mostly rat-hide leggings",
+"mostly rat-hide leggings"
+],
+[
+"hobo dungarees",
+"hobo dungarees"
+],
+[
+"old patched suit-pants",
+"old patched suit-pants"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 252,
+"title": "Hobo Blanket Bingo",
+"group": "Hobopolis Marketplace",
+"zone": "Hobopolis Marketplace",
+"options": [
+[
+"old soft shoes",
+"old soft shoes"
+],
+[
+"hobo stogie",
+"hobo stogie"
+],
+[
+"rope with some soap on it",
+"rope with some soap on it"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 255,
+"title": "Black-and-Blue-and-Decker",
+"group": "Hobopolis Marketplace",
+"zone": "Hobopolis Marketplace",
+"options": [
+[
+"sharpened hubcap",
+"sharpened hubcap"
+],
+[
+"very large caltrop",
+"very large caltrop"
+],
+[
+"The Six-Pack of Pain",
+"The Six-Pack of Pain"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 259,
+"title": "We'll Make Great...",
+"group": "Hobopolis Marketplace",
+"zone": "Hobopolis Marketplace",
+"options": [
+[
+"hobo monkey"
+],
+[
+"stats"
+],
+[
+"enter combat"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 264,
+"title": "Tanning Salon",
+"group": "Hobopolis Marketplace",
+"zone": "Hobopolis Marketplace",
+"options": [
+[
+"20 adv of +50% moxie"
+],
+[
+"20 adv of +50% mysticality"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 267,
+"title": "Let's All Go To The Movies",
+"group": "Hobopolis Marketplace",
+"zone": "Hobopolis Marketplace",
+"options": [
+[
+"20 adv of +5 spooky resistance"
+],
+[
+"20 adv of +5 sleaze resistance"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 268,
+"title": "It's Fun To Stay There",
+"group": "Hobopolis Marketplace",
+"zone": "Hobopolis Marketplace",
+"options": [
+[
+"20 adv of +5 stench resistance"
+],
+[
+"20 adv of +50% muscle"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 272,
+"title": "Marketplace Entrance",
+"group": "Hobopolis",
+"zone": "Hobopolis Town Square",
+"options": [
+[
+"enter marketplace"
+]
+],
+"loc": "Hobopolis Town Square",
+"autoscend": []
+},
+{
+"id": 273,
+"title": "Piping Cold",
+"group": "Hobopolis",
+"zone": "Exposure Esplanade",
+"options": [
+[
+"frozen banquet"
+],
+[
+"increase cold hobos & get clan meat"
+]
+],
+"loc": "Exposure Esplanade",
+"autoscend": []
+},
+{
+"id": 276,
+"title": "The Gong Has Been Bung",
+"group": "Gong",
+"zone": "Gong",
+"options": [
+[
+"3 adventures"
+],
+[
+"12 adventures"
+],
+[
+"15 adventures"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 277,
+"title": "Welcome Back!",
+"group": "Gong",
+"zone": "Gong",
+"options": [
+[
+"finish journey"
+],
+[
+"also finish journey"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 278,
+"title": "Enter the Roach",
+"group": "Gong",
+"zone": "Gong",
+"options": [
+[
+"muscle substats"
+],
+[
+"mysticality substats"
+],
+[
+"moxie substats"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 279,
+"title": "It's Nukyuhlur - the 'S' is Silent.",
+"group": "Gong",
+"zone": "Gong",
+"options": [
+[
+"moxie substats"
+],
+[
+"muscle substats"
+],
+[
+"gain MP"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 280,
+"title": "Eek! Eek!",
+"group": "Gong",
+"zone": "Gong",
+"options": [
+[
+"mysticality substats"
+],
+[
+"muscle substats"
+],
+[
+"gain MP"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 281,
+"title": "A Meta-Metamorphosis",
+"group": "Gong",
+"zone": "Gong",
+"options": [
+[
+"moxie substats"
+],
+[
+"mysticality substats"
+],
+[
+"gain MP"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 282,
+"title": "You've Got Wings, But No Wingman",
+"group": "Gong",
+"zone": "Gong",
+"options": [
+[
+"+30% muscle"
+],
+[
+"+10% all stats"
+],
+[
+"+30 ML"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 283,
+"title": "Time Enough at Last!",
+"group": "Gong",
+"zone": "Gong",
+"options": [
+[
+"+30% muscle"
+],
+[
+"+10% all stats"
+],
+[
+"+50% item drops"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 284,
+"title": "Scavenger Is Your Middle Name",
+"group": "Gong",
+"zone": "Gong",
+"options": [
+[
+"+30% muscle"
+],
+[
+"+50% item drops"
+],
+[
+"+30 ML"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 285,
+"title": "Bugging Out",
+"group": "Gong",
+"zone": "Gong",
+"options": [
+[
+"+30% mysticality"
+],
+[
+"+30 ML"
+],
+[
+"+10% all stats"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 286,
+"title": "A Sweeping Generalization",
+"group": "Gong",
+"zone": "Gong",
+"options": [
+[
+"+50% item drops"
+],
+[
+"+10% all stats"
+],
+[
+"+30% mysticality"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 287,
+"title": "In the Frigid Aire",
+"group": "Gong",
+"zone": "Gong",
+"options": [
+[
+"+30 ML"
+],
+[
+"+30% mysticality"
+],
+[
+"+50% item drops"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 288,
+"title": "Our House",
+"group": "Gong",
+"zone": "Gong",
+"options": [
+[
+"+30 ML"
+],
+[
+"+30% moxie"
+],
+[
+"+10% all stats"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 289,
+"title": "Workin' For The Man",
+"group": "Gong",
+"zone": "Gong",
+"options": [
+[
+"+30 ML"
+],
+[
+"+30% moxie"
+],
+[
+"+50% item drops"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 290,
+"title": "The World's Not Fair",
+"group": "Gong",
+"zone": "Gong",
+"options": [
+[
+"+30% moxie"
+],
+[
+"+10% all stats"
+],
+[
+"+50% item drops"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 291,
+"title": "A Tight Squeeze",
+"group": "Hobopolis",
+"zone": "Burnbarrel Blvd.",
+"options": [
+[
+"jar of squeeze",
+"jar of squeeze"
+]
+],
+"loc": "Burnbarrel Blvd.",
+"autoscend": []
+},
+{
+"id": 292,
+"title": "Cold Comfort",
+"group": "Hobopolis",
+"zone": "Exposure Esplanade",
+"options": [
+[
+"bowl of fishysoisse",
+"bowl of fishysoisse"
+]
+],
+"loc": "Exposure Esplanade",
+"autoscend": []
+},
+{
+"id": 293,
+"title": "Flowers for You",
+"group": "Hobopolis",
+"zone": "The Ancient Hobo Burial Ground",
+"options": [
+[
+"deadly lampshade",
+"deadly lampshade"
+]
+],
+"loc": "The Ancient Hobo Burial Ground",
+"autoscend": []
+},
+{
+"id": 294,
+"title": "Maybe It's a Sexy Snake!",
+"group": "Hobopolis",
+"zone": "The Purple Light District",
+"options": [
+[
+"lewd playing card",
+"lewd playing card"
+]
+],
+"loc": "The Purple Light District",
+"autoscend": []
+},
+{
+"id": 295,
+"title": "Juicy!",
+"group": "Hobopolis",
+"zone": "The Heap",
+"options": [
+[
+"concentrated garbage juice",
+"concentrated garbage juice"
+]
+],
+"loc": "The Heap",
+"autoscend": []
+},
+{
+"id": 297,
+"title": "Gravy Fairy Ring",
+"group": "Dungeon",
+"zone": "Haiku Dungeon",
+"options": [
+[
+"mushrooms"
+],
+[
+"fairy gravy boat",
+"fairy gravy boat"
+]
+],
+"loc": "The Haiku Dungeon",
+"autoscend": []
+},
+{
+"id": 298,
+"title": "In the Shade",
+"group": "The Sea",
+"zone": "An Octopus's Garden",
+"options": [
+[
+"plant seeds"
+]
+],
+"loc": "An Octopus's Garden",
+"autoscend": []
+},
+{
+"id": 299,
+"title": "Down at the Hatch",
+"group": "The Sea",
+"zone": "The Wreck of the Edgar Fitzsimmons",
+"options": [
+[
+"release creatures"
+],
+[
+"unlock tarnished luggage key adventure"
+]
+],
+"loc": "The Wreck of the Edgar Fitzsimmons",
+"autoscend": []
+},
+{
+"id": 304,
+"title": "A Vent Horizon",
+"group": "The Sea",
+"zone": "The Marinara Trench",
+"options": [
+[
+"bubbling tempura batter",
+"bubbling tempura batter"
+]
+],
+"loc": "The Marinara Trench",
+"autoscend": []
+},
+{
+"id": 305,
+"title": "There is Sauce at the Bottom of the Ocean",
+"group": "The Sea",
+"zone": "The Marinara Trench",
+"options": [
+[
+"globe of Deep Sauce",
+"globe of Deep Sauce"
+]
+],
+"loc": "The Marinara Trench",
+"autoscend": []
+},
+{
+"id": 309,
+"title": "Barback",
+"group": "The Sea",
+"zone": "The Dive Bar",
+"options": [
+[
+"seaode",
+"seaode"
+]
+],
+"loc": "The Dive Bar",
+"autoscend": []
+},
+{
+"id": 310,
+"title": "The Economist of Scales",
+"group": "The Sea",
+"zone": "Madness Reef",
+"options": [
+[
+"get 1 rough fish scale",
+"rough fish scale"
+],
+[
+"get 1 pristine fish scale",
+"pristine fish scale"
+],
+[
+"get multiple rough fish scales",
+"rough fish scale"
+],
+[
+"get multiple pristine fish scales",
+"pristine fish scale"
+],
+[
+"skip adventure"
+]
+],
+"loc": "Madness Reef",
+"autoscend": []
+},
+{
+"id": 311,
+"title": "Heavily Invested in Pun Futures",
+"group": "The Sea",
+"zone": "Madness Reef",
+"options": [
+[
+"The Economist of Scales"
+]
+],
+"loc": "Madness Reef",
+"autoscend": []
+},
+{
+"id": 326,
+"title": "Showdown",
+"group": "Clan Basement",
+"zone": "The Slime Tube",
+"options": [
+[
+"enter combat with Mother Slime"
+]
+],
+"loc": "The Slime Tube",
+"autoscend": []
+},
+{
+"id": 330,
+"title": "A Shark's Chum",
+"group": "Manor1",
+"zone": "Haunted Billiards Room",
+"options": [
+[
+"stats and pool skill"
+],
+[
+"cube of billiard chalk",
+"cube of billiard chalk"
+]
+],
+"loc": "The Haunted Billiards Room",
+"autoscend": [
+"1",
+"2"
+]
+},
+{
+"id": 337,
+"title": "Engulfed!",
+"group": "Clan Basement",
+"zone": "The Slime Tube",
+"options": [
+[
+"+1 rusty -> slime-covered item conversion"
+],
+[
+"raise area ML"
+]
+],
+"loc": "The Slime Tube",
+"autoscend": []
+},
+{
+"id": 349,
+"title": "The Primordial Directive",
+"group": "Memories",
+"zone": "The Primordial Soup",
+"options": [
+[
+"swim upwards"
+],
+[
+"swim in circles"
+],
+[
+"swim downwards"
+]
+],
+"loc": "The Primordial Soup",
+"autoscend": []
+},
+{
+"id": 350,
+"title": "Soupercharged",
+"group": "Memories",
+"zone": "The Primordial Soup",
+"options": [
+[
+"Fight Cyrus"
+]
+],
+"loc": "The Primordial Soup",
+"autoscend": []
+},
+{
+"id": 352,
+"title": "Savior Faire",
+"group": "Memories",
+"zone": "Seaside Megalopolis",
+"options": [
+[
+"Moxie -> Bad Reception Down Here"
+],
+[
+"Muscle -> A Diseased Procurer"
+],
+[
+"Mysticality -> Give it a Shot"
+]
+],
+"loc": "Seaside Megalopolis",
+"autoscend": []
+},
+{
+"id": 353,
+"title": "Bad Reception Down Here",
+"group": "Memories",
+"zone": "Seaside Megalopolis",
+"options": [
+[
+"Indigo Party Invitation",
+"Indigo Party Invitation"
+],
+[
+"Violet Hunt Invitation",
+"Violet Hunt Invitation"
+]
+],
+"loc": "Seaside Megalopolis",
+"autoscend": []
+},
+{
+"id": 354,
+"title": "You Can Never Be Too Rich or Too in the Future",
+"group": "Memories",
+"zone": "Seaside Megalopolis",
+"options": [
+[
+"Moxie"
+],
+[
+"Serenity"
+]
+],
+"loc": "Seaside Megalopolis",
+"autoscend": []
+},
+{
+"id": 355,
+"title": "I'm on the Hunt, I'm After You",
+"group": "Memories",
+"zone": "Seaside Megalopolis",
+"options": [
+[
+"Stats"
+],
+[
+"Phairly Pheromonal"
+]
+],
+"loc": "Seaside Megalopolis",
+"autoscend": []
+},
+{
+"id": 356,
+"title": "A Diseased Procurer",
+"group": "Memories",
+"zone": "Seaside Megalopolis",
+"options": [
+[
+"Blue Milk Club Card",
+"Blue Milk Club Card"
+],
+[
+"Mecha Mayhem Club Card",
+"Mecha Mayhem Club Card"
+]
+],
+"loc": "Seaside Megalopolis",
+"autoscend": []
+},
+{
+"id": 357,
+"title": "Painful, Circuitous Logic",
+"group": "Memories",
+"zone": "Seaside Megalopolis",
+"options": [
+[
+"Muscle"
+],
+[
+"Nano-juiced"
+]
+],
+"loc": "Seaside Megalopolis",
+"autoscend": []
+},
+{
+"id": 358,
+"title": "Brings All the Boys to the Blue Yard",
+"group": "Memories",
+"zone": "Seaside Megalopolis",
+"options": [
+[
+"Stats"
+],
+[
+"Dance Interpreter"
+]
+],
+"loc": "Seaside Megalopolis",
+"autoscend": []
+},
+{
+"id": 360,
+"title": "Cavern Entrance",
+"group": "Memories",
+"zone": "Jungles: Wumpus Cave",
+"options": [
+[
+"skip adventure"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 361,
+"title": "Give it a Shot",
+"group": "Memories",
+"zone": "Seaside Megalopolis",
+"options": [
+[
+"'Smuggler Shot First' Button",
+"'Smuggler Shot First' Button"
+],
+[
+"Spacefleet Communicator Badge",
+"Spacefleet Communicator Badge"
+]
+],
+"loc": "Seaside Megalopolis",
+"autoscend": []
+},
+{
+"id": 362,
+"title": "A Bridge Too Far",
+"group": "Memories",
+"zone": "Seaside Megalopolis",
+"options": [
+[
+"Stats"
+],
+[
+"Meatwise"
+]
+],
+"loc": "Seaside Megalopolis",
+"autoscend": []
+},
+{
+"id": 363,
+"title": "Does This Bug You? Does This Bug You?",
+"group": "Memories",
+"zone": "Seaside Megalopolis",
+"options": [
+[
+"Mysticality"
+],
+[
+"In the Saucestream"
+]
+],
+"loc": "Seaside Megalopolis",
+"autoscend": []
+},
+{
+"id": 364,
+"title": "451 Degrees! Burning Down the House!",
+"group": "Memories",
+"zone": "Seaside Megalopolis",
+"options": [
+[
+"Moxie"
+],
+[
+"Supreme Being Glossary",
+"Supreme Being Glossary"
+],
+[
+"Muscle"
+]
+],
+"loc": "Seaside Megalopolis",
+"autoscend": []
+},
+{
+"id": 365,
+"title": "None Shall Pass",
+"group": "Memories",
+"zone": "Seaside Megalopolis",
+"options": [
+[
+"Muscle"
+],
+[
+"multi-pass",
+"multi-pass"
+]
+],
+"loc": "Seaside Megalopolis",
+"autoscend": []
+},
+{
+"id": 366,
+"title": "Entrance to the Forgotten City",
+"group": "Memories",
+"zone": "Jungles: Forgotten City",
+"options": [
+[
+"skip adventure"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 376,
+"title": "Ancient Temple",
+"group": "Memories",
+"zone": "Jungles: Ancient Temple",
+"options": [
+[
+"Enter the Temple"
+],
+[
+"leave"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 393,
+"title": "The Collector",
+"group": "Item-Driven",
+"zone": "big bumboozer marble",
+"options": [
+[
+"1 of each marble -> 32768 Meat"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 396,
+"title": "Woolly Scaly Bully",
+"group": "The Sea",
+"zone": "Mer-kin Elementary School",
+"options": [
+[
+"lose HP"
+],
+[
+"lose HP"
+],
+[
+"unlock janitor's closet"
+]
+],
+"loc": "Mer-kin Elementary School",
+"autoscend": []
+},
+{
+"id": 397,
+"title": "Bored of Education",
+"group": "The Sea",
+"zone": "Mer-kin Elementary School",
+"options": [
+[
+"lose HP"
+],
+[
+"unlock the bathrooms"
+],
+[
+"lose HP"
+]
+],
+"loc": "Mer-kin Elementary School",
+"autoscend": []
+},
+{
+"id": 398,
+"title": "A Mer-kin Graffiti",
+"group": "The Sea",
+"zone": "Mer-kin Elementary School",
+"options": [
+[
+"unlock teacher's lounge"
+],
+[
+"lose HP"
+],
+[
+"lose HP"
+]
+],
+"loc": "Mer-kin Elementary School",
+"autoscend": []
+},
+{
+"id": 399,
+"title": "The Case of the Closet",
+"group": "The Sea",
+"zone": "Mer-kin Elementary School",
+"options": [
+[
+"fight a Mer-kin monitor"
+],
+[
+"Mer-kin sawdust",
+"Mer-kin sawdust"
+]
+],
+"loc": "Mer-kin Elementary School",
+"autoscend": []
+},
+{
+"id": 400,
+"title": "No Rest for the Room",
+"group": "The Sea",
+"zone": "Mer-kin Elementary School",
+"options": [
+[
+"fight a Mer-kin teacher"
+],
+[
+"Mer-kin cancerstick",
+"Mer-kin cancerstick"
+]
+],
+"loc": "Mer-kin Elementary School",
+"autoscend": []
+},
+{
+"id": 401,
+"title": "Raising Cane",
+"group": "The Sea",
+"zone": "Mer-kin Elementary School",
+"options": [
+[
+"fight a Mer-kin punisher"
+],
+[
+"Mer-kin wordquiz",
+"Mer-kin wordquiz"
+]
+],
+"loc": "Mer-kin Elementary School",
+"autoscend": []
+},
+{
+"id": 402,
+"title": "Don't Hold a Grudge",
+"group": "Manor2",
+"zone": "Haunted Bathroom",
+"options": [
+[
+"muscle substats"
+],
+[
+"mysticality substats"
+],
+[
+"moxie substats"
+]
+],
+"loc": "The Haunted Bathroom",
+"autoscend": []
+},
+{
+"id": 403,
+"title": "Picking Sides",
+"group": "The Sea",
+"zone": "Skate Park",
+"options": [
+[
+"skate blade",
+"skate blade"
+],
+[
+"brand new key",
+"brand new key"
+]
+],
+"loc": "The Skate Park",
+"autoscend": []
+},
+{
+"id": 442,
+"title": "Choice 442 is A Moment of Reflection",
+"group": "Rabbit Hole",
+"zone": "A Moment of Reflection",
+"options": [
+[
+"Seal Clubber/Pastamancer/custard"
+],
+[
+"Accordion Thief/Sauceror/comfit"
+],
+[
+"Turtle Tamer/Disco Bandit/croqueteer"
+],
+[
+"Ittah bittah hookah"
+],
+[
+"Chessboard"
+],
+[
+"nothing"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 444,
+"title": "Choice 444 is The Field of Strawberries (Seal Clubber)",
+"group": "Rabbit Hole",
+"zone": "Reflection of Map (Seal Clubber)",
+"options": [
+[
+"walrus ice cream",
+"walrus ice cream"
+],
+[
+"yellow matter custard",
+"yellow matter custard"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 445,
+"title": "Choice 445 is The Field of Strawberries (Pastamancer)",
+"group": "Rabbit Hole",
+"zone": "Reflection of Map (Pastamancer)",
+"options": [
+[
+"eggman noodles",
+"eggman noodles"
+],
+[
+"yellow matter custard",
+"yellow matter custard"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 446,
+"title": "Choice 446 is The Caucus Racetrack (Accordion Thief)",
+"group": "Rabbit Hole",
+"zone": "Reflection of Map (Accordion Thief)",
+"options": [
+[
+"missing wine",
+"missing wine"
+],
+[
+"delicious comfit?",
+"delicious comfit?"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 447,
+"title": "Choice 447 is The Caucus Racetrack (Sauceror)",
+"group": "Rabbit Hole",
+"zone": "Reflection of Map (Sauceror)",
+"options": [
+[
+"Vial of <i>jus de larmes</i>",
+"Vial of <i>jus de larmes</i>"
+],
+[
+"delicious comfit?",
+"delicious comfit?"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 448,
+"title": "Choice 448 is The Croquet Grounds (Turtle Tamer)",
+"group": "Rabbit Hole",
+"zone": "Reflection of Map (Turtle Tamer)",
+"options": [
+[
+"beautiful soup",
+"beautiful soup"
+],
+[
+"fight croqueteer"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 449,
+"title": "Choice 449 is The Croquet Grounds (Disco Bandit)",
+"group": "Rabbit Hole",
+"zone": "Reflection of Map (Disco Bandit)",
+"options": [
+[
+"Lobster <i>qua</i> Grill",
+"Lobster <i>qua</i> Grill"
+],
+[
+"fight croqueteer"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 451,
+"title": "Typographical Clutter",
+"group": "Dungeon",
+"zone": "Greater-Than Sign",
+"options": [
+[
+"left parenthesis",
+"left parenthesis"
+],
+[
+"moxie, alternately lose then gain meat"
+],
+[
+"plus sign, then muscle",
+"plus sign"
+],
+[
+"mysticality substats"
+],
+[
+"get teleportitis"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 452,
+"title": "Leave a Message and I'll Call You Back",
+"group": "Jacking",
+"zone": "Small-O-Fier",
+"options": [
+[
+"combat"
+],
+[
+"tiny fly glasses",
+"tiny fly glasses"
+],
+[
+"fruit"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 453,
+"title": "Getting a Leg Up",
+"group": "Jacking",
+"zone": "Small-O-Fier",
+"options": [
+[
+"combat"
+],
+[
+"stats"
+],
+[
+"hair of the calf",
+"hair of the calf"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 454,
+"title": "Just Like the Ocean Under the Moon",
+"group": "Jacking",
+"zone": "Small-O-Fier",
+"options": [
+[
+"combat"
+],
+[
+"HP and MP"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 455,
+"title": "Double Trouble in the Stubble",
+"group": "Jacking",
+"zone": "Small-O-Fier",
+"options": [
+[
+"stats"
+],
+[
+"quest item"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 456,
+"title": "Made it, Ma! Top of the World!",
+"group": "Jacking",
+"zone": "Huge-A-Ma-tron",
+"options": [
+[
+"combat"
+],
+[
+"Hurricane Force"
+],
+[
+"a dance upon the palate",
+"a dance upon the palate"
+],
+[
+"stats"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 496,
+"title": "Crate Expectations",
+"group": "Woods",
+"zone": "Typical Tavern",
+"options": [
+[
+"3 bottles of basic booze"
+],
+[
+"Get rid of crate without spending an adventure"
+]
+],
+"loc": "The Typical Tavern Cellar",
+"autoscend": []
+},
+{
+"id": 503,
+"title": "The Road Less Traveled",
+"group": "Spooky Forest",
+"zone": "Spooky Forest",
+"options": [
+[
+"gain some meat"
+],
+[
+"gain stakes or trade vampire hearts",
+"wooden stakes"
+],
+[
+"gain spooky sapling or trade bar skins",
+"spooky sapling"
+]
+],
+"loc": "The Spooky Forest",
+"autoscend": []
+},
+{
+"id": 504,
+"title": "Tree's Last Stand",
+"group": "Spooky Forest",
+"zone": "Spooky Forest",
+"options": [
+[
+"bar skin",
+"bar skin"
+],
+[
+"bar skins",
+"bar skin"
+],
+[
+"buy spooky sapling",
+"spooky sapling"
+]
+],
+"loc": "The Spooky Forest",
+"autoscend": []
+},
+{
+"id": 505,
+"title": "Consciousness of a Stream",
+"group": "Spooky Forest",
+"zone": "Spooky Forest",
+"options": [
+[
+"gain mosquito larva then 3 spooky mushrooms",
+"mosquito larva"
+],
+[
+"gain 300 meat & tree-holed coin then nothing"
+],
+[
+"fight a spooky vampire"
+]
+],
+"loc": "The Spooky Forest",
+"autoscend": []
+},
+{
+"id": 506,
+"title": "Through Thicket and Thinnet",
+"group": "Spooky Forest",
+"zone": "Spooky Forest",
+"options": [
+[
+"gain a starter item"
+],
+[
+"gain Spooky-Gro fertilizer",
+"Spooky-Gro fertilizer"
+],
+[
+"gain spooky temple map",
+"spooky temple map"
+],
+[
+"gain fake blood",
+"fake blood"
+]
+],
+"loc": "The Spooky Forest",
+"autoscend": []
+},
+{
+"id": 507,
+"title": "O Lith, Mon",
+"group": "Spooky Forest",
+"zone": "Spooky Forest",
+"options": [
+[
+"gain Spooky Temple map"
+]
+],
+"loc": "The Spooky Forest",
+"autoscend": []
+},
+{
+"id": 511,
+"title": "If it's Tiny, is it Still a Mansion?",
+"group": "Woods",
+"zone": "Typical Tavern",
+"options": [
+[
+"Baron von Ratsworth"
+]
+],
+"loc": "The Typical Tavern Cellar",
+"autoscend": []
+},
+{
+"id": 512,
+"title": "Hot and Cold Running Rats",
+"group": "Woods",
+"zone": "Typical Tavern",
+"options": [
+[
+"fight"
+]
+],
+"loc": "The Typical Tavern Cellar",
+"autoscend": []
+},
+{
+"id": 513,
+"title": "Staring Down the Barrel",
+"group": "Woods",
+"zone": "Typical Tavern",
+"options": [
+[
+"3-5 ice-cold Willers"
+],
+[
+"Get rid of crate without spending an adventure"
+]
+],
+"loc": "The Typical Tavern Cellar",
+"autoscend": []
+},
+{
+"id": 514,
+"title": "1984 Had Nothing on This Cellar",
+"group": "Woods",
+"zone": "Typical Tavern",
+"options": [
+[
+"3-5 rat whiskers and smiling rat (sometimes)"
+],
+[
+"Get rid of crate without spending an adventure"
+]
+],
+"loc": "The Typical Tavern Cellar",
+"autoscend": []
+},
+{
+"id": 515,
+"title": "A Rat's Home...",
+"group": "Woods",
+"zone": "Typical Tavern",
+"options": [
+[
+"3 bottles of tequila"
+],
+[
+"Get rid of crate without spending an adventure"
+]
+],
+"loc": "The Typical Tavern Cellar",
+"autoscend": []
+},
+{
+"id": 518,
+"title": "Clear and Present Danger",
+"group": "Crimbo10",
+"zone": "Elf Alley",
+"options": [
+[
+"enter combat with Uncle Hobo"
+]
+],
+"loc": "Elf Alley",
+"autoscend": []
+},
+{
+"id": 519,
+"title": "What a Tosser",
+"group": "Crimbo10",
+"zone": "Elf Alley",
+"options": [
+[
+"gift-a-pult",
+"gift-a-pult"
+]
+],
+"loc": "Elf Alley",
+"autoscend": []
+},
+{
+"id": 522,
+"title": "Welcome to the Footlocker",
+"group": "Knob",
+"zone": "Cobb's Knob Barracks",
+"options": [
+[
+"outfit piece or donut"
+]
+],
+"loc": "Cobb's Knob Barracks",
+"autoscend": []
+},
+{
+"id": 523,
+"title": "Death Rattlin'",
+"group": "Cyrpt",
+"zone": "Defiled Cranny",
+"options": [
+[
+"small meat boost"
+],
+[
+"stats & HP & MP"
+],
+[
+"can of Ghuol-B-Gone&trade;",
+"can of Ghuol-B-Gone&trade;"
+],
+[
+"fight swarm of ghuol whelps"
+],
+[
+"-11 evil, 50 all substats"
+]
+],
+"loc": "The Defiled Cranny",
+"autoscend": []
+},
+{
+"id": 527,
+"title": "Choice 527 is The Haert of Darkness",
+"group": "Cyrpt",
+"zone": "Haert of the Cyrpt",
+"options": [
+[
+"fight the Bonerdagon"
+]
+],
+"loc": "Haert of the Cyrpt",
+"autoscend": []
+},
+{
+"id": 529,
+"title": "A Swarm of Yeti-Mounted Skeletons",
+"group": "Events",
+"zone": "Skeleton Swarm",
+"options": [
+[
+"Weapon Damage"
+],
+[
+"Spell Damage"
+],
+[
+"Ranged Damage"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 530,
+"title": "It Was Then That... Aaaaaaaah!",
+"group": "Events",
+"zone": "Icy Peak",
+"options": [
+[
+"hideous egg",
+"hideous egg"
+],
+[
+"skip the adventure"
+]
+],
+"loc": "The Icy Peak",
+"autoscend": []
+},
+{
+"id": 531,
+"title": "The Bonewall Is In",
+"group": "Events",
+"zone": "Bonewall",
+"options": [
+[
+"Item Drop"
+],
+[
+"HP Bonus"
+]
+],
+"loc": "The Bonewall",
+"autoscend": []
+},
+{
+"id": 532,
+"title": "You'll Sink His Battleship",
+"group": "Events",
+"zone": "Battleship",
+"options": [
+[
+"Class Skills"
+],
+[
+"Accordion Thief Songs"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 533,
+"title": "Train, Train, Choo-Choo Train",
+"group": "Events",
+"zone": "Supply Train",
+"options": [
+[
+"Meat Drop"
+],
+[
+"Pressure Penalty Modifiers"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 534,
+"title": "That's No Bone Moon...",
+"group": "Events",
+"zone": "Bone Star",
+"options": [
+[
+"Torpedos",
+"photoprotoneutron torpedo"
+],
+[
+"Initiative"
+],
+[
+"Monster Level"
+]
+],
+"loc": "The Bone Star",
+"autoscend": []
+},
+{
+"id": 535,
+"title": "Deep Inside Ronald, Baby",
+"group": "Spaaace",
+"zone": "Deep Inside Ronald",
+"options": [],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 536,
+"title": "Deep Inside Grimace, Bow Chick-a Bow Bow",
+"group": "Spaaace",
+"zone": "Deep Inside Grimace",
+"options": [],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 546,
+"title": "Interview With You",
+"group": "Item-Driven",
+"zone": "Interview With You",
+"options": [],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 548,
+"title": "Behind Closed Doors",
+"group": "Events",
+"zone": "Sorority House Necbromancer",
+"options": [
+[
+"enter combat with The Necbromancer"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 549,
+"title": "Dark in the Attic",
+"group": "Events",
+"zone": "Dark in the Attic",
+"options": [
+[
+"staff guides",
+"Haunted Sorority House staff guide"
+],
+[
+"ghost trap",
+"ghost trap"
+],
+[
+"raise area ML"
+],
+[
+"lower area ML"
+],
+[
+"mass kill werewolves with silver shotgun shell",
+"silver shotgun shell"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 550,
+"title": "The Unliving Room",
+"group": "Events",
+"zone": "The Unliving Room",
+"options": [
+[
+"raise area ML"
+],
+[
+"lower area ML"
+],
+[
+"mass kill zombies with chainsaw chain",
+"chainsaw chain"
+],
+[
+"mass kill skeletons with funhouse mirror",
+"funhouse mirror"
+],
+[
+"get costume item"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 551,
+"title": "Debasement",
+"group": "Events",
+"zone": "Debasement",
+"options": [
+[
+"Prop Deportment"
+],
+[
+"mass kill vampires with plastic vampire fangs"
+],
+[
+"raise area ML"
+],
+[
+"lower area ML"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 552,
+"title": "Prop Deportment",
+"group": "Events",
+"zone": "Prop Deportment",
+"options": [
+[
+"chainsaw chain",
+"chainsaw chain"
+],
+[
+"create a silver shotgun shell",
+"silver shotgun shell"
+],
+[
+"funhouse mirror",
+"funhouse mirror"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 553,
+"title": "Relocked and Reloaded",
+"group": "Events",
+"zone": "Relocked and Reloaded",
+"options": [
+[
+"",
+"Maxwell's Silver hammer"
+],
+[
+"",
+"silver tongue charrrm bracelet"
+],
+[
+"",
+"silver cheese-slicer"
+],
+[
+"",
+"silver shrimp fork"
+],
+[
+"",
+"silver pat&eacute; knife"
+],
+[
+"exit adventure"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 554,
+"title": "Behind the Spooky Curtain",
+"group": "Events",
+"zone": "Behind the Spooky Curtain",
+"options": [
+[
+"staff guides, ghost trap, kill werewolves"
+],
+[
+"kill zombies, kill skeletons, costume item"
+],
+[
+"chainsaw chain, silver item, funhouse mirror, kill vampires"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 556,
+"title": "More Locker Than Morlock",
+"group": "McLarge",
+"zone": "Itznotyerzitz Mine",
+"options": [
+[
+"get an outfit piece"
+]
+],
+"loc": "Itznotyerzitz Mine",
+"autoscend": []
+},
+{
+"id": 557,
+"title": "Gingerbread Homestead",
+"group": "The Candy Diorama",
+"zone": "Gingerbread Homestead",
+"options": [
+[
+"get candies"
+],
+[
+"licorice root",
+"licorice root"
+],
+[
+"skip adventure or make a lollipop stick item",
+"lollipop stick"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 558,
+"title": "Tool Time",
+"group": "The Candy Diorama",
+"zone": "Tool Time",
+"options": [
+[
+"sucker bucket",
+"sucker bucket"
+],
+[
+"sucker kabuto",
+"sucker kabuto"
+],
+[
+"sucker hakama",
+"sucker hakama"
+],
+[
+"sucker tachi",
+"sucker tachi"
+],
+[
+"sucker scaffold",
+"sucker scaffold"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 559,
+"title": "Fudge Mountain Breakdown",
+"group": "The Candy Diorama",
+"zone": "Fudge Mountain Breakdown",
+"options": [
+[
+"fudge lily",
+"fudge lily"
+],
+[
+"fight a swarm of fudgewasps or skip adventure"
+],
+[
+"frigid fudgepuck or skip adventure",
+"frigid fudgepuck"
+],
+[
+"superheated fudge or skip adventure",
+"superheated fudge"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 560,
+"title": "Foreshadowing Demon!",
+"group": "Suburbs",
+"zone": "The Clumsiness Grove",
+"options": [
+[
+"head towards boss"
+]
+],
+"loc": "The Clumsiness Grove",
+"autoscend": []
+},
+{
+"id": 561,
+"title": "You Must Choose Your Destruction!",
+"group": "Suburbs",
+"zone": "The Clumsiness Grove",
+"options": [
+[
+"The Thorax"
+],
+[
+"The Bat in the Spats"
+]
+],
+"loc": "The Clumsiness Grove",
+"autoscend": []
+},
+{
+"id": 563,
+"title": "A Test of your Mettle",
+"group": "Suburbs",
+"zone": "The Clumsiness Grove",
+"options": [
+[
+"Fight Boss"
+]
+],
+"loc": "The Clumsiness Grove",
+"autoscend": []
+},
+{
+"id": 564,
+"title": "A Maelstrom of Trouble",
+"group": "Suburbs",
+"zone": "The Maelstrom of Lovers",
+"options": [
+[
+"head towards boss"
+]
+],
+"loc": "The Maelstrom of Lovers",
+"autoscend": []
+},
+{
+"id": 565,
+"title": "To Get Groped or Get Mugged?",
+"group": "Suburbs",
+"zone": "The Maelstrom of Lovers",
+"options": [
+[
+"The Terrible Pinch"
+],
+[
+"Thug 1 and Thug 2"
+]
+],
+"loc": "The Maelstrom of Lovers",
+"autoscend": []
+},
+{
+"id": 566,
+"title": "A Choice to be Made",
+"group": "Suburbs",
+"zone": "The Maelstrom of Lovers",
+"options": [
+[
+"Fight Boss"
+]
+],
+"loc": "The Maelstrom of Lovers",
+"autoscend": []
+},
+{
+"id": 567,
+"title": "You May Be on Thin Ice",
+"group": "Suburbs",
+"zone": "The Glacier of Jerks",
+"options": [
+[
+"Fight Boss"
+]
+],
+"loc": "The Glacier of Jerks",
+"autoscend": []
+},
+{
+"id": 568,
+"title": "Some Sounds Most Unnerving",
+"group": "Suburbs",
+"zone": "The Glacier of Jerks",
+"options": [
+[
+"Mammon the Elephant"
+],
+[
+"The Large-Bellied Snitch"
+]
+],
+"loc": "The Glacier of Jerks",
+"autoscend": []
+},
+{
+"id": 569,
+"title": "One More Demon to Slay",
+"group": "Suburbs",
+"zone": "The Glacier of Jerks",
+"options": [
+[
+"head towards boss"
+]
+],
+"loc": "The Glacier of Jerks",
+"autoscend": []
+},
+{
+"id": 575,
+"title": "Duffel on the Double",
+"group": "McLarge",
+"zone": "eXtreme Slope",
+"options": [
+[
+"get an outfit piece"
+],
+[
+"jar of frostigkraut",
+"jar of frostigkraut"
+],
+[
+"lucky-ish pill",
+"lucky-ish pill"
+],
+[
+"lucky-ish pill, snowboarder pants, eXtreme mittens",
+"lucky-ish pill",
+"snowboarder pants",
+"eXtreme mittens"
+]
+],
+"loc": "The eXtreme Slope",
+"autoscend": []
+},
+{
+"id": 579,
+"title": "Such Great Heights",
+"group": "Woods",
+"zone": "Hidden Temple Heights",
+"options": [
+[
+"mysticality substats"
+],
+[
+"Nostril of the Serpent then skip adventure",
+"Nostril of the Serpent"
+],
+[
+"gain 3 adv then skip adventure"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 581,
+"title": "Such Great Depths",
+"group": "Woods",
+"zone": "Hidden Temple Depths",
+"options": [
+[
+"glowing fungus",
+"glowing fungus"
+],
+[
+"+15 mus/mys/mox then skip adventure"
+],
+[
+"fight clan of cave bars"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 582,
+"title": "Fitting In",
+"group": "Woods",
+"zone": "Hidden Temple",
+"options": [
+[
+"Such Great Heights"
+],
+[
+"heart of the Hidden Temple"
+],
+[
+"Such Great Depths"
+]
+],
+"loc": "The Hidden Temple",
+"autoscend": []
+},
+{
+"id": 583,
+"title": "Confusing Buttons",
+"group": "Woods",
+"zone": "Hidden Temple",
+"options": [
+[
+"Press a random button"
+]
+],
+"loc": "The Hidden Temple",
+"autoscend": []
+},
+{
+"id": 584,
+"title": "Unconfusing Buttons",
+"group": "Woods",
+"zone": "Hidden Temple",
+"options": [
+[
+"Hidden Temple (Stone) - muscle substats"
+],
+[
+"Hidden Temple (Sun) - gain ancient calendar fragment"
+],
+[
+"Hidden Temple (Gargoyle) - MP"
+],
+[
+"Hidden Temple (Pikachutlotal) - Hidden City unlock"
+]
+],
+"loc": "The Hidden Temple",
+"autoscend": []
+},
+{
+"id": 594,
+"title": "A Lost Room",
+"group": "Item-Driven",
+"zone": "Lost Key",
+"options": [
+[
+"lost glasses",
+"lost glasses"
+],
+[
+"lost comb",
+"lost comb"
+],
+[
+"lost pill bottle",
+"lost pill bottle"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 595,
+"title": "Fire! I... have made... fire!",
+"group": "Item-Driven",
+"zone": "CSA fire-starting kit",
+"options": [
+[
+"pvp fights"
+],
+[
+"hp/mp regen"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 597,
+"title": "Cake Shaped Arena",
+"group": "Item-Driven",
+"zone": "Reagnimated Gnome",
+"options": [
+[
+"gnomish swimmer's ears (underwater)",
+"gnomish swimmer's ears"
+],
+[
+"gnomish coal miner's lung (block)",
+"gnomish coal miner's lung"
+],
+[
+"gnomish tennis elbow (damage)",
+"gnomish tennis elbow"
+],
+[
+"gnomish housemaid's kgnee (gain advs)",
+"gnomish housemaid's kgnee"
+],
+[
+"gnomish athlete's foot (delevel)",
+"gnomish athlete's foot"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 603,
+"title": "Skeletons and The Closet",
+"group": "Item-Driven",
+"zone": "Skeleton",
+"options": [
+[
+"warrior (dmg, delevel)"
+],
+[
+"cleric (hot dmg, hp)"
+],
+[
+"wizard (cold dmg, mp)"
+],
+[
+"rogue (dmg, meat)"
+],
+[
+"buddy (delevel, exp)"
+],
+[
+"ignore this adventure"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 640,
+"title": "Choice 640 is Tailor the Snow Suit",
+"group": "Item-Driven",
+"zone": "Snow Suit",
+"options": [
+[
+"Familiar does physical damage"
+],
+[
+"Familiar does cold damage"
+],
+[
+"+10% item drops, can drop carrot nose"
+],
+[
+"Heals 1-20 HP after combat"
+],
+[
+"Restores 1-10 MP after combat"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 657,
+"title": "You Grind 16 Rats, and Whaddya Get?",
+"group": "Psychoses",
+"zone": "Chinatown Tenement",
+"options": [
+[
+"Fight Boss"
+]
+],
+"loc": "Chinatown Tenement",
+"autoscend": []
+},
+{
+"id": 669,
+"title": "The Fast and the Furry-ous",
+"group": "Beanstalk",
+"zone": "Basement Furry",
+"options": [
+[
+"Open Ground Floor with titanium umbrella, otherwise Neckbeard Choice"
+],
+[
+"200 Moxie substats"
+],
+[
+"???"
+],
+[
+"skip adventure and guarantee this adventure will reoccur"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 670,
+"title": "You Don't Mess Around with Gym",
+"group": "Beanstalk",
+"zone": "Basement Fitness",
+"options": [
+[
+"massive dumbbell, then skip adventure",
+"massive dumbbell"
+],
+[
+"Muscle stats"
+],
+[
+"Items"
+],
+[
+"Open Ground Floor with amulet, otherwise skip"
+],
+[
+"skip adventure and guarantee this adventure will reoccur"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 671,
+"title": "Out in the Open Source",
+"group": "Beanstalk",
+"zone": "Basement Neckbeard",
+"options": [
+[
+"With massive dumbbell, open Ground Floor, otherwise skip adventure",
+"massive dumbbell"
+],
+[
+"200 Mysticality substats"
+],
+[
+"O'RLY manual, open sauce"
+],
+[
+"Fitness Choice"
+],
+[
+"999 meat, ~150 all substats"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 672,
+"title": "There's No Ability Like Possibility",
+"group": "Beanstalk",
+"zone": "Ground Possibility",
+"options": [
+[
+"3 random items"
+],
+[
+"Nothing Is Impossible"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 673,
+"title": "Putting Off Is Off-Putting",
+"group": "Beanstalk",
+"zone": "Ground Procrastination",
+"options": [
+[
+"very overdue library book, then skip adventure",
+"very overdue library book"
+],
+[
+"Trash-Wrapped"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 674,
+"title": "Huzzah!",
+"group": "Beanstalk",
+"zone": "Ground Renaissance",
+"options": [
+[
+"pewter claymore, then skip adventure",
+"pewter claymore"
+],
+[
+"Pretending to Pretend"
+]
+],
+"loc": null,
+"autoscend": [
+"3"
+]
+},
+{
+"id": 675,
+"title": "Melon Collie and the Infinite Lameness",
+"group": "Beanstalk",
+"zone": "Top Goth",
+"options": [
+[
+"Fight a Goth Giant"
+],
+[
+"complete quest",
+"drum 'n' bass 'n' drum 'n' bass record"
+],
+[
+"3 thin black candles",
+"thin black candle"
+],
+[
+"Steampunk Choice"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 676,
+"title": "Flavor of a Raver",
+"group": "Beanstalk",
+"zone": "Top Raver",
+"options": [
+[
+"Fight a Raver Giant"
+],
+[
+"Restore 1000 hp & mp"
+],
+[
+"drum 'n' bass 'n' drum 'n' bass record, then skip adventure",
+"drum 'n' bass 'n' drum 'n' bass record"
+],
+[
+"Punk Rock Choice"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 677,
+"title": "Copper Feel",
+"group": "Beanstalk",
+"zone": "Top Steampunk",
+"options": [
+[
+"With model airship, complete quest, otherwise fight Steampunk Giant",
+"model airship"
+],
+[
+"steam-powered model rocketship, then skip adventure",
+"steam-powered model rocketship"
+],
+[
+"brass gear",
+"brass gear"
+],
+[
+"Goth Choice"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 678,
+"title": "Yeah, You're for Me, Punk Rock Giant",
+"group": "Beanstalk",
+"zone": "Top Punk Rock",
+"options": [
+[
+"Wearing mohawk wig, turn wheel, otherwise fight Punk Rock Giant"
+],
+[
+"500 meat"
+],
+[
+"Steampunk Choice"
+],
+[
+"Raver Choice"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 689,
+"title": "Choice 689 is The Final Chest",
+"group": "Dungeon",
+"zone": "Daily Dungeon: Chest 3",
+"options": [
+[
+"Get fat loot token"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 690,
+"title": "The First Chest Isn't the Deepest.",
+"group": "Dungeon",
+"zone": "Daily Dungeon: Chest 1",
+"options": [
+[
+"Get item"
+],
+[
+"Skip to 8th chamber, no turn spent"
+],
+[
+"Skip to 6th chamber, no turn spent"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 691,
+"title": "Second Chest",
+"group": "Dungeon",
+"zone": "Daily Dungeon: Chest 2",
+"options": [
+[
+"Get item"
+],
+[
+"Skip to 13th chamber, no turn spent"
+],
+[
+"Skip to 11th chamber, no turn spent"
+],
+[
+"fat loot token, then pick again",
+"fat loot token"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 693,
+"title": "It's Almost Certainly a Trap",
+"group": "Dungeon",
+"zone": "Daily Dungeon: Traps",
+"options": [
+[
+"Suffer elemental damage, get stats"
+],
+[
+"Avoid trap with eleven-foot pole, no turn spent"
+],
+[
+"Leave, no turn spent"
+],
+[
+"Avoid trap with candy cane sword and get stats, no turn spent"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 696,
+"title": "Choice 696 is Stick a Fork In It",
+"group": "Le Marais D&egrave;gueulasse",
+"zone": "Edge of the Swamp",
+"options": [
+[
+"unlock The Dark and Spooky Swamp"
+],
+[
+"unlock The Wildlife Sanctuarrrrrgh"
+]
+],
+"loc": "The Edge of the Swamp",
+"autoscend": []
+},
+{
+"id": 697,
+"title": "Choice 697 is Sophie's Choice",
+"group": "Le Marais D&egrave;gueulasse",
+"zone": "Dark and Spooky Swamp",
+"options": [
+[
+"unlock The Corpse Bog"
+],
+[
+"unlock The Ruined Wizard Tower"
+]
+],
+"loc": "The Dark and Spooky Swamp",
+"autoscend": []
+},
+{
+"id": 698,
+"title": "Choice 698 is From Bad to Worst",
+"group": "Le Marais D&egrave;gueulasse",
+"zone": "Wildlife Sanctuarrrrrgh",
+"options": [
+[
+"unlock Swamp Beaver Territory"
+],
+[
+"unlock The Weird Swamp Village"
+]
+],
+"loc": "The Wildlife Sanctuarrrrrgh",
+"autoscend": []
+},
+{
+"id": 701,
+"title": "Choice 701 is Ators Gonna Ate",
+"group": "The Sea",
+"zone": "Mer-kin Gymnasium",
+"options": [
+[
+"get an item"
+]
+],
+"loc": "Mer-kin Gymnasium",
+"autoscend": []
+},
+{
+"id": 705,
+"title": "Choice 705 is Halls Passing in the Night",
+"group": "The Sea",
+"zone": "Mer-kin Elementary School",
+"options": [
+[
+"fight a Mer-kin spectre"
+],
+[
+"Mer-kin sawdust",
+"Mer-kin sawdust"
+],
+[
+"Mer-kin cancerstick",
+"Mer-kin cancerstick"
+],
+[
+"Mer-kin wordquiz",
+"Mer-kin wordquiz"
+]
+],
+"loc": "Mer-kin Elementary School",
+"autoscend": []
+},
+{
+"id": 721,
+"title": "The Cabin in the Dreadsylvanian Woods",
+"group": "Dreadsylvania",
+"zone": "Cabin",
+"options": [
+[
+"learn shortcut"
+],
+[
+"skip adventure"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 725,
+"title": "Tallest Tree in the Forest",
+"group": "Dreadsylvania",
+"zone": "Tallest Tree",
+"options": [
+[
+"learn shortcut"
+],
+[
+"skip adventure"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 729,
+"title": "Below the Roots",
+"group": "Dreadsylvania",
+"zone": "Burrows",
+"options": [
+[
+"learn shortcut"
+],
+[
+"skip adventure"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 733,
+"title": "Dreadsylvanian Village Square",
+"group": "Dreadsylvania",
+"zone": "Village Square",
+"options": [
+[
+"learn shortcut"
+],
+[
+"skip adventure"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 737,
+"title": "The Even More Dreadful Part of Town",
+"group": "Dreadsylvania",
+"zone": "Skid Row",
+"options": [
+[
+"learn shortcut"
+],
+[
+"skip adventure"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 741,
+"title": "The Old Duke's Estate",
+"group": "Dreadsylvania",
+"zone": "Old Duke's Estate",
+"options": [
+[
+"learn shortcut"
+],
+[
+"skip adventure"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 745,
+"title": "This Hall is Really Great",
+"group": "Dreadsylvania",
+"zone": "Great Hall",
+"options": [
+[
+"learn shortcut"
+],
+[
+"skip adventure"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 749,
+"title": "Tower Most Tall",
+"group": "Dreadsylvania",
+"zone": "Tower",
+"options": [
+[
+"learn shortcut"
+],
+[
+"skip adventure"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 753,
+"title": "The Dreadsylvanian Dungeon",
+"group": "Dreadsylvania",
+"zone": "Dungeons",
+"options": [
+[
+"learn shortcut"
+],
+[
+"skip adventure"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 778,
+"title": "Choice 778 is If You Could Only See",
+"group": "Item-Driven",
+"zone": "Tonic Djinn",
+"options": [
+[
+"gain 400-500 meat"
+],
+[
+"gain 50-60 muscle stats"
+],
+[
+"gain 50-60 mysticality stats"
+],
+[
+"gain 50-60 moxie stats"
+],
+[
+"don't use it"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 793,
+"title": "Choice 793 is Welcome to The Shore, Inc.",
+"group": "Beach",
+"zone": "The Shore",
+"options": [
+[
+"Muscle Vacation"
+],
+[
+"Mysticality Vacation"
+],
+[
+"Moxie Vacation"
+],
+[
+"2 scrip, +weapon damage effect"
+]
+],
+"loc": null,
+"autoscend": [
+"1",
+"2",
+"3",
+"5"
+]
+},
+{
+"id": 794,
+"title": "Choice 794 is Once More Unto the Junk",
+"group": "Woods",
+"zone": "The Old Landfill",
+"options": [
+[
+"The Bathroom of Ten Men"
+],
+[
+"The Den of Iquity"
+],
+[
+"Let's Workshop This a Little"
+]
+],
+"loc": "The Old Landfill",
+"autoscend": []
+},
+{
+"id": 795,
+"title": "Choice 795 is The Bathroom of Ten Men",
+"group": "Woods",
+"zone": "The Bathroom of Ten Men",
+"options": [
+[
+"old claw-foot bathtub",
+"old claw-foot bathtub"
+],
+[
+"fight junksprite"
+],
+[
+"make lots of noise"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 796,
+"title": "Choice 796 is The Den of Iquity",
+"group": "Woods",
+"zone": "The Den of Iquity",
+"options": [
+[
+"make lots of noise"
+],
+[
+"old clothesline pole",
+"old clothesline pole"
+],
+[
+"tangle of copper wire",
+"tangle of copper wire"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 797,
+"title": "Choice 797 is Let's Workshop This a Little",
+"group": "Woods",
+"zone": "Let's Workshop This a Little",
+"options": [
+[
+"Junk-Bond",
+"Junk-Bond"
+],
+[
+"make lots of noise"
+],
+[
+"antique cigar sign",
+"antique cigar sign"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 803,
+"title": "Choice 803 is Behind the Music.  Literally.",
+"group": "Events",
+"zone": "The Space Odyssey Discotheque",
+"options": [
+[
+"gain 2-3 horoscopes"
+],
+[
+"find interesting room"
+],
+[
+"investigate interesting room"
+],
+[
+"investigate trap door"
+],
+[
+"investigate elevator"
+]
+],
+"loc": "The Space Odyssey Discotheque",
+"autoscend": []
+},
+{
+"id": 805,
+"title": "Choice 805 is A Sietch in Time",
+"group": "Beach",
+"zone": "Arid, Extra-Dry Desert",
+"options": [
+[
+"talk to Gnasir"
+]
+],
+"loc": "The Arid, Extra-Dry Desert",
+"autoscend": []
+},
+{
+"id": 808,
+"title": "Choice 808 is Silence at Last.",
+"group": "Events",
+"zone": "The Spirit World",
+"options": [
+[
+"gain spirit bed piece"
+],
+[
+"fight spirit alarm clock"
+]
+],
+"loc": "The Spirit World",
+"autoscend": []
+},
+{
+"id": 813,
+"title": "Choice 813 is What Warbears Are Good For",
+"group": "Crimbo13",
+"zone": "Warbear Fortress (First Level)",
+"options": [
+[
+"Open K.R.A.M.P.U.S. facility"
+]
+],
+"loc": "WarBear Fortress (First Level)",
+"autoscend": []
+},
+{
+"id": 830,
+"title": "Choice 830 is Cooldown",
+"group": "Skid Row",
+"zone": "Cooldown",
+"options": [
+[
+"+Wolf Offence or +Wolf Defence"
+],
+[
+"+Wolf Elemental Attacks or +Rabbit"
+],
+[
+"Improved Howling! or +Wolf Lung Capacity"
+],
+[
+"Leave"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 832,
+"title": "Choice 832 is Shower Power",
+"group": "Skid Row",
+"zone": "Shower Power",
+"options": [
+[
+"+Wolf Offence"
+],
+[
+"+Wolf Defence"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 833,
+"title": "Choice 833 is Vendie, Vidi, Vici",
+"group": "Skid Row",
+"zone": "Vendie, Vidi, Vici",
+"options": [
+[
+"+Wolf Elemental Attacks"
+],
+[
+"+Rabbit"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 834,
+"title": "Choice 834 is Back Room Dealings",
+"group": "Skid Row",
+"zone": "Back Room Dealings",
+"options": [
+[
+"Improved Howling!"
+],
+[
+"+Wolf Lung Capacity"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 835,
+"title": "Choice 835 is Barely Tales",
+"group": "Item-Driven",
+"zone": "Grim Brother",
+"options": [
+[
+"30 turns of +20 initiative"
+],
+[
+"30 turns of +20 max HP, +10 max MP"
+],
+[
+"30 turns of +10 Weapon Damage, +20 Spell Damage"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 837,
+"title": "Choice 837 is On Purple Pond",
+"group": "The Candy Witch and the Relentless Child Thieves",
+"zone": "On Purple Pond",
+"options": [
+[
+"find out the two children not invading"
+],
+[
+"+1 Moat"
+],
+[
+"gain Candy"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 838,
+"title": "Choice 838 is General Mill",
+"group": "The Candy Witch and the Relentless Child Thieves",
+"zone": "General Mill",
+"options": [
+[
+"+1 Moat"
+],
+[
+"gain Candy"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 839,
+"title": "Choice 839 is On The Sounds of the Undergrounds",
+"group": "The Candy Witch and the Relentless Child Thieves",
+"zone": "The Sounds of the Undergrounds",
+"options": [
+[
+"learn what the first two waves will be"
+],
+[
+"+1 Minefield Strength"
+],
+[
+"gain Candy"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 840,
+"title": "Choice 840 is Hop on Rock Pops",
+"group": "The Candy Witch and the Relentless Child Thieves",
+"zone": "Hop on Rock Pops",
+"options": [
+[
+"+1 Minefield Strength"
+],
+[
+"gain Candy"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 841,
+"title": "Choice 841 is Building, Structure, Edifice",
+"group": "The Candy Witch and the Relentless Child Thieves",
+"zone": "Building, Structure, Edifice",
+"options": [
+[
+"increase candy in another location"
+],
+[
+"+2 Random Defense"
+],
+[
+"gain Candy"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 842,
+"title": "Choice 842 is The Gingerbread Warehouse",
+"group": "The Candy Witch and the Relentless Child Thieves",
+"zone": "The Gingerbread Warehouse",
+"options": [
+[
+"+1 Wall Strength"
+],
+[
+"+1 Poison Jar"
+],
+[
+"+1 Anti-Aircraft Turret"
+],
+[
+"gain Candy"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 855,
+"title": "Choice 855 is Behind the 'Stache",
+"group": "Town",
+"zone": "Behind the 'Stache",
+"options": [
+[
+"don't take initial damage in fights"
+],
+[
+"can get priceless diamond"
+],
+[
+"can make Flamin' Whatshisname"
+],
+[
+"get 4-5 random items"
+],
+[
+"don't take initial damage and acquire priceless diamond"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 856,
+"title": "Choice 856 is This Looks Like a Good Bush for an Ambush",
+"group": "The Red Zeppelin's Mooring",
+"zone": "This Looks Like a Good Bush for an Ambush",
+"options": [
+[
+"scare protestors (more with lynyrd gear)"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 857,
+"title": "Choice 857 is Bench Warrant",
+"group": "The Red Zeppelin's Mooring",
+"zone": "Bench Warrant",
+"options": [
+[
+"creep protestors (more with sleaze damage/sleaze spell damage)"
+],
+[
+"DOUBLE creep protestors (more with sleaze damage/sleaze spell damage)"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 858,
+"title": "Choice 858 is Fire Up Above",
+"group": "The Red Zeppelin's Mooring",
+"zone": "Fire Up Above",
+"options": [
+[
+"set fire to protestors (more with Flamin' Whatshisname)"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 866,
+"title": "Choice 866 is Methinks the Protesters Doth Protest Too Little",
+"group": "The Red Zeppelin's Mooring",
+"zone": "Methinks the Protesters Doth Protest Too Little",
+"options": [
+[
+"scare protestors (more with lynyrd gear)"
+],
+[
+"creep protestors (more with sleaze damage/sleaze spell damage)"
+],
+[
+"set fire to protestors (more with Flamin' Whatshisname)"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 873,
+"title": "Rod Nevada, Vendor",
+"group": "Plains",
+"zone": "The Palindome",
+"options": [
+[
+"photograph of a red nugget",
+"photograph of a red nugget"
+]
+],
+"loc": "Inside the Palindome",
+"autoscend": []
+},
+{
+"id": 875,
+"title": "Welcome To Our ool Table",
+"group": "Manor1",
+"zone": "Pool Table",
+"options": [
+[
+"try to beat ghost"
+],
+[
+"improve pool skill"
+],
+[
+"skip"
+]
+],
+"loc": null,
+"autoscend": [
+"1",
+"2"
+]
+},
+{
+"id": 876,
+"title": "One Simple Nightstand",
+"group": "Manor2",
+"zone": "One Simple Nightstand",
+"options": [
+[
+"old leather wallet"
+],
+[
+"muscle substats"
+],
+[
+"muscle substats (with ghost key)"
+],
+[
+"lucky-ish pill"
+],
+[
+"skip"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 877,
+"title": "One Mahogany Nightstand",
+"group": "Manor2",
+"zone": "One Mahogany Nightstand",
+"options": [
+[
+"old coin purse or half a memo"
+],
+[
+"take damage"
+],
+[
+"quest item"
+],
+[
+"gain more meat (with ghost key)"
+],
+[
+"skip"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 878,
+"title": "One Ornate Nightstand",
+"group": "Manor2",
+"zone": "One Ornate Nightstand",
+"options": [
+[
+"small meat boost"
+],
+[
+"mysticality substats"
+],
+[
+"Lord Spookyraven's spectacles",
+"Lord Spookyraven's spectacles"
+],
+[
+"disposable instant camera",
+"disposable instant camera"
+],
+[
+"mysticality substats (with ghost key)"
+],
+[
+"skip"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 879,
+"title": "One Rustic Nightstand",
+"group": "Manor2",
+"zone": "One Rustic Nightstand",
+"options": [
+[
+"moxie"
+],
+[
+"grouchy restless spirit or empty drawer",
+"grouchy restless spirit"
+],
+[
+"enter combat with mistress (1)"
+],
+[
+"Engorged Sausages and You or moxie"
+],
+[
+"moxie substats (with ghost key)"
+],
+[
+"skip"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 880,
+"title": "One Elegant Nightstand",
+"group": "Manor2",
+"zone": "One Elegant Nightstand",
+"options": [
+[
+"Lady Spookyraven's finest gown (once only)",
+"Lady Spookyraven's finest gown"
+],
+[
+"elegant nightstick",
+"elegant nightstick"
+],
+[
+"stats (with ghost key)"
+],
+[
+"skip"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 882,
+"title": "Off the Rack",
+"group": "Manor2",
+"zone": "Bathroom Towel",
+"options": [
+[
+"get towel"
+],
+[
+"skip"
+]
+],
+"loc": null,
+"autoscend": [
+"1"
+]
+},
+{
+"id": 888,
+"title": "Take a Look, it's in a Book!",
+"group": "Haunted Library",
+"zone": "Haunted Library",
+"options": [
+[
+"background history"
+],
+[
+"cooking recipe"
+],
+[
+"other options"
+],
+[
+"random sword + substats, then pick again"
+]
+],
+"loc": "The Haunted Library",
+"autoscend": [
+"5"
+]
+},
+{
+"id": 889,
+"title": "Take a Look, it's in a Book!",
+"group": "Haunted Library",
+"zone": "Haunted Library",
+"options": [
+[
+"background history"
+],
+[
+"cocktailcrafting recipe"
+],
+[
+"muscle substats"
+],
+[
+"dictionary",
+"dictionary"
+],
+[
+"skip"
+]
+],
+"loc": "The Haunted Library",
+"autoscend": [
+"4",
+"5"
+]
+},
+{
+"id": 914,
+"title": "Louvre It or Leave It",
+"group": "Haunted Gallery",
+"zone": "Haunted Gallery",
+"options": [
+[
+"Enter the Drawing"
+]
+],
+"loc": "The Haunted Gallery",
+"autoscend": []
+},
+{
+"id": 918,
+"title": "Choice 918 is Yachtzee!",
+"group": "Spring Break Beach",
+"zone": "Yachtzee!",
+"options": [
+[
+"get cocktail ingredients (sometimes Ultimate Mind Destroyer)"
+],
+[
+"get 5k meat and random item"
+],
+[
+"get Beach Bucks"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 919,
+"title": "Choice 919 is Break Time!",
+"group": "Spring Break Beach",
+"zone": "Break Time!",
+"options": [
+[
+"get Beach Bucks"
+],
+[
+"+15ML on Sundaes"
+],
+[
+"+15ML on Burgers"
+],
+[
+"+15ML on Cocktails"
+],
+[
+"reset ML on monsters"
+],
+[
+"leave without using a turn"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 920,
+"title": "Choice 920 is Eraser",
+"group": "Item-Driven",
+"zone": "Eraser",
+"options": [
+[
+"reset Buff Jimmy quests"
+],
+[
+"reset Taco Dan quests"
+],
+[
+"reset Broden quests"
+],
+[
+"don't use it"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 923,
+"title": "Choice 923 is All Over the Map",
+"group": "Woods",
+"zone": "Black Forest",
+"options": [
+[
+"fight blackberry bush, visit cobbler, or raid beehive"
+],
+[
+"visit blacksmith"
+],
+[
+"visit black gold mine"
+],
+[
+"visit black church"
+],
+[
+"increase exploration, then pick again"
+]
+],
+"loc": "The Black Forest",
+"autoscend": []
+},
+{
+"id": 924,
+"title": "Choice 924 is You Found Your Thrill",
+"group": "Woods",
+"zone": "Blackberry",
+"options": [
+[
+"fight blackberry bush"
+],
+[
+"visit cobbler"
+],
+[
+"head towards beehive (1)"
+]
+],
+"loc": "The Black Forest",
+"autoscend": []
+},
+{
+"id": 925,
+"title": "Choice 925 is The Blackest Smith",
+"group": "Woods",
+"zone": "Blacksmith",
+"options": [
+[
+"get black sword",
+"black sword"
+],
+[
+"get black shield",
+"black shield"
+],
+[
+"get black helmet",
+"black helmet"
+],
+[
+"get black greaves",
+"black greaves"
+],
+[
+"return to main choice"
+]
+],
+"loc": "The Black Forest",
+"autoscend": []
+},
+{
+"id": 926,
+"title": "Choice 926 is Be Mine",
+"group": "Woods",
+"zone": "Black Gold Mine",
+"options": [
+[
+"get black gold",
+"black gold"
+],
+[
+"get Texas tea",
+"Texas tea"
+],
+[
+"get Black Lung effect"
+],
+[
+"return to main choice"
+]
+],
+"loc": "The Black Forest",
+"autoscend": []
+},
+{
+"id": 927,
+"title": "Choice 927 is Sunday Black Sunday",
+"group": "Woods",
+"zone": "Black Church",
+"options": [
+[
+"get 13 turns of Salsa Satanica or beaten up"
+],
+[
+"get black kettle drum",
+"black kettle drum"
+],
+[
+"return to main choice"
+]
+],
+"loc": "The Black Forest",
+"autoscend": []
+},
+{
+"id": 928,
+"title": "Choice 928 is The Blackberry Cobbler",
+"group": "Woods",
+"zone": "Blackberry Cobbler",
+"options": [
+[
+"get blackberry slippers",
+"blackberry slippers"
+],
+[
+"get blackberry moccasins",
+"blackberry moccasins"
+],
+[
+"get blackberry combat boots",
+"blackberry combat boots"
+],
+[
+"get blackberry galoshes",
+"blackberry galoshes"
+],
+[
+"return to main choice"
+]
+],
+"loc": "The Black Forest",
+"autoscend": []
+},
+{
+"id": 929,
+"title": "Choice 929 is Control Freak",
+"group": "Pyramid",
+"zone": "Control Room",
+"options": [
+[
+"turn lower chamber, lose wheel"
+],
+[
+"turn lower chamber, lose ratchet"
+],
+[
+"enter lower chamber"
+],
+[
+"leave"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 940,
+"title": "Choice 940 is Let Your Fists Do The Walking",
+"group": "Item-Driven",
+"zone": "white page",
+"options": [
+[
+"fight whitesnake"
+],
+[
+"fight white lion"
+],
+[
+"fight white chocolate golem"
+],
+[
+"fight white knight"
+],
+[
+"fight white elephant"
+],
+[
+"skip"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 955,
+"title": "Choice 955 is Time Cave.  Period.",
+"group": "Twitch",
+"zone": "Time Cave",
+"options": [
+[
+"fight Adventurer echo"
+],
+[
+"twitching time capsule",
+"twitching time capsule"
+],
+[
+"talk to caveman"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 973,
+"title": "Choice 973 is Shoe Repair Store",
+"group": "Twitch",
+"zone": "Shoe Repair Store",
+"options": [
+[
+"visit shop"
+],
+[
+"exchange hooch for Chroners"
+],
+[
+"leave"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 974,
+"title": "Choice 974 is Around The World",
+"group": "Twitch",
+"zone": "Bohemian Party",
+"options": [
+[
+"get up to 5 hooch"
+],
+[
+"leave"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 975,
+"title": "Choice 975 is Crazy Still After All These Years",
+"group": "Twitch",
+"zone": "Moonshriner's Woods",
+"options": [
+[
+"swap 5 cocktail onions for 10 hooch"
+],
+[
+"leave"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 979,
+"title": "Choice 979 is The Agora",
+"group": "Twitch",
+"zone": "The Agora",
+"options": [
+[
+"get blessing"
+],
+[
+"visit store"
+],
+[
+"play dice"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 980,
+"title": "Choice 980 is Welcome to Blessings Hut",
+"group": "Twitch",
+"zone": "Blessings Hut",
+"options": [
+[
+"Bruno's blessing of Mars",
+"Bruno's blessing of Mars"
+],
+[
+"Dennis's blessing of Minerva",
+"Dennis's blessing of Minerva"
+],
+[
+"Burt's blessing of Bacchus",
+"Burt's blessing of Bacchus"
+],
+[
+"Freddie's blessing of Mercury",
+"Freddie's blessing of Mercury"
+],
+[
+"return to Agora"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 982,
+"title": "Choice 982 is The 99-Centurion Store",
+"group": "Twitch",
+"zone": "The 99-Centurion Store",
+"options": [
+[
+"centurion helmet",
+"centurion helmet"
+],
+[
+"pteruges",
+"pteruges"
+],
+[
+"return to Agora"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 983,
+"title": "Choice 983 is Playing Dice With Romans",
+"group": "Twitch",
+"zone": "Playing Dice With Romans",
+"options": [
+[
+"make a bet and throw dice"
+],
+[
+"return to Agora"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 998,
+"title": "Choice 998 is Game of Cards",
+"group": "Twitch",
+"zone": "Game of Cards",
+"options": [
+[
+"Gain 7 Chroner"
+],
+[
+"Gain 9 Chroner"
+],
+[
+"Gain 13 Chroner (80% chance)"
+],
+[
+"Gain 17 Chroner (60% chance)"
+],
+[
+"Gain 21 Chroner, lose pocket ace"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1005,
+"title": "'Allo",
+"group": "Sorceress",
+"zone": "Hedge Maze 1",
+"options": [
+[
+"topiary nugglet and advance to Room 2",
+"topiary nugglet"
+],
+[
+"Test #1 and advance to Room 4"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1006,
+"title": "One Small Step For Adventurer",
+"group": "Sorceress",
+"zone": "Hedge Maze 2",
+"options": [
+[
+"topiary nugglet and advance to Room 3",
+"topiary nugglet"
+],
+[
+"Fight topiary gopher and advance to Room 4"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1007,
+"title": "Twisty Little Passages, All Hedge",
+"group": "Sorceress",
+"zone": "Hedge Maze 3",
+"options": [
+[
+"topiary nugglet and advance to Room 4",
+"topiary nugglet"
+],
+[
+"Fight topiary chihuahua herd and advance to Room 5"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1008,
+"title": "Pooling Your Resources",
+"group": "Sorceress",
+"zone": "Hedge Maze 4",
+"options": [
+[
+"topiary nugglet and advance to Room 5",
+"topiary nugglet"
+],
+[
+"Test #2 and advance to Room 7"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1009,
+"title": "Good Ol' 44% Duck",
+"group": "Sorceress",
+"zone": "Hedge Maze 5",
+"options": [
+[
+"topiary nugglet and advance to Room 6",
+"topiary nugglet"
+],
+[
+"Fight topiary duck and advance to Room 7"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1010,
+"title": "Another Day, Another Fork",
+"group": "Sorceress",
+"zone": "Hedge Maze 6",
+"options": [
+[
+"topiary nugglet and advance to Room 7",
+"topiary nugglet"
+],
+[
+"Fight topiary kiwi and advance to Room 8"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1011,
+"title": "Of Mouseholes and Manholes",
+"group": "Sorceress",
+"zone": "Hedge Maze 7",
+"options": [
+[
+"topiary nugglet and advance to Room 8",
+"topiary nugglet"
+],
+[
+"Test #3 and advance to Room 9"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1012,
+"title": "The Last Temptation",
+"group": "Sorceress",
+"zone": "Hedge Maze 8",
+"options": [
+[
+"topiary nugglet and advance to Room 9",
+"topiary nugglet"
+],
+[
+"Lose HP for no benefit and advance to Room 9"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1015,
+"title": "The Mirror in the Tower has the View that is True",
+"group": "Sorceress",
+"zone": "Tower Mirror",
+"options": [
+[
+"Gain Confidence! intrinsic until leave tower (1)"
+],
+[
+"Make Sorceress tougher (0 turns)"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1018,
+"title": "Bee Persistent",
+"group": "Woods",
+"zone": "Bees 1",
+"options": [
+[
+"head towards beehive (1)"
+],
+[
+"give up"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1019,
+"title": "Bee Rewarded",
+"group": "Woods",
+"zone": "Bees 2",
+"options": [
+[
+"beehive (1)",
+"beehive"
+],
+[
+"give up"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1026,
+"title": "Home on the Free Range",
+"group": "Beanstalk",
+"zone": "Ground Floor Foodie",
+"options": [
+[
+"4 pieces of candy"
+],
+[
+"electric boning knife, then skip adventure",
+"electric boning knife"
+]
+],
+"loc": null,
+"autoscend": [
+"2",
+"3"
+]
+},
+{
+"id": 1028,
+"title": "Choice 1028 is A Shop",
+"group": "Spelunky Area",
+"zone": "A Shop",
+"options": [
+[
+"chance to fight shopkeeper"
+],
+[
+"leave"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1029,
+"title": "Choice 1029 is An Old Clay Pot",
+"group": "Spelunky Area",
+"zone": "An Old Clay Pot",
+"options": [
+[
+"gain 18-20 gold"
+],
+[
+"gain pot",
+"pot"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1030,
+"title": "Choice 1030 is It's a Trap!  A Dart Trap.",
+"group": "Spelunky Area",
+"zone": "It's a Trap!  A Dart Trap.",
+"options": [
+[
+"escape with whip"
+],
+[
+"unlock The Snake Pit using bomb"
+],
+[
+"unlock The Spider Hole using rope"
+],
+[
+"escape using offhand item"
+],
+[
+"take damage"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1031,
+"title": "Choice 1031 is A Tombstone",
+"group": "Spelunky Area",
+"zone": "A Tombstone",
+"options": [
+[
+"gain 20-25 gold or buddy"
+],
+[
+"gain shotgun with pickaxe",
+"shotgun"
+],
+[
+"gain Clown Crown with x-ray specs",
+"The Clown Crown"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1032,
+"title": "Choice 1032 is It's a Trap!  A Tiki Trap.",
+"group": "Spelunky Area",
+"zone": "It's a Trap!  A Tiki Trap.",
+"options": [
+[
+"escape with spring boots"
+],
+[
+"unlock The Beehive using bomb, take damage without sticky bomb"
+],
+[
+"unlock The Ancient Burial Ground using rope, take damage without back item"
+],
+[
+"lose 30 hp"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1033,
+"title": "Choice 1033 is A Big Block of Ice",
+"group": "Spelunky Area",
+"zone": "A Big Block of Ice",
+"options": [
+[
+"gain 50-60 gold and restore health (with cursed coffee cup)"
+],
+[
+"gain buddy (or 60-70 gold) with torch"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1034,
+"title": "Choice 1034 is A Landmine",
+"group": "Spelunky Area",
+"zone": "A Landmine",
+"options": [
+[
+"unlock An Ancient Altar and lose 10 HP"
+],
+[
+"unlock The Crashed UFO using 3 ropes"
+],
+[
+"lose 30 hp"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1036,
+"title": "Choice 1036 is Idolatry",
+"group": "Spelunky Area",
+"zone": "Idolatry",
+"options": [
+[
+"gain 250 gold with Resourceful Kid"
+],
+[
+"gain 250 gold with spring boots and yellow cloak"
+],
+[
+"gain 250 gold with jetpack"
+],
+[
+"gain 250 gold and lose 50 hp"
+],
+[
+"leave"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1037,
+"title": "Choice 1037 is It's a Trap!  A Smashy Trap.",
+"group": "Spelunky Area",
+"zone": "It's a Trap!  A Smashy Trap.",
+"options": [
+[
+"unlock The City of Goooold with key, or take damage"
+],
+[
+"lose 40 hp"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1038,
+"title": "Choice 1038 is A Wicked Web",
+"group": "Spelunky Area",
+"zone": "A Wicked Web",
+"options": [
+[
+"gain 15-20 gold"
+],
+[
+"gain buddy (or 20-30 gold) with machete"
+],
+[
+"gain 30-50 gold with torch"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1039,
+"title": "Choice 1039 is A Golden Chest",
+"group": "Spelunky Area",
+"zone": "A Golden Chest",
+"options": [
+[
+"gain 150 gold with key"
+],
+[
+"gain 80-100 gold with bomb"
+],
+[
+"gain 50-60 gold and lose 20 hp"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1040,
+"title": "Choice 1040 is It's Lump. It's Lump.",
+"group": "Spelunky Area",
+"zone": "It's Lump. It's Lump",
+"options": [
+[
+"gain heavy pickaxe with bomb",
+"heavy pickaxe"
+],
+[
+"leave"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1041,
+"title": "choice 1041 is Spelunkrifice",
+"group": "Spelunky Area",
+"zone": "Spelunkrifice",
+"options": [
+[
+"sacrifice buddy"
+],
+[
+"leave"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1045,
+"title": "choice 1044 is The Gates of Hell",
+"group": "Spelunky Area",
+"zone": "Hostile Work Environment",
+"options": [
+[
+"fight shopkeeper"
+],
+[
+"take damage"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1060,
+"title": "Choice 1060 is Temporarily Out of Skeletons",
+"group": "Town",
+"zone": "Skeleton Store",
+"options": [
+[
+"gain office key, then ~35 meat",
+"Skeleton Store office key"
+],
+[
+"gain ring of telling skeletons what to do, then 300 meat, with skeleton key",
+"ring of telling skeletons what to do"
+],
+[
+"gain muscle stats"
+],
+[
+"fight former owner of the Skeleton Store, with office key"
+],
+[
+"skip adventure"
+]
+],
+"loc": "The Skeleton Store",
+"autoscend": [
+"1",
+"2",
+"4"
+]
+},
+{
+"id": 1061,
+"title": "Choice 1061 is Heart of Madness",
+"group": "Town",
+"zone": "Madness Bakery",
+"options": [
+[
+"try to enter office"
+],
+[
+"bagel machine"
+],
+[
+"popular machine"
+],
+[
+"learn recipe"
+],
+[
+"gain mysticality stats"
+],
+[
+"skip adventure"
+]
+],
+"loc": "Madness Bakery",
+"autoscend": [
+"1",
+"5"
+]
+},
+{
+"id": 1062,
+"title": "Choice 1062 is Lots of Options",
+"group": "Town",
+"zone": "Overgrown Lot",
+"options": [
+[
+"acquire flowers"
+],
+[
+"acquire food"
+],
+[
+"acquire drinks"
+],
+[
+"gain moxie stats"
+],
+[
+"acquire more booze with map"
+],
+[
+"acquire flowers and 2 grass clippings, then pick again"
+],
+[
+"skip adventure"
+]
+],
+"loc": "The Overgrown Lot",
+"autoscend": [
+"1",
+"2",
+"3",
+"4",
+"5",
+"6"
+]
+},
+{
+"id": 1063,
+"title": "Choice 1063 is Adjust your 'Edpiece",
+"group": "Crown of Ed the Undying",
+"zone": "Crown of Ed the Undying",
+"options": [
+[
+"Muscle +20, +2 Muscle Stats Per Fight"
+],
+[
+"Mysticality +20, +2 Mysticality Stats Per Fight"
+],
+[
+"Moxie +20, +2 Moxie Stats Per Fight"
+],
+[
+"+20 to Monster Level"
+],
+[
+"+10% Item Drops from Monsters, +20% Meat from Monsters"
+],
+[
+"The first attack against you will always miss, Regenerate 10-20 HP per Adventure"
+],
+[
+"Lets you breathe underwater"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1073,
+"title": "Choice 1073 is This Ride Is Like... A Rollercoaster Baby Baby",
+"group": "Dinseylandfill",
+"zone": "This Ride Is Like... A Rollercoaster Baby Baby",
+"options": [
+[
+"gain stats and meat"
+],
+[
+"skip adventure and guarantees this adventure will reoccur"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1080,
+"title": "Choice 1080 is Bagelmat-5000",
+"group": "Town",
+"zone": "Bagelmat-5000",
+"options": [
+[
+"make 3 plain bagels using wad of dough",
+"plain bagel"
+],
+[
+"get peppermint donut, then pick again",
+"pepermint donut"
+],
+[
+"return to Madness Bakery"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1081,
+"title": "Choice 1081 is Assault and Baguettery",
+"group": "Item-Driven",
+"zone": "magical baguette",
+"options": [
+[
+"breadwand",
+"breadwand"
+],
+[
+"loafers",
+"loafers"
+],
+[
+"bread basket",
+"bread basket"
+],
+[
+"make nothing"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1084,
+"title": "Choice 1084 is The Popular Machine",
+"group": "Town",
+"zone": "Popular Machine",
+"options": [
+[
+"make popular tart",
+"popular tart"
+],
+[
+"return to Madness Bakery"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1091,
+"title": "Choice 1091 is The Floor Is Yours",
+"group": "That 70s Volcano",
+"zone": "LavaCo Lamp Factory",
+"options": [
+[
+"1,970 carat gold -> thin gold wire",
+"thin gold wire"
+],
+[
+"New Age healing crystal -> empty lava bottle",
+"empty lava bottle"
+],
+[
+"empty lava bottle -> full lava bottle",
+"full lava bottle"
+],
+[
+"make colored lava globs"
+],
+[
+"glowing New Age crystal -> crystalline light bulb",
+"crystalline light bulb"
+],
+[
+"crystalline light bulb + insulated wire + heat-resistant sheet metal -> LavaCo&trade; Lamp housing",
+"LavaCo&trade; Lamp housing"
+],
+[
+"fused fuse",
+"fused fuse"
+],
+[
+"leave"
+]
+],
+"loc": "LavaCo&trade; Lamp Factory",
+"autoscend": []
+},
+{
+"id": 1094,
+"title": "Choice 1094 is Back Room SMOOCHing",
+"group": "That 70s Volcano",
+"zone": "The SMOOCH Army HQ",
+"options": [
+[
+"fight Geve Smimmons"
+],
+[
+"fight Raul Stamley"
+],
+[
+"fight Pener Crisp"
+],
+[
+"fight Deuce Freshly"
+],
+[
+"acquire SMOOCH coffee cup",
+"SMOOCH coffee cup"
+]
+],
+"loc": "The SMOOCH Army HQ",
+"autoscend": []
+},
+{
+"id": 1095,
+"title": "Choice 1095 is Tin Roof -- Melted",
+"group": "That 70s Volcano",
+"zone": "The Velvet / Gold Mine",
+"options": [
+[
+"fight Mr. Choch"
+],
+[
+"acquire half-melted hula girl",
+"half-melted hula girl"
+]
+],
+"loc": "The Velvet / Gold Mine",
+"autoscend": []
+},
+{
+"id": 1096,
+"title": "Choice 1096 is Re-Factory Period",
+"group": "That 70s Volcano",
+"zone": "LavaCo Lamp Factory",
+"options": [
+[
+"fight Mr. Cheeng"
+],
+[
+"acquire glass ceiling fragments",
+"glass ceiling fragments"
+]
+],
+"loc": "LavaCo&trade; Lamp Factory",
+"autoscend": []
+},
+{
+"id": 1097,
+"title": "Choice 1097 is Who You Gonna Caldera?",
+"group": "That 70s Volcano",
+"zone": "The Bubblin' Caldera",
+"options": [
+[
+"acquire The One Mood Ring",
+"The One Mood Ring"
+],
+[
+"fight Lavalos"
+]
+],
+"loc": "The Bubblin' Caldera",
+"autoscend": []
+},
+{
+"id": 1106,
+"title": "Choice 1106 is Wooof! Wooooooof!",
+"group": "Item-Driven",
+"zone": "Haunted Doghouse 1",
+"options": [
+[
+"gain stats"
+],
+[
+"+50% all stats for 30 turns"
+],
+[
+"acquire familiar food",
+"Ghost Dog Chow"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1107,
+"title": "Choice 1107 is Playing Fetch*",
+"group": "Item-Driven",
+"zone": "Haunted Doghouse 2",
+"options": [
+[
+"acquire tennis ball",
+"tennis ball"
+],
+[
+"+50% init for 30 turns"
+],
+[
+"acquire ~500 meat"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1108,
+"title": "Choice 1108 is Your Dog Found Something Again",
+"group": "Item-Driven",
+"zone": "Haunted Doghouse 3",
+"options": [
+[
+"acquire food"
+],
+[
+"acquire booze"
+],
+[
+"acquire cursed thing"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1115,
+"title": "Choice 1115 is VYKEA!",
+"group": "The Glaciest",
+"zone": "VYKEA!",
+"options": [
+[
+"acquire VYKEA meatballs and mead (1/day)"
+],
+[
+"acquire VYKEA hex key",
+"VYKEA hex key"
+],
+[
+"fill bucket by 10-15%"
+],
+[
+"acquire 3 Wal-Mart gift certificates (1/day)",
+"Wal-Mart gift certificate"
+],
+[
+"acquire VYKEA rune"
+],
+[
+"leave"
+]
+],
+"loc": null,
+"autoscend": [
+"1",
+"4",
+"6"
+]
+},
+{
+"id": 1116,
+"title": "Choice 1116 is All They Got Inside is Vacancy (and Ice)",
+"group": "The Glaciest",
+"zone": "All They Got Inside is Vacancy (and Ice)",
+"options": [
+[
+"fill bucket by 10-15%"
+],
+[
+"acquire cocktail ingredients"
+],
+[
+"acquire 3 Wal-Mart gift certificates (1/day)",
+"Wal-Mart gift certificate"
+],
+[
+"leave"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1118,
+"title": "Choice 1118 is X-32-F Combat Training Snowman Control Console",
+"group": "The Snojo",
+"zone": "Control Console",
+"options": [
+[
+"muscle training"
+],
+[
+"mysticality training"
+],
+[
+"moxie training"
+],
+[
+"tournament"
+],
+[
+"leave"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1119,
+"title": "Choice 1119 is Shining Mauve Backwards In Time",
+"group": "Town",
+"zone": "Deep Machine Tunnels",
+"options": [
+[
+"acquire some abstractions"
+],
+[
+"acquire abstraction: comprehension",
+"abstraction: comprehension"
+],
+[
+"acquire modern picture frame",
+"modern picture frame"
+],
+[
+"duplicate one food, booze, spleen or potion"
+],
+[
+"leave"
+]
+],
+"loc": "The Deep Machine Tunnels",
+"autoscend": [
+"1"
+]
+},
+{
+"id": 1202,
+"title": "Choice 1202 is Noon in the Civic Center",
+"group": "Gingerbread City",
+"zone": "Noon in the Civic Center",
+"options": [
+[
+"fancy marzipan briefcase",
+"fancy marzipan briefcase"
+],
+[
+"acquire 50 sprinkles and unlock judge fudge",
+"sprinkles"
+],
+[
+"enter Civic Planning Office (costs 1000 sprinkles)"
+],
+[
+"acquire briefcase full of sprinkles (with gingerbread blackmail photos)"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1203,
+"title": "Choice 1203 is Midnight in Civic Center",
+"group": "Gingerbread City",
+"zone": "Midnight in the Civic Center",
+"options": [
+[
+"gain 500 mysticality"
+],
+[
+"acquire counterfeit city (costs 300 sprinkles)",
+"counterfeit city"
+],
+[
+"acquire gingerbread moneybag (with creme brulee torch)",
+"gingerbread moneybag"
+],
+[
+"acquire 5 gingerbread cigarettes (costs 5 sprinkles)",
+"gingerbread cigarette"
+],
+[
+"acquire chocolate puppy (with gingerbread dog treat)",
+"chocolate puppy"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1204,
+"title": "Choice 1204 is Noon at the Train Station",
+"group": "Gingerbread City",
+"zone": "Noon at the Train Station",
+"options": [
+[
+"gain 8-11 candies"
+],
+[
+"increase size of sewer gators (with sewer unlocked)"
+],
+[
+"gain 250 mysticality"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1205,
+"title": "Choice 1205 is Midnight at the Train Station",
+"group": "Gingerbread City",
+"zone": "Midnight at the Train Station",
+"options": [
+[
+"gain 500 muscle and add track"
+],
+[
+"acquire broken chocolate pocketwatch (with pumpkin spice candle)",
+"broken chocolate pocketwatch"
+],
+[
+"enter The Currency Exchange (with candy crowbar)"
+],
+[
+"acquire fruit-leather negatives (with track added)",
+"fruit-leather negatives"
+],
+[
+"acquire various items (with teethpick)"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1206,
+"title": "Choice 1206 is Noon in the Industrial Zone",
+"group": "Gingerbread City",
+"zone": "Noon in the Industrial Zone",
+"options": [
+[
+"acquire creme brulee torch (costs 25 sprinkles)",
+"creme brulee torch"
+],
+[
+"acquire candy crowbar (costs 50 sprinkles)",
+"candy crowbar"
+],
+[
+"acquire candy screwdriver (costs 100 sprinkles)",
+"candy screwdriver"
+],
+[
+"acquire teethpick (costs 1000 sprinkles after studying law)",
+"teethpick"
+],
+[
+"acquire 400-600 sprinkles (with gingerbread mask, pistol and moneybag)"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1207,
+"title": "Choice 1207 is Midnight in the Industrial Zone",
+"group": "Gingerbread City",
+"zone": "Midnight in the Industrial Zone",
+"options": [
+[
+"enter Seedy Seedy Seedy"
+],
+[
+"enter The Factory Factor"
+],
+[
+"acquire tattoo (costs 100000 sprinkles)"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1208,
+"title": "Choice 1208 is Upscale Noon",
+"group": "Gingerbread City",
+"zone": "Upscale Noon",
+"options": [
+[
+"acquire gingerbread dog treat (costs 200 sprinkles)",
+"gingerbread dog treat"
+],
+[
+"acquire pumpkin spice candle (costs 150 sprinkles)",
+"pumpkin spice candle"
+],
+[
+"acquire gingerbread spice latte (costs 50 sprinkles)",
+"gingerbread spice latte"
+],
+[
+"acquire gingerbread trousers (costs 500 sprinkles)",
+"gingerbread trousers"
+],
+[
+"acquire gingerbread waistcoat (costs 500 sprinkles)",
+"gingerbread waistcoat"
+],
+[
+"acquire gingerbread tophat (costs 500 sprinkles)",
+"gingerbread tophat"
+],
+[
+"acquire 400-600 sprinkles (with gingerbread mask, pistol and moneybag)"
+],
+[
+"acquire gingerbread blackmail photos (drop off fruit-leather negatives and pick up next visit)",
+"gingerbread blackmail photos"
+],
+[
+"leave"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1209,
+"title": "Choice 1209 is Upscale Midnight",
+"group": "Gingerbread City",
+"zone": "Upscale Midnight",
+"options": [
+[
+"acquire fake cocktail",
+"fake cocktail"
+],
+[
+"enter The Gingerbread Gallery (wearing Gingerbread Best"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1210,
+"title": "Choice 1210 is Civic Planning Office",
+"group": "Gingerbread City",
+"zone": "Civic Planning Office",
+"options": [
+[
+"unlock Gingerbread Upscale Retail District"
+],
+[
+"unlock Gingerbread Sewers"
+],
+[
+"unlock 10 extra City adventures"
+],
+[
+"unlock City Clock"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1211,
+"title": "Choice 1211 is The Currency Exchange",
+"group": "Gingerbread City",
+"zone": "The Currency Exchange",
+"options": [
+[
+"acquire 5000 meat"
+],
+[
+"acquire fat loot token",
+"fat loot token"
+],
+[
+"acquire 250 sprinkles",
+"sprinkles"
+],
+[
+"acquire priceless diamond",
+"priceless diamond"
+],
+[
+"acquire 5 pristine fish scales)",
+"pristine fish scales"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1212,
+"title": "Choice 1212 is Seedy Seedy Seedy",
+"group": "Gingerbread City",
+"zone": "Seedy Seedy Seedy",
+"options": [
+[
+"acquire gingerbread pistol (costs 300 sprinkles)",
+"gingerbread pistol"
+],
+[
+"gain 500 moxie"
+],
+[
+"ginger beer (with gingerbread mug)",
+"ginger beer"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1213,
+"title": "Choice 1213 is The Factory Factor",
+"group": "Gingerbread City",
+"zone": "The Factory Factor",
+"options": [
+[
+"acquire spare chocolate parts",
+"spare chocolate parts"
+],
+[
+"fight GNG-3-R (with gingerservo"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1214,
+"title": "Choice 1214 is The Gingerbread Gallery",
+"group": "Gingerbread City",
+"zone": "The Gingerbread Gallery",
+"options": [
+[
+"acquire high-end ginger wine",
+"high-end ginger wine"
+],
+[
+"acquire fancy chocolate sculpture (costs 300 sprinkles)",
+"fancy chocolate sculpture"
+],
+[
+"acquire Pop Art: a Guide (costs 1000 sprinkles)",
+"Pop Art: a Guide"
+],
+[
+"acquire No Hats as Art (costs 1000 sprinkles)",
+"No Hats as Art"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1215,
+"title": "Choice 1215 is Setting the Clock",
+"group": "Gingerbread City",
+"zone": "Setting the Clock",
+"options": [
+[
+"move clock forward"
+],
+[
+"leave"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1223,
+"title": "Choice 1223 is L.O.V. Entrance",
+"group": "Tunnel of L.O.V.E.",
+"zone": "L.O.V.E Fight 1",
+"options": [
+[
+"(free) fight LOV Enforcer"
+],
+[
+"avoid fight"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1224,
+"title": "Choice 1224 is L.O.V. Equipment Room",
+"group": "Tunnel of L.O.V.E.",
+"zone": "L.O.V.E Choice 1",
+"options": [
+[
+"acquire LOV Eardigan",
+"LOV Eardigan"
+],
+[
+"acquire LOV Epaulettes",
+"LOV Epaulettes"
+],
+[
+"acquire LOV Earrings",
+"LOV Earrings"
+],
+[
+"take nothing"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1225,
+"title": "Choice 1225 is L.O.V. Engine Room",
+"group": "Tunnel of L.O.V.E.",
+"zone": "L.O.V.E Fight 2",
+"options": [
+[
+"(free) fight LOV Engineer"
+],
+[
+"avoid fight"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1226,
+"title": "Choice 1226 is L.O.V. Emergency Room",
+"group": "Tunnel of L.O.V.E.",
+"zone": "L.O.V.E Choice 2",
+"options": [
+[
+"50 adv of Lovebotamy (+10 stats/fight)"
+],
+[
+"50 adv of Open Heart Surgery (+10 fam weight)"
+],
+[
+"50 adv of Wandering Eye Surgery (+50 item drop)"
+],
+[
+"get no buff"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1227,
+"title": "Choice 1227 is L.O.V. Elbow Room",
+"group": "Tunnel of L.O.V.E.",
+"zone": "L.O.V.E Fight 3",
+"options": [
+[
+"(free) fight LOV Equivocator"
+],
+[
+"avoid fight"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1228,
+"title": "Choice 1228 is L.O.V. Emporium",
+"group": "Tunnel of L.O.V.E.",
+"zone": "L.O.V.E Choice 3",
+"options": [
+[
+"acquire LOV Enamorang",
+"LOV Enamorang"
+],
+[
+"acquire LOV Emotionizer",
+"LOV Emotionizer"
+],
+[
+"acquire LOV Extraterrestrial Chocolate",
+"LOV Extraterrestrial Chocolate"
+],
+[
+"acquire LOV Echinacea Bouquet",
+"LOV Echinacea Bouquet"
+],
+[
+"acquire LOV Elephant",
+"LOV Elephant"
+],
+[
+"acquire 2 pieces of toast (if have Space Jellyfish)",
+"toast"
+],
+[
+"take nothing"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1236,
+"title": "Choice 1236 is Space Cave",
+"group": "The Spacegate",
+"zone": "Space Cave",
+"options": [
+[
+"acquire some alien rock samples",
+"alien rock sample"
+],
+[
+"acquire some more alien rock samples (with geology kit)",
+"alien rock sample"
+],
+[
+"skip adventure"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1237,
+"title": "Choice 1237 is A Simple Plant",
+"group": "The Spacegate",
+"zone": "A Simple Plant",
+"options": [
+[
+"acquire edible alien plant bit",
+"edible alien plant bit"
+],
+[
+"acquire alien plant fibers",
+"alien plant fibers"
+],
+[
+"acquire alien plant sample (with botany kit)",
+"alien plant sample"
+],
+[
+"skip adventure"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1238,
+"title": "Choice 1238 is A Complicated Plant",
+"group": "The Spacegate",
+"zone": "A Complicated Plant",
+"options": [
+[
+"acquire some edible alien plant bit",
+"edible alien plant bit"
+],
+[
+"acquire some alien plant fibers",
+"alien plant fibers"
+],
+[
+"acquire complex alien plant sample (with botany kit)",
+"complex alien plant sample"
+],
+[
+"skip adventure"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1239,
+"title": "Choice 1239 is What a Plant!",
+"group": "The Spacegate",
+"zone": "What a Plant!",
+"options": [
+[
+"acquire some edible alien plant bit",
+"edible alien plant bit"
+],
+[
+"acquire some alien plant fibers",
+"alien plant fibers"
+],
+[
+"acquire fascinating alien plant sample (with botany kit)",
+"fascinating alien plant sample"
+],
+[
+"skip adventure"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1240,
+"title": "Choice 1240 is The Animals, The Animals",
+"group": "The Spacegate",
+"zone": "The Animals, The Animals",
+"options": [
+[
+"acquire alien meat",
+"alien meat"
+],
+[
+"acquire alien toenails",
+"alien toenails"
+],
+[
+"acquire alien zoological sample (with zoology kit)",
+"alien zoological sample"
+],
+[
+"skip adventure"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1241,
+"title": "Choice 1241 is Buffalo-Like Animal, Won't You Come Out Tonight",
+"group": "The Spacegate",
+"zone": "Buffalo-Like Animal, Won't You Come Out Tonight",
+"options": [
+[
+"acquire some alien meat",
+"alien meat"
+],
+[
+"acquire some alien toenails",
+"alien toenails"
+],
+[
+"acquire complex alien zoological sample (with zoology kit)",
+"complex alien zoological sample"
+],
+[
+"skip adventure"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1242,
+"title": "Choice 1242 is House-Sized Animal",
+"group": "The Spacegate",
+"zone": "House-Sized Animal",
+"options": [
+[
+"acquire some alien meat",
+"alien meat"
+],
+[
+"acquire some alien toenails",
+"alien toenails"
+],
+[
+"acquire fascinating alien zoological sample (with zoology kit)",
+"fascinating alien zoological sample"
+],
+[
+"skip adventure"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1243,
+"title": "Choice 1243 is Interstellar Trade",
+"group": "The Spacegate",
+"zone": "Interstellar Trade",
+"options": [
+[
+"purchase item"
+],
+[
+"leave"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1244,
+"title": "Choice 1244 is Here There Be No Spants",
+"group": "The Spacegate",
+"zone": "Here There Be No Spants",
+"options": [
+[
+"acquire spant egg casing",
+"spant egg casing"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1245,
+"title": "Choice 1245 is Recovering the Satellites",
+"group": "The Spacegate",
+"zone": "Recovering the Satellite",
+"options": [
+[
+"acquire murderbot data core",
+"murderbot data core"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1246,
+"title": "Choice 1246 is Land Ho",
+"group": "The Spacegate",
+"zone": "Land Ho",
+"options": [
+[
+"gain 10% Space Pirate language"
+],
+[
+"leave"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1247,
+"title": "Choice 1247 is Half The Ship it Used to Be",
+"group": "The Spacegate",
+"zone": "Half The Ship it Used to Be",
+"options": [
+[
+"acquire space pirate treasure map (with enough Space Pirate language)",
+"space pirate treasure map"
+],
+[
+"leave"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1248,
+"title": "Choice 1248 is Paradise Under a Strange Sun",
+"group": "The Spacegate",
+"zone": "Paradise Under a Strange Sun",
+"options": [
+[
+"acquire Space Pirate Astrogation Handbook (with space pirate treasure map)",
+"Space Pirate Astrogation Handbook"
+],
+[
+"gain 1000 moxie stats"
+],
+[
+"leave"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1249,
+"title": "Choice 1249 is That's No Moonlith, it's a Monolith!",
+"group": "The Spacegate",
+"zone": "That's No Moonlith, it's a Monolith!",
+"options": [
+[
+"gain 20% procrastinator language (with murderbot data core)"
+],
+[
+"leave"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1250,
+"title": "Choice 1250 is I'm Afraid It's Terminal",
+"group": "The Spacegate",
+"zone": "I'm Afraid It's Terminal",
+"options": [
+[
+"acquire procrastinator locker key (with enough procrastinator language)",
+"Procrastinator locker key"
+],
+[
+"leave"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1251,
+"title": "Choice 1251 is Curses, a Hex",
+"group": "The Spacegate",
+"zone": "Curses, a Hex",
+"options": [
+[
+"acquire Non-Euclidean Finance (with procrastinator locker key)",
+"Non-Euclidean Finance"
+],
+[
+"leave"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1252,
+"title": "Choice 1252 is Time Enough at Last",
+"group": "The Spacegate",
+"zone": "Time Enough at Last",
+"options": [
+[
+"acquire Space Baby childrens' book",
+"Space Baby childrens' book"
+],
+[
+"leave"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1253,
+"title": "Choice 1253 is Mother May I",
+"group": "The Spacegate",
+"zone": "Mother May I",
+"options": [
+[
+"acquire Space Baby bawbaw (with enough Space Baby language)",
+"Space Baby bawbaw"
+],
+[
+"leave"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1254,
+"title": "Choice 1254 is Please Baby Baby Please",
+"group": "The Spacegate",
+"zone": "Please Baby Baby Please",
+"options": [
+[
+"acquire Peek-a-Boo! (with Space Baby bawbaw)",
+"Peek-a-Boo!"
+],
+[
+"leave"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1255,
+"title": "Choice 1255 is Cool Space Rocks",
+"group": "The Spacegate",
+"zone": "Cool Space Rocks",
+"options": [
+[
+"acquire some alien rock samples",
+"alien rock sample"
+],
+[
+"acquire some more alien rock samples (with geology kit)",
+"alien rock sample"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1256,
+"title": "Choice 1256 is Wide Open Spaces",
+"group": "The Spacegate",
+"zone": "Wide Open Spaces",
+"options": [
+[
+"acquire some alien rock samples",
+"alien rock sample"
+],
+[
+"acquire some more alien rock samples (with geology kit)",
+"alien rock sample"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1280,
+"title": "Choice 1280 is Welcome to FantasyRealm",
+"group": "FantasyRealm",
+"zone": "Welcome to FantasyRealm",
+"options": [
+[
+"acquire FantasyRealm Warrior's Helm",
+"FantasyRealm Warrior's Helm"
+],
+[
+"acquire FantasyRealm Mage's Hat",
+"FantasyRealm Mage's Hat"
+],
+[
+"acquire FantasyRealm Rogue's Mask",
+"FantasyRealm Rogue's Mask"
+],
+[
+"leave"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1281,
+"title": "Choice 1281 is You'll See You at the Crossroads",
+"group": "FantasyRealm",
+"zone": "You'll See You at the Crossroads",
+"options": [
+[
+"unlock The Towering Mountains"
+],
+[
+"unlock The Mystic Wood"
+],
+[
+"unlock The Putrid Swamp"
+],
+[
+"unlock Cursed Village"
+],
+[
+"unlock The Sprawling Cemetery"
+],
+[
+"leave"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1282,
+"title": "Choice 1282 is Out of Range",
+"group": "FantasyRealm",
+"zone": "Out of Range",
+"options": [
+[
+"unlock The Old Rubee Mine (using FantasyRealm key)"
+],
+[
+"unlock The Foreboding Cave"
+],
+[
+"unlock The Master Thief's Chalet (with FantasyRealm Rogue's Mask)"
+],
+[
+"charge druidic orb (need orb)",
+"charged druidic orb"
+],
+[
+"unlock The Ogre Chieftain's Keep (with FantasyRealm Warrior's Helm)"
+],
+[
+"1/5 to fight Skeleton Lord (with FantasyRealm outfit)"
+],
+[
+"leave"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1283,
+"title": "Choice 1283 is Where Wood You Like to Go",
+"group": "FantasyRealm",
+"zone": "Where Wood You Like to Go",
+"options": [
+[
+"unlock The Faerie Cyrkle"
+],
+[
+"unlock The Druidic Campsite (with LyleCo premium rope)"
+],
+[
+"unlock The Ley Nexus (with Cheswick Copperbottom's compass)"
+],
+[
+"acquire plump purple mushroom",
+"plump purple mushroom"
+],
+[
+"1/5 to fight Skeleton Lord (with FantasyRealm outfit)"
+],
+[
+"leave"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1284,
+"title": "Choice 1284 is Swamped with Leisure",
+"group": "FantasyRealm",
+"zone": "Swamped with Leisure",
+"options": [
+[
+"unlock Near the Witch's House"
+],
+[
+"unlock The Troll Fortress (using FantasyRealm key)"
+],
+[
+"unlock The Dragon's Moor (with FantasyRealm Warrior's Helm)"
+],
+[
+"acquire tainted marshmallow",
+"tainted marshmallow"
+],
+[
+"1/5 to fight Skeleton Lord (with FantasyRealm outfit)"
+],
+[
+"leave"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1285,
+"title": "Choice 1285 is It Takes a Cursed Village",
+"group": "FantasyRealm",
+"zone": "It Takes a Cursed Village",
+"options": [
+[
+"unlock The Evil Cathedral"
+],
+[
+"unlock The Cursed Village Thieves' Guild (using FantasyRealm Rogue's Mask)"
+],
+[
+"unlock The Archwizard's Tower (with FantasyRealm Mage's Hat)"
+],
+[
+"get 20 adv of +2-3 Rubee&trade; drop"
+],
+[
+"acquire 40-60 Rubees&trade; (with LyleCo premium rope)",
+"Rubee&trade;"
+],
+[
+"acquire dragon slaying sword (with dragon aluminum ore)",
+"dragon slaying sword"
+],
+[
+"acquire notarized arrest warrant (with arrest warrant)",
+"notarized arrest warrant"
+],
+[
+"1/5 to fight Skeleton Lord (with FantasyRealm outfit)"
+],
+[
+"leave"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1286,
+"title": "Choice 1286 is Resting in Peace",
+"group": "FantasyRealm",
+"zone": "Resting in Peace",
+"options": [
+[
+"unlock The Labyrinthine Crypt"
+],
+[
+"unlock The Barrow Mounds"
+],
+[
+"unlock Duke Vampire's Chateau (with FantasyRealm Rogue's Mask)"
+],
+[
+"acquire 40-60 Rubees&trade; (need LyleCo premium pickaxe)",
+"Rubee&trade;"
+],
+[
+"acquire Chewsick Copperbottom's notes (with FantasyRealm Mage's Hat)",
+"Chewsick Copperbottom's notes"
+],
+[
+"1/5 to fight Skeleton Lord (with FantasyRealm outfit)"
+],
+[
+"leave"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1288,
+"title": "Choice 1288 is What's Yours is Yours",
+"group": "FantasyRealm",
+"zone": "What's Yours is Yours",
+"options": [
+[
+"acquire 20-30 Rubees&trade;",
+"Rubee&trade;"
+],
+[
+"acquire dragon aluminum ore (need LyleCo premium pickaxe)",
+"dragon aluminum ore"
+],
+[
+"acquire grolblin rum",
+"grolblin rum"
+],
+[
+"leave"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1289,
+"title": "Choice 1289 is A Warm Place",
+"group": "FantasyRealm",
+"zone": "A Warm Place",
+"options": [
+[
+"acquire 90-110 Rubees&trade; (with FantasyRealm key)",
+"Rubee&trade;"
+],
+[
+"acquire sachet of strange powder",
+"sachet of strange powder"
+],
+[
+"unlock The Lair of the Phoenix (with FantasyRealm Mage's Hat)"
+],
+[
+"leave"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1290,
+"title": "Choice 1290 is The Cyrkle Is Compleat",
+"group": "FantasyRealm",
+"zone": "The Cyrkle Is Compleat",
+"options": [
+[
+"get 100 adv of Fantasy Faerie Blessing"
+],
+[
+"acquire faerie dust",
+"faerie dust"
+],
+[
+"unlock The Spider Queen's Lair (with FantasyRealm Rogue's Mask)"
+],
+[
+"leave"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1291,
+"title": "Choice 1291 is Dudes, Where's My Druids?",
+"group": "FantasyRealm",
+"zone": "Dudes, Where's My Druids?",
+"options": [
+[
+"acquire druidic s'more",
+"druidic s'more"
+],
+[
+"acquire poisoned druidic s'more (with tainted marshmallow)",
+"poisoned druidic s'more"
+],
+[
+"acquire druidic orb (with FantasyRealm Mage's Hat)",
+"druidic orb"
+],
+[
+"leave"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1292,
+"title": "Choice 1292 is Witch One You Want?",
+"group": "FantasyRealm",
+"zone": "Witch One You Want?",
+"options": [
+[
+"get 50 adv of +200% init"
+],
+[
+"get 10 adv of Poison for Blood (with plump purple mushroom)"
+],
+[
+"acquire to-go brew",
+"to-go brew"
+],
+[
+"acquire 40-60 Rubees&trade;",
+"Rubee&trade;"
+],
+[
+"leave"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1293,
+"title": "Choice 1293 is Altared States",
+"group": "FantasyRealm",
+"zone": "Altared States",
+"options": [
+[
+"acquire 20-30 Rubees&trade;",
+"Rubee&trade;"
+],
+[
+"get 100 adv of +200% HP"
+],
+[
+"acquire sanctified cola",
+"sanctified cola"
+],
+[
+"acquire flask of holy water (with FantasyRealm Mage's Hat)",
+"flask of holy water"
+],
+[
+"leave"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1294,
+"title": "Choice 1294 is Neither a Barrower Nor a Lender Be",
+"group": "FantasyRealm",
+"zone": "Neither a Barrower Nor a Lender Be",
+"options": [
+[
+"acquire 20-30 Rubees&trade;",
+"Rubee&trade;"
+],
+[
+"acquire mourning wine",
+"mourning wine"
+],
+[
+"unlock The Ghoul King's Catacomb (with FantasyRealm Warrior's Helm)"
+],
+[
+"leave"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1295,
+"title": "Choice 1295 is Honor Among You",
+"group": "FantasyRealm",
+"zone": "Honor Among You",
+"options": [
+[
+"acquire 40-60 Rubees&trade;",
+"Rubee&trade;"
+],
+[
+"acquire universal antivenin",
+"universal antivenin"
+],
+[
+"leave"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1296,
+"title": "Choice 1296 is For Whom the Bell Trolls",
+"group": "FantasyRealm",
+"zone": "For Whom the Bell Trolls",
+"options": [
+[
+"nothing happens"
+],
+[
+"acquire nasty haunch",
+"nasty haunch"
+],
+[
+"acquire Cheswick Copperbottom's compass (with Chewsick Copperbottom's notes)",
+"Cheswick Copperbottom's compass"
+],
+[
+"acquire 40-60 Rubees&trade; (with LyleCo premium pickaxe)",
+"Rubee&trade;"
+],
+[
+"leave"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1297,
+"title": "Choice 1297 is Stick to the Crypt",
+"group": "FantasyRealm",
+"zone": "Stick to the Crypt",
+"options": [
+[
+"acquire hero's skull",
+"hero's skull"
+],
+[
+"acquire 40-60 Rubees&trade;",
+"Rubee&trade;"
+],
+[
+"acquire arrest warrant (with FantasyRealm Rogue's Mask)",
+"arrest warrant"
+],
+[
+"leave"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1298,
+"title": "Choice 1298 is The \"Phoenix\"",
+"group": "FantasyRealm",
+"zone": "The \\",
+"options": [
+[
+"fight \\\"Phoenix\\\" (with 5+ hot res and flask of holy water)"
+],
+[
+"get beaten up"
+],
+[
+"leave"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1299,
+"title": "Choice 1299 is Stop Dragon Your Feet",
+"group": "FantasyRealm",
+"zone": "Stop Dragon Your Feet",
+"options": [
+[
+"fight Sewage Treatment Dragon (with 5+ stench res and dragon slaying sword)"
+],
+[
+"get beaten up"
+],
+[
+"leave"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1300,
+"title": "Choice 1300 is Just Vamping",
+"group": "FantasyRealm",
+"zone": "Just Vamping",
+"options": [
+[
+"fight Duke Vampire (with 250%+ init and Poison for Blood)"
+],
+[
+"get beaten up"
+],
+[
+"leave"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1301,
+"title": "Choice 1301 is Now You've Spied Her",
+"group": "FantasyRealm",
+"zone": "Now You've Spied Her",
+"options": [
+[
+"fight Spider Queen (with 500+ mox and Fantastic Immunity)"
+],
+[
+"get beaten up"
+],
+[
+"leave"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1302,
+"title": "Choice 1302 is Don't Be Arch",
+"group": "FantasyRealm",
+"zone": "Don't Be Arch",
+"options": [
+[
+"fight Archwizard (with 5+ cold res and charged druidic orb)"
+],
+[
+"get beaten up"
+],
+[
+"leave"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1303,
+"title": "Choice 1303 is Ley Lady Ley",
+"group": "FantasyRealm",
+"zone": "Ley Lady Ley",
+"options": [
+[
+"fight Ley Incursion (with 500+ mys and Cheswick Copperbottom's compass)"
+],
+[
+"get beaten up"
+],
+[
+"leave"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1304,
+"title": "Choice 1304 is He Is the Ghoul King, He Can Do Anything",
+"group": "FantasyRealm",
+"zone": "He Is the Ghoul King, He Can Do Anything",
+"options": [
+[
+"fight Ghoul King (with 5+ spooky res and Fantasy Faerie Blessing)"
+],
+[
+"get beaten up"
+],
+[
+"leave"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1305,
+"title": "Choice 1305 is The Brogre's Progress",
+"group": "FantasyRealm",
+"zone": "The Brogre's Progress",
+"options": [
+[
+"fight Ogre Chieftain (with 500+ mus and poisoned druidic s'more)"
+],
+[
+"get beaten up"
+],
+[
+"leave"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1307,
+"title": "Choice 1307 is It Takes a Thief",
+"group": "FantasyRealm",
+"zone": "It Takes a Thief",
+"options": [
+[
+"fight Ted Schwartz, Master Thief (with 5+ sleaze res and notarized arrest warrant)"
+],
+[
+"get beaten up"
+],
+[
+"leave"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1322,
+"title": "Choice 1322 is The Beginning of the Neverend",
+"group": "Neverending Party",
+"zone": "Neverending Party Intro",
+"options": [
+[
+"accept quest"
+],
+[
+"reject quest"
+],
+[
+"leave"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1324,
+"title": "Choice 1324 is It Hasn't Ended, It's Just Paused",
+"group": "Neverending Party",
+"zone": "Neverending Party Pause",
+"options": [
+[
+"Full HP/MP heal, +Mys Exp (20adv), clear partiers (quest), DJ meat (quest), megawoots (quest)"
+],
+[
+"Mys stats, +Mus Exp (20 adv), snacks quest, burn trash (quest)"
+],
+[
+"Mox stats, +30 ML (50 adv), clear partiers (quest), booze quest"
+],
+[
+"Mus stats, +Mox Exp (20 adv), chainsaw, megawoots (quest)"
+],
+[
+"fight random partier"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1325,
+"title": "Choice 1325 is A Room With a View...  Of a Bed",
+"group": "Neverending Party",
+"zone": "Neverending Party Bedroom",
+"options": [
+[
+"full HP/MP heal"
+],
+[
+"get 20 adv of +20% mys exp"
+],
+[
+"remove partiers (with jam band bootleg)"
+],
+[
+"get meat for dj (with 300 Moxie)"
+],
+[
+"increase megawoots"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1326,
+"title": "Choice 1326 is Gone Kitchin'",
+"group": "Neverending Party",
+"zone": "Neverending Party Kitchen",
+"options": [
+[
+"gain mys stats"
+],
+[
+"get 20 adv of +20% Mus exp"
+],
+[
+"find out food to collect"
+],
+[
+"give collected food"
+],
+[
+"reduce trash"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1327,
+"title": "Choice 1327 is Forward to the Back",
+"group": "Neverending Party",
+"zone": "Neverending Party Back Yard",
+"options": [
+[
+"gain mox stats"
+],
+[
+"get 50 adv of +30 ML"
+],
+[
+"find out booze to collect"
+],
+[
+"give collected booze"
+],
+[
+"remove partiers (with Purple Beast energy drink)"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1328,
+"title": "Choice 1328 is Basement Urges",
+"group": "Neverending Party",
+"zone": "Neverending Party Basement",
+"options": [
+[
+"gain mus stats"
+],
+[
+"get 20 adv of +20% Mox exp"
+],
+[
+"acquire intimidating chainsaw",
+"intimidating chainsaw"
+],
+[
+"increase megawoots"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1333,
+"title": "Choice 1333 is Canadian Cabin",
+"group": "Crimbo18",
+"zone": "Canadian Cabin",
+"options": [
+[
+"gain 50 adv of +100% weapon and spell damage"
+],
+[
+"acquire grilled mooseflank (with mooseflank)",
+"grilled mooseflank"
+],
+[
+"acquire antique Canadian lantern (with 10 thick walrus blubber)",
+"antique Canadian lantern"
+],
+[
+"acquire muskox-skin cap (with 10 tiny bombs)",
+"muskox-skin cap"
+],
+[
+"acquire antique beer (with Yeast-Hungry)",
+"antique beer"
+],
+[
+"skip adventure"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1335,
+"title": "Choice 1335 is Boxing Day Spa",
+"group": "Town",
+"zone": "Boxing Day Spa",
+"options": [
+[
+"gain 100 adv of +200% muscle and +15 ML"
+],
+[
+"gain 100 adv of +200% moxie and +50% init"
+],
+[
+"gain 100 adv of +200% myst and +25% item drop"
+],
+[
+"gain 100 adv of +100 max hp, +50 max mp, +25 dr, 5-10 mp regen, 10-20 hp regen"
+],
+[
+"skip"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1340,
+"title": "Choice 1340 is Is There A Doctor In The House?",
+"group": "Item-Driven",
+"zone": "Lil' Doctor&trade; bag Quest",
+"options": [
+[
+"get quest"
+],
+[
+"refuse quest"
+],
+[
+"stop offering quest"
+]
+],
+"loc": null,
+"autoscend": [
+"1"
+]
+},
+{
+"id": 1341,
+"title": "Choice 1341 is A Pound of Cure",
+"group": "Item-Driven",
+"zone": "Lil' Doctor&trade; bag Cure",
+"options": [
+[
+"cure patient"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1345,
+"title": "Choice 1345 is Blech House",
+"group": "Mountain",
+"zone": "Blech House",
+"options": [
+[
+"use muscle/weapon damage"
+],
+[
+"use myst/spell damage"
+],
+[
+"use mox/sleaze res"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1392,
+"title": "Choice 1392 is Decorate your Tent",
+"group": "Decorate your Tent",
+"zone": "Decorate your Tent",
+"options": [
+[
+"gain 20 adv of +3 mus xp"
+],
+[
+"gain 20 adv of +3 mys xp"
+],
+[
+"gain 20 adv of +3 mox xp"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1397,
+"title": "Choice 1397 is Kringle workshop",
+"group": "Tammy's Offshore Platform",
+"zone": "Kringle workshop",
+"options": [
+[
+"craft stuff"
+],
+[
+"get waterlogged items"
+],
+[
+"fail at life"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1411,
+"title": "Choice 1411 is The Hall in the Hall",
+"group": "The Drip",
+"zone": "The Hall in the Hall",
+"options": [
+[
+"drippy pool table"
+],
+[
+"drippy vending machine"
+],
+[
+"drippy humanoid"
+],
+[
+"drippy keg"
+],
+[
+"Driplets"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1415,
+"title": "Choice 1415 is Revolting Vending",
+"group": "The Drip",
+"zone": "Revolting Vending",
+"options": [
+[
+"drippy candy bar",
+"drippy candy bar"
+],
+[
+"Driplets"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1427,
+"title": "Choice 1427 is The Hidden Junction",
+"group": "BatHole",
+"zone": "The Hidden Junction",
+"options": [
+[
+"fight screambat"
+],
+[
+"gain 300-400 meat"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1428,
+"title": "Choice 1428 is Your Neck of the Woods",
+"group": "Friars",
+"zone": "Your Neck of the Woods",
+"options": [
+[
+"advance quest 1 step and gain 1000 meat"
+],
+[
+"advance quest 2 steps"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1429,
+"title": "Choice 1429 is No Nook Unknown",
+"group": "Cyrpt",
+"zone": "No Nook Unknown",
+"options": [
+[
+"acquire 2 evil eyes"
+],
+[
+"fight party skeleton"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1430,
+"title": "Choice 1430 is Ghostly Memories",
+"group": "Highlands",
+"zone": "Ghostly Memories",
+"options": [
+[
+"the Horror, spooky/cold res recommended"
+],
+[
+"fight oil baron"
+],
+[
+"lost overlook lodge"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1431,
+"title": "Choice 1431 is Here There Be Giants",
+"group": "Beanstalk",
+"zone": "Here There Be Giants",
+"options": [
+[
+"complete trash quest, unlock HiTS"
+],
+[
+"fight goth giant, acquire black candles"
+],
+[
+"fight raver, restore hp/mp"
+],
+[
+"complete quest w/ mohawk wig, gain ~500 meat"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1432,
+"title": "Choice 1432 is Mob Maptality",
+"group": "The Red Zeppelin's Mooring",
+"zone": "Mob Maptality",
+"options": [
+[
+"creep protestors (more with sleaze damage/sleaze spell damage)"
+],
+[
+"scare protestors (more with lynyrd gear)"
+],
+[
+"set fire to protestors (more with Flamin' Whatshisname)"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1433,
+"title": "Choice 1433 is Hippy camp verge of war Sneaky Sneaky",
+"group": "Island",
+"zone": "Sneaky Sneaky",
+"options": [
+[
+"fight a war hippy drill sergeant"
+],
+[
+"fight a war hippy space cadet"
+],
+[
+"start the war"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1434,
+"title": "Choice 1434 is frat camp verge of war Sneaky Sneaky",
+"group": "Island",
+"zone": "Sneaky Sneaky",
+"options": [
+[
+"fight a war pledge/acquire sake bombs"
+],
+[
+"start the war"
+],
+[
+"fight a frat warrior drill sergeant/acquire beer bombs"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1436,
+"title": "Choice 1436 is Billiards Room Options",
+"group": "Manor1",
+"zone": "Billiards Room Options",
+"options": [
+[
+"aquire pool cue"
+],
+[
+"play pool with the ghost"
+],
+[
+"fight a chalkdust wraith"
+]
+],
+"loc": "The Haunted Billiards Room",
+"autoscend": []
+},
+{
+"id": 1460,
+"title": "Gift Fabrication Lab",
+"group": "Crimbo21",
+"zone": "Site Alpha Toy Lab",
+"options": [
+[
+"fleshy putty",
+"fleshy putty",
+"third ear",
+"festive egg sac"
+],
+[
+"poisonsettia",
+"poisonsettia",
+"peppermint-scented socks",
+"the Crymbich Manuscript"
+],
+[
+"projectile chemistry set",
+"projectile chemistry set",
+"depleted Crimbonium football helmet",
+"synthetic rock"
+],
+[
+"&quot;caramel&quot; orange",
+"&quot;caramel&quot; orange",
+"self-repairing earmuffs",
+"carnivorous potted plant"
+],
+[
+"universal biscuit",
+"universal biscuit",
+"yule hatchet",
+"potato alarm clock"
+],
+[
+"lab-grown meat",
+"lab-grown meat",
+"golden fleece",
+"boxed gumball machine"
+],
+[
+"cloning kit",
+"cloning kit",
+"electric pants",
+"can of mixed everything"
+],
+[
+"return to Site Alpha"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1461,
+"title": "Hello Knob My Old Friend",
+"group": "Crimbo21",
+"zone": "Site Alpha Primary Lab",
+"options": [
+[
+"Increase goo intensity"
+],
+[
+"Decrease goo intensity"
+],
+[
+"Trade grey goo ring for gooified matter"
+],
+[
+"Do nothing"
+],
+[
+"Grab the cheer core. Just do it!"
+]
+],
+"loc": "Site Alpha Primary Lab",
+"autoscend": []
+},
+{
+"id": 1467,
+"title": "Poetic Justice",
+"group": "Item-Driven",
+"zone": "June cleaver",
+"options": [
+[
+"Moxie substats"
+],
+[
+"Mysticality substats"
+],
+[
+"Gain 5 adventures, get beaten up"
+],
+[
+"Do nothing"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1468,
+"title": "Aunts not Ants",
+"group": "Item-Driven",
+"zone": "June cleaver",
+"options": [
+[
+"Moxie substats"
+],
+[
+"Muscle substats"
+],
+[
+"get Ashamed"
+],
+[
+"Do nothing"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1469,
+"title": "Beware of Alligator",
+"group": "Item-Driven",
+"zone": "June cleaver",
+"options": [
+[
+"get Yapping Pal"
+],
+[
+"Dad's brandy",
+"Dad's brandy"
+],
+[
+"1500 meat"
+],
+[
+"Do nothing"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1470,
+"title": "Teacher's Pet",
+"group": "Item-Driven",
+"zone": "June cleaver",
+"options": [
+[
+"30 turns of Teacher's Pet"
+],
+[
+"teacher's pen",
+"teacher's pen"
+],
+[
+"Muscle substats"
+],
+[
+"Do nothing"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1471,
+"title": "Lost and Found",
+"group": "Item-Driven",
+"zone": "June cleaver",
+"options": [
+[
+"savings bond",
+"savings bond"
+],
+[
+"Muscle substats, 250 meat, get beaten up"
+],
+[
+"Mysticality substats"
+],
+[
+"Do nothing"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1472,
+"title": "Summer Days",
+"group": "Item-Driven",
+"zone": "June cleaver",
+"options": [
+[
+"trampled ticket stub",
+"trampled ticket stub"
+],
+[
+"fire-roasted lake trout",
+"fire-roasted lake trout"
+],
+[
+"Moxie substats"
+],
+[
+"Do nothing"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1473,
+"title": "Bath Time",
+"group": "Item-Driven",
+"zone": "June cleaver",
+"options": [
+[
+"Muscle substats, gob of wet hair",
+"gob of wet hair"
+],
+[
+"get Wholesomely Resolved"
+],
+[
+"get Kinda Damp"
+],
+[
+"Do nothing"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1474,
+"title": "Delicious Sprouts",
+"group": "Item-Driven",
+"zone": "June cleaver",
+"options": [
+[
+"Mysticality substats"
+],
+[
+"guilty sprout",
+"guilty sprout"
+],
+[
+"Muscle substats"
+],
+[
+"Do nothing"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1475,
+"title": "Hypnotic Master",
+"group": "Item-Driven",
+"zone": "June cleaver",
+"options": [
+[
+"mother's necklace",
+"mother's necklace"
+],
+[
+"Muscle substats"
+],
+[
+"Two random effects"
+],
+[
+"Do nothing"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1486,
+"title": "Choose an Action During a Caboose Distraction",
+"group": "Crimbo22",
+"zone": "Crimbo Train (Caboose)",
+"options": [
+[
+"acquire 6 Trainbot potions"
+],
+[
+"+3 Elf Gratitude"
+],
+[
+"acquire a ping-pong paddle then acquire 3-5 ping-pong balls"
+]
+],
+"loc": "Crimbo Train (Caboose)",
+"autoscend": []
+},
+{
+"id": 1487,
+"title": "A Passenger Among Passengers",
+"group": "Crimbo22",
+"zone": "Crimbo Train (Passenger Car)",
+"options": [
+[
+"+5 Elf Gratitude"
+]
+],
+"loc": "Crimbo Train (Passenger Car)",
+"autoscend": []
+},
+{
+"id": 1488,
+"title": "Pre-Dinner Activities",
+"group": "Crimbo22",
+"zone": "Crimbo Train (Dining Car)",
+"options": [
+[
+"acquire 3 lost elf trunks"
+],
+[
+"decrease Trainbot strength"
+]
+],
+"loc": "Crimbo Train (Dining Car)",
+"autoscend": []
+},
+{
+"id": 1489,
+"title": "Slagging Off",
+"group": "Crimbo22",
+"zone": "Crimbo Train (Coal Car)",
+"options": [
+[
+"shard -> crystal Crimbo goblet, or none"
+],
+[
+"shard -> crystal Crimbo platter, or none"
+],
+[
+"shard -> goblet or platter, or none"
+]
+],
+"loc": "Crimbo Train (Coal Car)",
+"autoscend": []
+},
+{
+"id": 1491,
+"title": "Strange Stalagmite(s)",
+"group": "Item-Driven",
+"zone": "strange stalagmite",
+"options": [
+[
+"muscle substats"
+],
+[
+"mysticality substats"
+],
+[
+"moxie substats"
+]
+],
+"loc": null,
+"autoscend": [
+"1",
+"2",
+"3"
+]
+},
+{
+"id": 1494,
+"title": "Examine S.I.T. Course Certificate",
+"group": "Item-Driven",
+"zone": "S.I.T. Course Certificate",
+"options": [
+[
+"Psychogeologist"
+],
+[
+"Insectologist"
+],
+[
+"Cryptobotanist"
+]
+],
+"loc": null,
+"autoscend": [
+"2",
+"3"
+]
+},
+{
+"id": 1505,
+"title": "Sing!",
+"group": "Item-Driven",
+"zone": "Loathing Idol Microphone",
+"options": [
+[
+"30 turns of +100% init, +50% moxie"
+],
+[
+"30 turns of +5% combat chance"
+],
+[
+"30 turns of +50% item drop"
+],
+[
+"30 turns of +3 exp, +4 stench/sleaze res"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1534,
+"title": "Clan Photo Booth - Get your photo taken",
+"group": "Clan VIP Lounge",
+"zone": "Clan Photo Booth - Get your photo taken",
+"options": [
+[
+"50 turns of +50% init, +10 moxie, +3 moxie exp, -5% combat"
+],
+[
+"50 turns of +50HP, +10 muscle, +3 muscle exp, +5% combat"
+],
+[
+"50 turns of +50MP, +10 myst, +3 myst exp, +10-30 mp regen"
+],
+[
+"skip adventure"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1538,
+"title": "The Eggdump",
+"group": "Holiday Islands",
+"zone": "The Eggdump",
+"options": [
+[
+"fight the Easter Island Bunny"
+],
+[
+"get Spirits of Easter scaling with stench resistance"
+],
+[
+"skip adventure"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1539,
+"title": "Snakes in the Grasses",
+"group": "Holiday Islands",
+"zone": "Snakes in the Grasses",
+"options": [
+[
+"fight St. Patrick"
+],
+[
+"get Spirits of St. Patrick's Day scaling with sleaze resistance"
+],
+[
+"skip adventure"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1540,
+"title": "War is Like Hell: Very Hot",
+"group": "Holiday Islands",
+"zone": "War is Like Hell: Very Hot",
+"options": [
+[
+"fight some underbrush"
+],
+[
+"get Spirits of Veteran's Day scaling with hot resistance"
+],
+[
+"gain meat and TakerSpace ingredient"
+],
+[
+"skip adventure"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1541,
+"title": "The Edge of Winter",
+"group": "Holiday Islands",
+"zone": "The Edge of Winter",
+"options": [
+[
+"fight Jedediah"
+],
+[
+"get Spirits of Thanksgiving scaling with cold resistance"
+],
+[
+"skip adventure"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1542,
+"title": "The Malevolent Spirit of the Holiday",
+"group": "Holiday Islands",
+"zone": "The Malevolent Spirit of the Holiday",
+"options": [
+[
+"fight \\\"Santa Claus\\\""
+],
+[
+"get Spirits of Christmas scaling with spooky resistance"
+],
+[
+"skip adventure"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1545,
+"title": "... something...",
+"group": "Server Room",
+"zone": "CyberRealm Zone 1 Half-Way",
+"options": [
+[
+"get 0 (8) and take elemental damage"
+],
+[
+"no bits, no damage"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1546,
+"title": "The Final Node",
+"group": "Server Room",
+"zone": "CyberRealm Zone 1 Finished",
+"options": [
+[
+"get a dedigitizer schematic"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1547,
+"title": "... something...",
+"group": "Server Room",
+"zone": "CyberRealm Zone 2 Half-Way",
+"options": [
+[
+"get 0 (16) and take elemental damage"
+],
+[
+"no bits, no damage"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1548,
+"title": "The Final Node",
+"group": "Server Room",
+"zone": "CyberRealm Zone 2 Finished",
+"options": [
+[
+"get a dedigitizer schematic"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1549,
+"title": "... something...",
+"group": "Server Room",
+"zone": "CyberRealm Zone 3 Half-Way",
+"options": [
+[
+"get 0 (32) and take elemental damage"
+],
+[
+"no bits, no damage"
+]
+],
+"loc": null,
+"autoscend": []
+},
+{
+"id": 1550,
+"title": "The Final Node",
+"group": "Server Room",
+"zone": "CyberRealm Zone 3 Finished",
+"options": [
+[
+"get a dedigitizer schematic"
+]
+],
+"loc": null,
+"autoscend": []
+}
+]

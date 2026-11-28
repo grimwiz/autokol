@@ -1,0 +1,3926 @@
+script "autokol_tasks.ash";
+since r29000;
+import <autoscend.ash>
+
+// autokol's task loop (user, 2026-11-21: "build the hybrid task loop in autokol"), so autokol can run on vanilla autoscend.
+// autoscend's doTasks() is a preamble (out-of-adventure checks, resetState, skill buying, the council, Item of the Month
+// tasks) and then process_tasks(), which runs the quest tasks listed in data/autoscend_task_order.txt in order, each a
+// boolean function called by name. A task decides and adventures in one call, so nothing can ask it what it would do.
+// So autokol plays its own copy:
+//   - autokol_doTasks(): vanilla doTasks() as of autoscend e9ff51d2 (2026-11-10), word for word, except that it ends in
+//     autokol_processTasks(). It must be refreshed when autoscend's doTasks() changes.
+//   - autokol_processTasks(): loads the same task file each turn, so new and reordered tasks come through on their own,
+//     and runs it with autokol's tasks first (autokol_ownTasks) and autokol's gate on every task (autokol_taskAllowed).
+// Nothing in autoscend is changed, and on the fork its own extras in doTasks() are left out, as on vanilla.
+
+// ---- Zones we can't hit in (user, 2026-11-21) ----
+// The Defiled Alcove's zombies had defence 53-54 and autogrim's hit stat was 47, so autoscend ran from every one: 11
+// adventures, no damage, no progress. A fight in a zone where we did no damage and our hit stat is below the monster's
+// defence sets that zone's floor to the defence, "the point at which it at least starts to hit things". A task whose last
+// adventure was in such a zone is skipped until the hit stat reaches the floor, so autoscend does something else first.
+// Spells don't roll against defence, so a caster records nothing. Both maps are kept per ascension:
+//   autokol_zoneHitFloors  = "<ascension>|<zone name>=<defence>|..."
+//   autokol_taskZoneNames  = "<ascension>|<task>=<zone name>|..."   (the zone each task last adventured in)
+
+string[string] autokol_ascensionMap(string prop, string sep)
+{
+	string[string] m;
+	string raw = get_property(prop);
+	string prefix = my_ascensions() + "|";
+	if(index_of(raw, prefix) != 0) return m;		// another life's
+	foreach i, entry in split_string(substring(raw, length(prefix)), ",")
+	{
+		int at = index_of(entry, sep);
+		if(at > 0) m[substring(entry, 0, at)] = substring(entry, at + 1);
+	}
+	return m;
+}
+
+void autokol_saveAscensionMap(string prop, string sep, string[string] m)
+{
+	string out = my_ascensions() + "|";
+	boolean first = true;
+	foreach k, v in m
+	{
+		out += (first ? "" : ",") + k + sep + v;
+		first = false;
+	}
+	set_property(prop, out);
+}
+
+// Records kept per zone for this life are keyed by zone name (user, 2026-11-22: "mark by zone name"; 2026-11-24: "key
+// floors by name, as you were told to"): 58 zones have no location number and all read as -1, so a record keyed by
+// number gave every one of them the same entry (grimwiz's "-1:159" floor on 2026-11-24). Zone names can hold commas
+// and colons, never "|" or "=": "<ascension>|<key>=<value>|...". A record still in the old form, keyed by location
+// number (oldProp: "<ascension>|<id><sep><value>,..."), is carried over once and removed; its -1 entry is dropped, since
+// there's no telling which zone it was. oldValueIsZone: the old record held the location number as the value instead.
+string autokol_lifeMapText(string[string] m)
+{
+	string out = my_ascensions() + "|";
+	boolean first = true;
+	foreach k, v in m
+	{
+		out += (first ? "" : "|") + k + "=" + v;
+		first = false;
+	}
+	return out;
+}
+
+void autokol_saveLifeMap(string prop, string[string] m)
+{
+	set_property(prop, autokol_lifeMapText(m));
+}
+
+string[string] autokol_lifeMapFrom(string raw)
+{
+	string[string] m;
+	string prefix = my_ascensions() + "|";
+	if(index_of(raw, prefix) != 0) return m;		// another life's
+	foreach i, e in split_string(substring(raw, length(prefix)), "\\|")
+	{
+		int at = index_of(e, "=");
+		if(at > 0) m[substring(e, 0, at)] = substring(e, at + 1);
+	}
+	return m;
+}
+
+// The old number-keyed record (autokol_ascensionMap's form), re-keyed by zone name, without its -1 entry.
+string[string] autokol_lifeMapFromOld(string[string] old, boolean oldValueIsZone)
+{
+	string[string] m;
+	foreach k, v in old
+	{
+		int id = (oldValueIsZone ? v : k).to_int();
+		location loc = id > 0 ? id.to_location() : $location[none];
+		if(loc == $location[none]) continue;
+		if(oldValueIsZone) m[k] = loc.to_string();
+		else m[loc.to_string()] = v;
+	}
+	return m;
+}
+
+string[string] autokol_lifeMap(string prop, string oldProp, string oldSep, boolean oldValueIsZone)
+{
+	if(get_property(oldProp) != "")
+	{
+		string[string] m = autokol_lifeMapFromOld(autokol_ascensionMap(oldProp, oldSep), oldValueIsZone);
+		remove_property(oldProp);
+		autokol_saveLifeMap(prop, m);
+		return m;
+	}
+	return autokol_lifeMapFrom(get_property(prop));
+}
+
+int autokol_gateHitStat();
+
+string[string] autokol_hitFloorMap()
+{
+	return autokol_lifeMap("autokol_zoneHitFloors", "autokol_hitFloors", ":", false);
+}
+
+int autokol_hitFloor(location loc)
+{
+	string[string] floors = autokol_hitFloorMap();
+	return (floors contains loc.to_string()) ? floors[loc.to_string()].to_int() : 0;
+}
+
+// Whether our hit stat is below what a zone has shown it needs, buffs left out (autokol_gateHitStat).
+boolean autokol_cantHitIn(location loc)
+{
+	return loc != $location[none] && autokol_gateHitStat() < autokol_hitFloor(loc);
+}
+
+// After a fight we didn't win: no damage done, against a monster whose defence our hit stat is below. A win with no
+// damage (an item, a familiar) says nothing about hitting (user, 2026-11-25: "only raise the gate if the turn wasn't
+// won", after grimwiz's electric boning knife beat the wall of bones and set Tower Level 3's floor at 975).
+void autokol_noteHitFloor(location loc, monster mob, int dealt, string result)
+{
+	if(loc == $location[none] || mob == $monster[none] || dealt > 0 || result == "won" || result == "ended") return;
+	int defence = monster_defense(mob);
+	int hit = autokol_gateHitStat();
+	if(hit >= defence || defence <= autokol_hitFloor(loc)) return;
+	string[string] floors = autokol_hitFloorMap();
+	floors[loc.to_string()] = defence.to_string();
+	autokol_saveLifeMap("autokol_zoneHitFloors", floors);
+	print("autokol: did no damage to " + mob + " in " + loc + ": our hit stat " + hit + " is below its defence " + defence
+		+ ", so tasks that go there wait until we can hit " + defence + ".", "red");
+}
+
+location autokol_taskZone(string task)
+{
+	string[string] zones = autokol_lifeMap("autokol_taskZoneNames", "autokol_taskZones", "=", true);
+	return (zones contains task) ? zones[task].to_location() : $location[none];
+}
+
+void autokol_noteTaskZone(string task, location loc)
+{
+	if(loc == $location[none] || autokol_taskZone(task) == loc) return;
+	string[string] zones = autokol_lifeMap("autokol_taskZoneNames", "autokol_taskZones", "=", true);
+	zones[task] = loc.to_string();
+	autokol_saveLifeMap("autokol_taskZoneNames", zones);
+}
+
+boolean autokol_statsTooLowFor(location loc);
+int autokol_statNeededFor(location loc);
+void autokol_raiseStatFloor(location loc, string why, int seen);
+void autokol_setStatFloor(location loc, int floor, string why, string how);
+int autokol_effectStatBonus(stat s);
+int autokol_effectStatBonus();
+int autokol_gateStatNow();
+
+// autokol's gate on a task: false skips it this turn. The zone the task last went to must pass the stat gate (its
+// recommendation plus deaths, no-damage fights and rests) and the hit floor.
+boolean autokol_canHurtGhosts(location loc);
+
+// The tower is autoscend's (user, 2026-11-25: "autokol needs an override for the tower levels, it needs to let go and
+// allow autoscend to handle it without interfering"). That day grimwiz beat the wall of bones with the electric boning
+// knife, which does no damage, so autokol_noteHitFloor set Tower Level 3's hit floor at the wall's defence of 975 and
+// autokol_taskAllowed skipped L13_towerAscent from then on: the day ended at turn 936 with 51 adventures left. From the
+// start of the Naughty Sorceress quest until it's finished, autokol gates no task, runs none of its own, records nothing
+// about the zones, farms no HP and leaves the statement, gear, familiar and healing to autoscend.
+boolean autokol_inTower()
+{
+	int status = internalQuestStatus("questL13Final");
+	return status >= 0 && status < 9999;
+}
+
+boolean autokol_taskAllowed(string task)
+{
+	if(autokol_inTower()) return true;
+	location loc = autokol_taskZone(task);
+	if(loc != $location[none] && !autokol_canHurtGhosts(loc))
+	{
+		string logged = get_property("_autokol_skipLogged");
+		string key = task + "@ghosts" + my_turncount();
+		if(!contains_text("," + logged + ",", "," + key + ","))
+		{
+			set_property("_autokol_skipLogged", logged + (logged == "" ? "" : ",") + key);
+			print("autokol: skipping " + task + " for now: it last went to " + loc + ", whose ghosts autoscend won't face"
+				+ " without a spell or 10 elemental damage, and our gear doesn't reach that yet.", "blue");
+		}
+		return false;
+	}
+	if(loc != $location[none] && autokol_statsTooLowFor(loc))
+	{
+		string logged = get_property("_autokol_skipLogged");
+		string key = task + "@stat" + autokol_gateStatNow() + "/" + autokol_statNeededFor(loc);
+		if(!contains_text("," + logged + ",", "," + key + ","))
+		{
+			set_property("_autokol_skipLogged", logged + (logged == "" ? "" : ",") + key);
+			print("autokol: skipping " + task + " for now: it last went to " + loc + ", which wants "
+				+ autokol_statNeededFor(loc) + " " + my_primestat() + " and we have " + autokol_gateStatNow() + " without buffs.", "blue");
+		}
+		return false;
+	}
+	if(!autokol_cantHitIn(loc)) return true;
+	string logged = get_property("_autokol_skipLogged");
+	string key = task + "@" + autokol_gateHitStat();
+	if(!contains_text("," + logged + ",", "," + key + ","))
+	{
+		set_property("_autokol_skipLogged", logged + (logged == "" ? "" : ",") + key);
+		print("autokol: skipping " + task + " for now: it last went to " + loc + ", where we need a hit stat of "
+			+ autokol_hitFloor(loc) + " and have " + autokol_gateHitStat() + " without buffs.", "blue");
+	}
+	return false;
+}
+
+// ---- From the grimwiz fork of autoscend, so autokol runs on vanilla (user, 2026-11-22) ----
+// Under autokol_ names, so they don't clash with the fork's own when autokol runs there.
+
+// Entries in a "day:N:level:N:[...:]place:<zone>" list property that name this zone. autoscend itself records
+// auto_beatenUpLocations this way; the fork adds auto_restLocations and the "nodamage" deaths.
+int autokol_zoneEntries(string property, location loc)
+{
+	int found = 0;
+	foreach i, entry in split_string(get_property(property), ",")
+	{
+		int at = entry.index_of("place:");
+		if(at >= 0 && entry.substring(at + 6) == loc.to_string())
+		{
+			found += 1;
+		}
+	}
+	return found;
+}
+
+// A lost fight: autoscend records the death (auto_beatenUpLocations) and autokol raises the zone's floor.
+void autokol_noteLostFight(location loc, string result, int seen)
+{
+	if(loc == $location[none] || result != "lost") return;
+	autokol_raiseStatFloor(loc, "we lost a fight there", seen);
+}
+
+// Single-hit kill zones (user, 2026-11-22: "if a zone is very easy, you can prioritise regen safely", very easy being a
+// single-hit kill zone, done per zone, and "once a zone is marked single hit leave it marked"). A zone is marked once at
+// least 3 of its last 4 recorded fights were won with all our damage in one round (user, 2026-11-23: "you can use 3 out
+// of 4 fights to identify single shot zones"; one fight marked the Hidden Park, whose pygmies then took 3-5 rounds), from
+// autokol_oneHitRecord, and stays marked for the ascension. autokol_pre_adv.ash
+// adds the regen terms for the zone actually being entered, never from the last one (user: gear picked for an easy zone
+// could lose a fight in a harder one and bump its gate). Marked by name (user, 2026-11-22: "mark by zone name"): 58 zones,
+// the Haert of the Cyrpt among them, have no location number, so a number would mark them all at once. Names can hold
+// commas, never "|": autokol_singleShotZones = "<ascension>|<zone name>|<zone name>|..." (autokol_singleHitZones held the
+// one-fight marks, and is dropped).
+string autokol_regenTerms = "6mp regen,4hp regen";	// vanilla's heaviest regen weights (Ed's MP, Dark Gyffte's HP)
+
+boolean[string] autokol_singleHitZones()
+{
+	boolean[string] zones;
+	string raw = get_property("autokol_singleShotZones");
+	string prefix = my_ascensions() + "|";
+	if(index_of(raw, prefix) != 0) return zones;		// another life's
+	foreach i, name in split_string(substring(raw, length(prefix)), "\\|")
+	{
+		if(name != "") zones[name] = true;
+	}
+	return zones;
+}
+
+string autokol_oneHitResults(location loc);
+
+// Called after autokol_noteOneHitRecord has recorded the fight.
+void autokol_noteOneHitFight(location loc, string result, int hitRounds)
+{
+	remove_property("autokol_oneHitZones");		// the first version, keyed by location number
+	remove_property("autokol_singleHitZones");	// the second, marked after one fight
+	if(loc == $location[none] || result != "won" || hitRounds != 1) return;
+	boolean[string] zones = autokol_singleHitZones();
+	if(zones contains loc.to_string()) return;
+	string results = autokol_oneHitResults(loc);
+	if(length(results) < 4) return;
+	results = substring(results, length(results) - 4);
+	int ones = 0;
+	for(int i = 0; i < 4; i++)
+	{
+		if(char_at(results, i) == "1") ones += 1;
+	}
+	if(ones < 3) return;
+	string out = my_ascensions() + "|";
+	foreach name in zones out += name + "|";
+	set_property("autokol_singleShotZones", out + loc);
+	print("autokol: " + loc + " dies to a single hit (" + ones + " of our last 4 fights there), so from now on we wear regen ("
+		+ autokol_regenTerms + ") there.", "blue");
+}
+
+boolean autokol_oneHitZone(location loc)
+{
+	return loc != $location[none] && (autokol_singleHitZones() contains loc.to_string());
+}
+
+// Called by autokol_pre_adv.ash for the zone being entered. autoscend builds this turn's statement (auto_maximize_current)
+// from the baseline before the task runs, so the regen goes in with its own addToMaximize, just before its pre-adventure
+// script picks the gear; the next loop's resetMaximize takes it out again.
+// On an HP-farming turn (autokol_lowHpTask) regen is what the turn is for, so all the regen gear goes on ahead of Monster
+// Level (user, 2026-11-27: "in a hp farming zone i would expect all the regen equipment should be worn with a higher
+// priority than ml"): HP regen at 20 a point, ML at 1. ML is still wanted while the monsters miss (user, 2026-11-27: "its
+// not bad to have ml as long as they miss, more ml is more stats and meat"), so it is capped where the zone's hardest
+// hitter still misses (autokol_missMlLimit). Naming ML also keeps autoscend's own ML term out (both versions add one
+// only while the statement has none). On 2026-11-27 grimwiz farmed HP in Cobb's Knob Treasury with the fork's
+// "5.0ml 123max" on: +72 ML raised the monsters' attack past our Moxie, so they no longer missed and the stall for the
+// pet (autokol_stallCombat) never started.
+string autokol_hpFarmTerms = "20hp regen,6mp regen";
+
+// The most ML (all of it, as the maximizer's "ml" counts it) at which every monster there still misses: our Moxie less
+// 10 less the hardest hitter's attack without ML (autokol_monstersMiss). Below 0, ML makes them hit and is unwanted.
+int autokol_missMlLimit(location loc)
+{
+	int mox = my_buffedstat($stat[Moxie]);
+	int ml = monster_level_adjustment();
+	int top = 0;
+	foreach mob, rate in appearance_rates(loc, false)
+	{
+		if(mob == $monster[none] || rate <= 0) continue;
+		top = max(top, monster_attack(mob) - ml);
+	}
+	return mox - 10 - top;
+}
+
+void autokol_addZoneRegen(location loc)
+{
+	if(get_property("_auto_lowHpZone") == loc + "@" + my_turncount())
+	{
+		int limit = autokol_missMlLimit(loc);
+		addToMaximize(autokol_hpFarmTerms + (limit > 0 ? ",ml " + limit + "max" : ",-1ml"));
+	}
+	else if(autokol_oneHitZone(loc)) addToMaximize(autokol_regenTerms);
+}
+
+// Max HP is worth something only where we can be hurt (user, 2026-11-23: "if you are one shot killing then the value of hp
+// is 0, this is very situational and sometimes hp is valuable"). In a single-hit kill zone (autokol_oneHitZone: 3 of 4
+// fights won with one hit) where no monster's hit comes to a quarter of our max HP, the statement's max HP terms ("0.4hp", "hp 500max", not "hp regen") come out for this turn,
+// so the gear that's worn, and the gear pulls and upgrades judged with this statement (auto_maximize_current), aren't
+// pulled towards HP that does nothing here. Everywhere else they stay at autoscend's weight. Called by autokol_pre_adv.ash
+// for the zone being entered; the next loop's resetMaximize puts them back.
+boolean autokol_hpIdle(location loc)
+{
+	if(!autokol_oneHitZone(loc))
+	{
+		return false;
+	}
+	foreach mob, rate in appearance_rates(loc, false)
+	{
+		if(mob != $monster[none] && rate > 0 && expected_damage(mob) * 4 >= my_maxhp()) return false;
+	}
+	return true;
+}
+
+void autokol_dropIdleHp(location loc)
+{
+	// not on an HP-farming turn: max HP is what it farms toward, and taking it out dropped grimwiz's max HP from 532 to
+	// 354 on 2026-11-28, under the HP it was farming at (autokol_hpFarmTarget)
+	if(!autokol_hpIdle(loc) || get_property("_auto_lowHpZone") == loc + "@" + my_turncount())
+	{
+		return;
+	}
+	string kept = "";
+	string dropped = "";
+	foreach i, raw in split_string(get_property("auto_maximize_current"), ",")
+	{
+		string term = create_matcher("^\\s+|\\s+$", raw).replace_all("");
+		if(term == "") continue;
+		if(create_matcher("^[0-9.]*\\s*hp(\\s+-?[0-9.]+\\s*(max|min))?$", term.to_lower_case()).find())
+		{
+			dropped += (dropped == "" ? "" : ",") + term;
+			continue;
+		}
+		kept += (kept == "" ? "" : ",") + term;
+	}
+	if(dropped != "")
+	{
+		set_property("auto_maximize_current", kept);
+		print("autokol: " + loc + " kills in one hit and nothing there hits for a quarter of our HP, so max HP (" + dropped
+			+ ") counts for nothing this turn.", "blue");
+	}
+}
+
+// On every HP-farming turn, a familiar that restores HP, where its heal is part of the turn's value (autokol_lowHpTask,
+// _autokol_hpPetTurn), and only then: low HP off a farming turn is an empty set (user, 2026-11-28: "when is there 'low
+// hp but not farming', that should be an empty set"), as a turn under 75% either farms HP or is healed to 75% before
+// the fight (autokol_healToThreshold). The old trigger below half HP (2026-11-23) ran before that heal, so it picked a
+// pet for HP that was about to be restored. autoscend's "regen" list is tried first, in its order and with its conditions, then any other
+// familiar KoLmafia marks as restoring HP in or after combat. Vanilla only picks from that list when MP and Meat are both short, or when nothing else fits.
+// Called by autokol_pre_adv.ash before autoscend's pre-adventure script; a familiar a task already chose this loop
+// (_auto_thisLoopHandleFamiliar), a 100% familiar run or disabled familiar changing come first.
+boolean autokol_restoresHp(familiar fam)
+{
+	return fam.hp_during_combat || fam.hp_after_combat;
+}
+
+// The familiar that would restore HP for us, or none. One that heals round by round during the fight (KoLmafia's
+// hp_during_combat, such as the Mosquito's blood drain) comes before one that heals after it (Pet Cheezling) (user,
+// 2026-11-28: "for farming hp a sequential drain pet is what is needed"): the stall (autokol_stallCombat) weighs a
+// fight's hits against what it has healed so far, and an after-combat heal has healed nothing until the fight is over.
+familiar autokol_hpFamiliar()
+{
+	if(get_property("auto_disableFamiliarChanging").to_boolean() || is100FamRun() || !pathHasFamiliar()
+		|| !pathAllowsChangingFamiliar())
+	{
+		return $familiar[none];
+	}
+	string[string,int,string] listed;
+	boolean haveList = file_to_map("autoscend_familiars.txt", listed);
+	foreach duringOnly in $booleans[true, false]
+	{
+		if(haveList)
+		{
+			foreach i, name, conds in listed["regen"]
+			{
+				familiar fam = name.to_familiar();
+				if(fam != $familiar[none] && autokol_restoresHp(fam) && (!duringOnly || fam.hp_during_combat)
+					&& auto_check_conditions(conds) && canChangeToFamiliar(fam))
+				{
+					return fam;
+				}
+			}
+		}
+		foreach fam in $familiars[]
+		{
+			if(autokol_restoresHp(fam) && (!duringOnly || fam.hp_during_combat) && canChangeToFamiliar(fam)) return fam;
+		}
+	}
+	return $familiar[none];
+}
+
+void autokol_lowHpFamiliar()
+{
+	boolean farmTurn = get_property("_autokol_hpPetTurn") == my_turncount() + "@" + my_location();
+	if(!farmTurn || get_property("_auto_thisLoopHandleFamiliar").to_boolean())
+	{
+		return;
+	}
+	familiar pick = autokol_hpFamiliar();
+	if(pick != $familiar[none] && handleFamiliar(pick))
+	{
+		print("autokol: at " + my_hp() + "/" + my_maxhp() + " HP, farming HP in " + my_location()
+			+ ", so " + pick + " this turn, to restore HP.", "blue");
+		// On an HP-farming turn the pet is what the turn is for, so it's locked in (user, 2026-11-28: "apply the pet
+		// lock"): autoscend's preAdvUpdateFamiliar, which runs after this, skips while auto_disableFamiliarChanging is
+		// set, and its next loop's resetState clears it (as for a new account, autokol_pre_adv.ash). On 2026-11-27 and
+		// 28 grimwiz's Treasury HP farm picked Pet Cheezling and autoscend swapped in the Leprechaun the same turn, so
+		// the stall (autokol_stallCombat) never ran.
+		if(my_familiar() == pick || use_familiar(pick)) set_property("auto_disableFamiliarChanging", true);
+	}
+}
+
+// Times we were beaten up in a zone this life, from autoscend's own auto_beatenUpLocations. The fork also writes its
+// no-damage fights there ("nodamage"); those are left out, since autokol counts them itself.
+int autokol_zoneDeaths(location loc)
+{
+	int found = 0;
+	foreach i, entry in split_string(get_property("auto_beatenUpLocations"), ",")
+	{
+		int at = entry.index_of("place:");
+		if(at >= 0 && entry.substring(at + 6) == loc.to_string() && !entry.contains_text("nodamage"))
+		{
+			found += 1;
+		}
+	}
+	return found;
+}
+
+// Rests that cost a turn, charged to the zone of the adventure they came before (user, 2026-11-21: one point of the
+// zone's bar per 5). autokol counts them from its turn reports, per ascension, by zone name (autokol_lifeMap):
+// autokol_zoneRestCounts = "<ascension>|<zone name>=<count>|...".
+string[string] autokol_zoneRestMap()
+{
+	return autokol_lifeMap("autokol_zoneRestCounts", "autokol_zoneRests", ":", false);
+}
+
+int autokol_zoneRests(location loc)
+{
+	string[string] m = autokol_zoneRestMap();
+	return (m contains loc.to_string()) ? m[loc.to_string()].to_int() : 0;
+}
+
+void autokol_noteRests(location loc, int rests, int seen)
+{
+	if(loc == $location[none] || rests <= 0) return;
+	string[string] m = autokol_zoneRestMap();
+	string key = loc.to_string();
+	int before = (m contains key) ? m[key].to_int() : 0;
+	m[key] = to_string(before + rests);
+	autokol_saveLifeMap("autokol_zoneRestCounts", m);
+	if((before + rests) / 5 > before / 5)
+	{
+		autokol_raiseStatFloor(loc, (before + rests) + " rests for HP charged to it", seen);
+	}
+}
+
+// A gate that acts as a gate (user, 2026-11-22): whatever triggers it (a lost fight, a no-damage fight, 5 rests for HP,
+// a ghost zone we can't hurt) raises the zone's bar to our main stat + 1, buffs left out, so it waits until we've levelled. The
+// stat is the higher of the one autoscend logged before the fight (seen) and now: a lost fight leaves us Beaten Up.
+// Per ascension, by zone name (autokol_lifeMap): autokol_zoneFloors = "<ascension>|<zone name>=<stat>|...".
+string[string] autokol_zoneFloorMap()
+{
+	return autokol_lifeMap("autokol_zoneFloors", "autokol_zoneStatFloors", ":", false);
+}
+
+int autokol_zoneStatFloor(location loc)
+{
+	string[string] m = autokol_zoneFloorMap();
+	return (m contains loc.to_string()) ? m[loc.to_string()].to_int() : 0;
+}
+
+// Buffs don't count, setting the floor or testing it (user, 2026-11-24: "the gate setting and testing should ignore
+// buffs. owned equipment for a zone will get re-worn but a buff is situational and pushed the gate far too high for a
+// normal unlock in 5 turns-ish": on 2026-11-23 grimwiz, buffed to 358 Muscle, set the Arid Desert's floor at 359, and
+// on 2026-11-24 never got above 321, so the desert and the pyramid after it waited all day). The gate stat is the main
+// stat less what active effects add, flat and as a percent of the base stat (Beaten Up's loss is added back the same
+// way); gear, passive skills and the familiar stay in.
+int autokol_effectStatBonus(stat s)
+{
+	float flat = 0;
+	float pct = 0;
+	foreach e in my_effects()
+	{
+		flat += numeric_modifier(e, s.to_string());
+		pct += numeric_modifier(e, s.to_string() + " Percent");
+	}
+	return round(flat + my_basestat(s) * pct / 100);
+}
+
+int autokol_effectStatBonus()
+{
+	return autokol_effectStatBonus(my_primestat());
+}
+
+int autokol_gateStatNow()
+{
+	return my_buffedstat(my_primestat()) - autokol_effectStatBonus();
+}
+
+// The hit stat for the hit-floor gate, buffs left out like the stat gate's (user, 2026-11-24: "fix the hit
+// calculation"): the weapon's stat (Moxie for a ranged weapon, else Muscle) as buffed_hit_stat() has it, less what
+// active effects add to that stat. Attacks that can't miss make buffed_hit_stat() Integer.MAX_VALUE; that counts only
+// when it comes from gear or a skill, not from an effect.
+int autokol_gateHitStat()
+{
+	stat s = weapon_type(equipped_item($slot[weapon])) == $stat[Moxie] ? $stat[Moxie] : $stat[Muscle];
+	int h = buffed_hit_stat();
+	if(h > 100000)
+	{
+		boolean fromEffect = false;
+		foreach e in my_effects()
+		{
+			if(boolean_modifier(e, "Attacks Can't Miss")) fromEffect = true;
+		}
+		if(!fromEffect) return h;
+		h = my_buffedstat(s);
+	}
+	return h - autokol_effectStatBonus(s);
+}
+
+// The gate reads our stat in whatever gear the last turn left on, so the floor is set above that too: the stat the gate
+// saw when it let this turn's task or zone through (_autokol_gateStat), else the billiards task's pool cue drops us below
+// a floor that the next turn's gear clears again. seen is autoscend's buffed figure from before the fight, so the
+// effects on us now come off it.
+// A zone's floor raised to at least floor (never lowered).
+void autokol_setStatFloor(location loc, int floor, string why, string how)
+{
+	if(floor <= autokol_zoneStatFloor(loc)) return;
+	string[string] m = autokol_zoneFloorMap();
+	m[loc.to_string()] = floor.to_string();
+	autokol_saveLifeMap("autokol_zoneFloors", m);
+	print("autokol: " + why + ", so " + loc + " now wants " + floor + " " + my_primestat() + " (" + how + ").", "red");
+}
+
+// What active effects add to a stat, counting only those that raise it: the buffs, not the losses a fight leaves.
+int autokol_effectStatGain(stat s)
+{
+	float gain = 0;
+	foreach e in my_effects()
+	{
+		float v = numeric_modifier(e, s.to_string()) + my_basestat(s) * numeric_modifier(e, s.to_string() + " Percent") / 100;
+		if(v > 0) gain += v;
+	}
+	return round(gain);
+}
+
+// A bump raises the floor to one over our stat without buffs (user, 2026-11-22), and never more than 3 over it (user,
+// 2026-11-28: "leaping up by 52 stat points is unreasonable", "cap gate increase at 3 points"). seen, autoscend's figure from before the fight,
+// had none of the effects the fight itself gave, so only the effects that raise the stat come off it: Beaten Up's
+// -50% and a poison's loss, gained in the fight, were taken off as well and pushed it up. On 2026-11-26 autogrim lost
+// to a black adder at 117 Muscle (105+12) and came away Beaten Up and Really Quite Poisoned; the Black Forest's floor
+// went to 170, and held autogrim out of level 11 for two days (set back to 118 on 2026-11-28). The 2026-11-27 fix took
+// only Beaten Up back out. The stat the gate saw before the task (_autokol_gateStat) and our stat now count as well.
+void autokol_raiseStatFloor(location loc, string why, int seen)
+{
+	int ours = max(autokol_gateStatNow(), get_property("_autokol_gateStat").to_int());
+	int seenGear = seen > 0 ? seen - autokol_effectStatGain(my_primestat()) : 0;
+	int floor = min(max(seenGear, ours) + 1, ours + 3);
+	autokol_setStatFloor(loc, floor, why, "one over ours, without buffs");
+}
+
+// The main stat a zone wants before autokol sends us in: KoL's recommendation, plus one for every death there this life
+// (user, 2026-11-20), plus one for every 5 rests charged to it (user, 2026-11-21), and never
+// less than its raised floor (autokol_raiseStatFloor), which is what normally decides.
+int autokol_statNeededFor(location loc)
+{
+	return max(autokol_zoneStatFloor(loc),
+		loc.recommended_stat + autokol_zoneDeaths(loc) + autokol_zoneRests(loc) / 5);
+}
+
+boolean autokol_statsTooLowFor(location loc)
+{
+	return autokol_statNeededFor(loc) > 0 && autokol_gateStatNow() < autokol_statNeededFor(loc);
+}
+
+// Whether the task just run tried to adventure and KoL turned it away: autokol's pre-adventure script ran for this turn
+// at where we are (_autokol_preAdv), yet no turn went by and no encounter happened.
+boolean autokol_refusedHere(int turnsBefore, string encounterBefore)
+{
+	return my_turncount() == turnsBefore && my_location() != $location[none]
+		&& get_property("_autokol_preAdv") == my_turncount() + "@" + my_location()
+		&& get_property("lastEncounter") == encounterBefore;
+}
+
+// The stat a refused zone really wants: its own recommendation, or the disguised version's when it has one (in the frat
+// outfit, KoL's Wartime Hippy Camp is its "(Frat Disguise)" zone at 165, though KoLmafia's plain one recommends 0).
+int autokol_refusedZoneStat(location loc)
+{
+	int need = loc.recommended_stat;
+	string[int] suffixes = {0: " (Frat Disguise)", 1: " (Hippy Disguise)", 2: " (In Disguise)"};
+	foreach i, suffix in suffixes
+	{
+		location v = (loc + suffix).to_location();
+		if(v != $location[none] && v != loc) need = max(need, v.recommended_stat);
+	}
+	return need;
+}
+
+// KoL turns a zone away when our stats are under its recommendation ("It is recommended that you have at least ...")
+// and KoLmafia makes no adventure ("Your stats are too low for this location"). The zone goes on the task's record so
+// the gate holds the task until we can do it (user, 2026-11-26: "add the gate code so the zone opens when it can be
+// done"): at once when its recommendation is over our stat, as on 2026-11-26 when autogrim's L10_rainOnThePlains tried
+// the Castle Basement (130) with 121 buffed Muscle thirty times; else after 3 refusals in a row, with its floor set to
+// the disguised zone's recommendation or one over our stat, as when autogrim's L12_islandWar tried to start the war in
+// the Wartime Hippy Camp (165 in the frat outfit, 128 Muscle) thirty times, twice, and halted for no progress.
+void autokol_noteRefusal(string task, location loc)
+{
+	if(autokol_statsTooLowFor(loc))
+	{
+		autokol_noteTaskZone(task, loc);
+		remove_property("_autokol_refusals");
+		return;
+	}
+	string key = task + "@" + loc;
+	string[int] last = split_string(get_property("_autokol_refusals"), "#");
+	int n = (count(last) == 2 && last[0] == key) ? last[1].to_int() + 1 : 1;
+	set_property("_autokol_refusals", key + "#" + n);
+	if(n < 3) return;
+	remove_property("_autokol_refusals");
+	autokol_noteTaskZone(task, loc);
+	int floor = max(autokol_refusedZoneStat(loc), autokol_gateStatNow() + 1);
+	autokol_setStatFloor(loc, floor, "KoL turned " + task + " away from " + loc + " 3 times in a row",
+		floor > autokol_gateStatNow() + 1 ? "its recommendation in disguise" : "one over ours, without buffs");
+}
+
+// An adventure autokol chose, marked for the choice script and the fork's failure handler.
+// No turn limit here: autostart turns off autoscend's 50-turns-in-a-zone abort for the session (autokol_play).
+boolean autokol_fallbackAdventure(location loc, string combat)
+{
+	set_property("_auto_fallbackZone", loc + "@" + my_turncount());
+	set_property("_autokol_gateStat", autokol_gateStatNow());	// what the zone gate saw (autokol_raiseStatFloor)
+	return autoAdv(loc, combat);		// "" is autoscend's own combat
+}
+
+boolean autokol_fallbackAdventure(location loc)
+{
+	return autokol_fallbackAdventure(loc, "");
+}
+
+// ---- Needs: what a bump showed we're short of (user, 2026-11-22) ----
+// When we're bumped for lacking something the maximizer can supply, its terms are kept for the zone and added to
+// autoscend's baseline statement (auto_maximize_baseline) until the zone is done. autoscend then wears it, and autokol's
+// upgrade check, which scores gear with that statement, buys or makes gear for it. For now only the ghost abort says
+// what's missing: vanilla's auto_ghost_prep wants more than 9 damage of the elements the ghosts aren't immune to.
+// A zone is done when the task that needed it goes on to another zone, or has nothing more to do there.
+//   autokol_zoneNeeds = "<ascension>|<location id>:<task>@<terms, with ; for ,>,..."
+
+// The terms vanilla's auto_ghost_prep adds for a zone's ghosts.
+string autokol_ghostTerms(location loc)
+{
+	int[string] m = {"hot": 1, "cold": 1, "spooky": 1, "sleaze": 1, "stench": 1};
+	foreach mob, rate in appearance_rates(loc, true)
+	{
+		if(mob == $monster[none] || rate <= 0 || mob.physical_resistance < 80) continue;
+		switch(monster_element(mob))
+		{
+		case $element[hot]: m["hot"] = 0; m["sleaze"] = 2; m["stench"] = 2; break;
+		case $element[cold]: m["cold"] = 0; m["hot"] = 2; m["spooky"] = 2; break;
+		case $element[spooky]: m["spooky"] = 0; m["hot"] = 2; m["stench"] = 2; break;
+		case $element[sleaze]: m["sleaze"] = 0; m["cold"] = 2; m["spooky"] = 2; break;
+		case $element[stench]: m["stench"] = 0; m["sleaze"] = 2; m["cold"] = 2; break;
+		}
+	}
+	string terms = "";
+	foreach el in $strings[hot, cold, spooky, sleaze, stench]
+	{
+		if(m[el] != 0) terms += (terms == "" ? "" : ",") + (10 * m[el]) + el + " dmg";
+	}
+	return terms;
+}
+
+// Whether autoscend's pre-adventure ghost check (vanilla's auto_ghost_prep) would let us into a zone, asked before a task
+// goes back there. That check aborts the adventure unless we can hurt the zone's ghosts: one of its iconic damage spells,
+// elemental darts, or more than 9 elemental damage, of the elements the ghosts aren't immune to, from the best gear we
+// own. Raising the zone's stat gate after each abort didn't stop the retries: autogrim hit the abort 77 times on
+// 2026-11-22, once each time its Muscle passed the new gate, with no more elemental damage than before. Same order and
+// terms as auto_ghost_prep (autokol_ghostTerms); for a spell, enough max MP to cast it, since it first restores MP.
+boolean autokol_canHurtGhosts(location loc)
+{
+	if(loc == $location[none] || !is_ghost_in_zone(loc) || in_plumber() || get_property("youRobotBottom").to_int() == 2)
+	{
+		return true;
+	}
+	foreach sk in $skills[Saucestorm, Saucegeyser, Fist of the Mummy, Boil, Bilious Burst, Heroic Belch, Smoke Break,
+		Fireball Toss, Chill of the Tomb, Lavafava, Pungent Mung, Beanstorm, Hot Foot, Emmental Elemental, Sax of Violence,
+		Bacon Ray, Spicy Meatball]
+	{
+		if(auto_have_skill(sk) && my_maxmp() >= mp_cost(sk))
+		{
+			return true;
+		}
+	}
+	if(auto_haveDarts() && dartEleDmg())
+	{
+		return true;
+	}
+	string terms = autokol_ghostTerms(loc);
+	simMaximizeWith(loc, "," + terms);
+	float bonus = 0;
+	foreach el in $strings[hot, cold, spooky, sleaze, stench]
+	{
+		if(contains_text(terms, el + " dmg")) bonus += simValue(el + " damage");
+	}
+	return bonus > 9;
+}
+
+void autokol_addNeed(location loc, string task, string terms, string why)
+{
+	string[string] needs = autokol_lifeMap("autokol_zoneNeedTerms", "autokol_zoneNeeds", ":", false);
+	needs[loc.to_string()] = task + "@" + terms.replace_string(",", ";");
+	autokol_saveLifeMap("autokol_zoneNeedTerms", needs);
+	set_property("_autokol_needAdded", why);
+	print("autokol: " + why + ", so " + terms + " goes in the maximizer statement until " + loc + " is done.", "blue");
+}
+
+// Stuck needs (user, 2026-11-28: "the code that was added to prioritise magic damage needs to be a generic 'stuck
+// needing something, acquire it' modifier"): an autoscend quest check that refuses us for want of something gear can
+// give names it in the log, and its terms become a need like the ghosts' elemental damage above, so autoscend wears it
+// and the upgrade check buys or makes gear for it. Each entry is a log line, the zone, what it wants and the progress
+// property that ends the need when it changes (the check is then made again, and refuses again with what's left if
+// anything is). The need's task is "stuck:<property>=<value>", which no task's noteNeedProgress matches.
+//   - Twin Peak's lodge (prepareForTwinPeak, "Can't complete any task at the Great Overlook Lodge"): +50% item drop not
+//     from the familiar for the pantry, 4 stench resistance, and 40% initiative once the other three are done. On
+//     2026-11-28 autogrim, at 0% item drop, was left there with only autoscend's stench terms.
+//   - A-Boo Peak (L9_aBooPeak, "Nevermind, that peak is too scary!"): a clue's cold and spooky damage against our HP;
+//     autogrim was 40 HP short on 2026-11-28.
+// progress: the zone's progress property (Twin Peak's twinPeakProgress bits).
+string autokol_stuckTerms(string line, int p)
+{
+	if(line == "Can't complete any task at the Great Overlook Lodge")
+	{
+		string terms = "";
+		if((p & 2) == 0) terms += ",10item 50max";
+		if((p & 1) == 0) terms += ",10stench resistance 4max";
+		if(p == 7) terms += ",10initiative 40max";
+		return terms == "" ? "" : terms.substring(1);
+	}
+	if(line == "Nevermind, that peak is too scary!") return "10cold resistance,10spooky resistance,1hp";
+	return "";
+}
+
+void autokol_noteStuck(string turnLog)
+{
+	string[string] zoneOf = {"Can't complete any task at the Great Overlook Lodge": "Twin Peak",
+		"Nevermind, that peak is too scary!": "A-Boo Peak"};
+	string[string] propOf = {"Twin Peak": "twinPeakProgress", "A-Boo Peak": "booPeakProgress"};
+	string[string] needs = autokol_lifeMap("autokol_zoneNeedTerms", "autokol_zoneNeeds", ":", false);
+	boolean changed = false;
+	foreach key, v in needs		// a stuck need ends when its progress property moves
+	{
+		if(!v.starts_with("stuck:")) continue;
+		string[int] f = split_string(v.substring(6, v.index_of("@")), "=");
+		if(count(f) == 2 && get_property(f[0]) != f[1])
+		{
+			remove needs[key];
+			changed = true;
+			print("autokol: " + key + " has moved on (" + f[0] + " is " + get_property(f[0]) + "), so its maximizer terms come out.", "blue");
+		}
+	}
+	if(changed) autokol_saveLifeMap("autokol_zoneNeedTerms", needs);
+	foreach line, zone in zoneOf
+	{
+		if(!contains_text(turnLog, line)) continue;
+		string terms = autokol_stuckTerms(line, get_property(propOf[zone]).to_int());
+		string task = "stuck:" + propOf[zone] + "=" + get_property(propOf[zone]);
+		if(terms == "" || needs[zone] == task + "@" + terms.replace_string(",", ";")) continue;
+		autokol_addNeed(zone.to_location(), task, terms, "autoscend is stuck at " + zone + " (\"" + line + "\")");
+	}
+}
+
+// After a task ran: a zone it needed something for is done once it goes on elsewhere or has nothing more there.
+void autokol_noteNeedProgress(string task, boolean spent, boolean result)
+{
+	string[string] needs = autokol_lifeMap("autokol_zoneNeedTerms", "autokol_zoneNeeds", ":", false);
+	boolean changed = false;
+	foreach key, v in needs
+	{
+		if(v.substring(0, max(0, v.index_of("@"))) != task) continue;
+		location loc = key.to_location();
+		if((spent && my_location() != loc) || (!spent && !result))
+		{
+			remove needs[key];
+			changed = true;
+			print("autokol: " + task + " is done with " + loc + ", so its maximizer terms come out.", "blue");
+		}
+	}
+	if(changed) autokol_saveLifeMap("autokol_zoneNeedTerms", needs);
+}
+
+// autoscend's baseline statement with the needs added, kept up to date each turn. The player's own baseline (or "" for
+// autoscend's default) is kept in autokol_baselineUser and put back when there are no needs.
+void autokol_applyNeeds()
+{
+	string set = get_property("autokol_baselineSet");
+	string cur = get_property("auto_maximize_baseline");
+	if(cur != set) set_property("autokol_baselineUser", cur);
+	string user = get_property("autokol_baselineUser");
+	string extras = "";
+	foreach key, v in autokol_lifeMap("autokol_zoneNeedTerms", "autokol_zoneNeeds", ":", false)
+	{
+		extras += (extras == "" ? "" : ",") + v.substring(v.index_of("@") + 1).replace_string(";", ",");
+	}
+	if(extras == "" || user.to_lower_case() == "disabled" || autokol_inTower())
+	{
+		if(set != "" && cur == set) set_property("auto_maximize_baseline", user);
+		remove_property("autokol_baselineSet");
+		return;
+	}
+	string base = (user == "" || user.to_lower_case() == "default") ? defaultMaximizeStatement() : user;
+	string stmt = base + "," + extras;
+	set_property("auto_maximize_baseline", stmt);
+	set_property("autokol_baselineSet", stmt);
+}
+
+// A turn that stopped before its fight: vanilla's pre-adventure script (auto_ghost_prep) aborts the run in a zone of
+// ghosts we can't hurt. The zone's bar goes to our main stat + 1 (user, 2026-11-22), and the zone becomes the task's,
+// so the task waits behind it until we've levelled. autostart calls this when autoscend stops during a turn.
+// An abort during a turn that autokol works around, true if it was one (autostart restarts only then): autoscend's ghost
+// check stopped before a zone whose ghosts we can't hurt. The zone goes on the task's record, so autokol_taskAllowed
+// skips the task until we can hurt them (autokol_canHurtGhosts), its gate goes up, and the elemental damage they need
+// goes in the statement. The same abort again at the same turn means the workaround didn't work, so it isn't one.
+boolean autokol_noteAbortedTurn()
+{
+	location loc = my_location();
+	string task = get_property("_autokol_currentTask");
+	remove_property("_autokol_currentTask");
+	if(loc == $location[none] || !is_ghost_in_zone(loc)) return false;
+	string key = my_turncount() + "@" + loc;
+	if(get_property("_autokol_lastAbort") == key) return false;
+	set_property("_autokol_lastAbort", key);
+	if(task != "") autokol_noteTaskZone(task, loc);
+	autokol_raiseStatFloor(loc, "autoscend stopped before going into " + loc + " because we can't hurt its ghosts", 0);
+	if(task != "") autokol_addNeed(loc, task, autokol_ghostTerms(loc), "we can't hurt the ghosts in " + loc);
+	return true;
+}
+
+// HP a paid rest gives: the dwelling's (autoscend_restoration.txt) plus Bonus Resting HP.
+float autokol_restHp()
+{
+	__RestorationMetadata[string] known = __restoration_methods();
+	string dwelling = get_dwelling().to_string().to_lower_case();
+	float hp = (known contains dwelling) ? known[dwelling].hp_restored : known["big rock"].hp_restored;
+	return hp + numeric_modifier("Bonus Resting HP");
+}
+
+// Out of Ronin, everything in Hagnk's is free to use: empty the items once per ascension and take the Meat. That's at
+// turn 1000 or, far more often, when the King is freed (runs 94 and 96 passed turn 1000 first; run 100 ended with it all
+// still in Hagnk's). Moved out of the fork (user, 2026-11-22: "emptying hagnk when ronin ends looks like it's also an
+// autokol task"); autokol_emptyStorageTask checks it every loop, as the fork's doTasks did.
+void autokol_emptyStorageWhenFree()
+{
+	if(!can_interact())
+	{
+		return;
+	}
+	if(get_property("lastEmptiedStorage").to_int() != my_ascensions())
+	{
+		print("autokol: out of Ronin, so emptying Hagnk's.", "blue");
+		cli_execute("pull all");
+	}
+	if(my_storage_meat() > 0)
+	{
+		print("autokol: out of Ronin, so taking " + my_storage_meat() + " Meat out of Hagnk's.", "blue");
+		cli_execute("pull " + my_storage_meat() + " meat");
+	}
+}
+
+// The Misshapen Animal Skeleton, a long-term goal: its bone piles are opened for parts, not sold.
+boolean autokol_wantBonePet()
+{
+	return !have_familiar($familiar[Misshapen Animal Skeleton]) && item_amount($item[misshapen animal skeleton]) == 0
+		&& auto_is_valid($item[pile of dusty animal bones]);
+}
+
+// What a drop is worth when sold: its autosell, or its mall price once we sell in the mall (auto_mallSelling) and it
+// would sell there (above 100 Meat and at least twice its autosell).
+int autokol_dropSaleValue(item it)
+{
+	int sell = autosell_price(it);
+	if(it == $item[pile of dusty animal bones] && autokol_wantBonePet())
+	{
+		return sell;
+	}
+	if(it == $item[rat whisker] && get_property("questM02Artist") == "finished")
+	{
+		return 50;			// the Pretentious Artist buys them for 50 Meat each once his quest is done
+	}
+	if(get_property("auto_mallSelling").to_boolean() && is_tradeable(it))
+	{
+		int mall = historical_price(it);
+		if(mall > 100 && mall >= 2 * sell)
+		{
+			return mall;
+		}
+	}
+	return sell;
+}
+
+// Per turn in a zone, from KoL's appearance rates: the monsters' attack, which stat gains follow, and what they're
+// worth in Meat (base Meat with our Meat drop bonus, plus ordinary drops with our item drop bonus at sale value, or
+// food and drink at the adventures they add, autokol_consumableDropValue).
+float autokol_zoneExpScore(location loc)
+{
+	float score = 0;
+	foreach mob, rate in appearance_rates(loc, false)
+	{
+		if(mob != $monster[none] && rate > 0)
+		{
+			score += rate / 100.0 * monster_attack(mob);
+		}
+	}
+	return score;
+}
+
+// What a turn is worth in Meat with `meat` on hand, as the grimwiz fork's auto_turnValue (auto_acquire.ash) has it, so
+// autokol has it on vanilla too: a tenth of the Meat on hand and at least 500 in a run, 800 once the King is freed.
+float autokol_turnValue(int meat)
+{
+	if(get_property("auto_turnValue") != "") return get_property("auto_turnValue").to_float();
+	if(can_interact()) return 800.0;
+	return max(500.0, meat / 10.0);
+}
+
+// Food and drink a zone drops count in its value for the adventures they add (user, 2026-11-23: "add drops to a zone's
+// value"). The cheapest fill an NPC sells gives about 1 adventure per stomach or liver point (day-old beer, fortune
+// cookie, pickled egg), and on 2026-11-23 autogrim's liver went 10 points of 14 on day-old beer. So a drop is worth its
+// adventures beyond its size at a turn's value (autokol_turnValue), or its sale value if that's more, while today's
+// stomach or liver has room that food or drink on hand doesn't already fill.
+// It's never worth more than buying the same adventures (user, 2026-11-25: "apply the ceiling, so dropped food is
+// priced no more than bought"): autogrim fills its liver with overpriced beer, 2 adventures for 100 Meat, so a bottle
+// of popskull (3 adventures) is worth at most 150, not the 500 of its 1 extra adventure at the turn value.
+float autokol_avgAdventures(item it)
+{
+	matcher m = create_matcher("(\\d+)(?:-(\\d+))?", it.adventures);
+	if(!m.find()) return 0;
+	float low = m.group(1).to_float();
+	float high = m.group(2) == "" ? low : m.group(2).to_float();
+	return (low + high) / 2;
+}
+
+// Whether today's stomach ("food") and liver ("booze") have room that what's on hand doesn't fill.
+boolean[string] autokol_organsOpen()
+{
+	boolean[string] open;
+	int food = 0;
+	int booze = 0;
+	foreach it, n in get_inventory()
+	{
+		if(it.fullness > 0) food += n * it.fullness;
+		if(it.inebriety > 0) booze += n * it.inebriety;
+	}
+	if(fullness_limit() - my_fullness() > food) open["food"] = true;
+	if(inebriety_limit() - my_inebriety() > booze) open["booze"] = true;
+	return open;
+}
+
+// Meat an adventure costs from the cheapest food ("food") or drink ("booze") an NPC sells us now, 0 if none does. Worked
+// out once a turn, since a zone's value asks for it for every drop.
+float[string] autokol_boughtAdvCache;
+int autokol_boughtAdvTurn = -1;
+float autokol_meatPerBoughtAdventure(string organ)
+{
+	if(autokol_boughtAdvTurn != my_turncount())
+	{
+		clear(autokol_boughtAdvCache);
+		autokol_boughtAdvTurn = my_turncount();
+	}
+	if(autokol_boughtAdvCache contains organ) return autokol_boughtAdvCache[organ];
+	float best = 0;
+	foreach it in $items[]
+	{
+		if((organ == "food" ? it.fullness : it.inebriety) <= 0 || it.levelreq > my_level() || npc_price(it) <= 0
+			|| isSpeakeasyDrink(it) || !auto_is_valid(it))
+		{
+			continue;
+		}
+		float adv = autokol_avgAdventures(it);
+		if(adv <= 0) continue;
+		float per = npc_price(it) / adv;
+		if(best == 0 || per < best) best = per;
+	}
+	autokol_boughtAdvCache[organ] = best;
+	return best;
+}
+
+float autokol_meatPerHp();
+float autokol_meatPerMp();
+
+// The HP or MP a food or drink restores, from KoLmafia's notes on it ("8-10 MP, BEER, CANNED" for Imp Ale): the average,
+// 0 if it restores none.
+float autokol_consumableRestores(item it, string what)
+{
+	matcher m = create_matcher("(\\d+)(?:-(\\d+))?\\s*" + what + "\\b", it.notes);
+	if(!m.find()) return 0;
+	float low = m.group(1).to_float();
+	float high = m.group(2) == "" ? low : m.group(2).to_float();
+	return (low + high) / 2;
+}
+
+// Meat a turn of an effect costs from the cheapest item that gives it, at its NPC price or else the mall's last price;
+// 0 if nothing sold gives it. Built once a run (every item is looked at).
+float[effect] autokol_effectTurnCosts;
+boolean autokol_effectTurnCostsBuilt = false;
+float autokol_effectTurnPrice(effect e)
+{
+	if(!autokol_effectTurnCostsBuilt)
+	{
+		foreach it in $items[]
+		{
+			effect gives = effect_modifier(it, "Effect");
+			if(gives == $effect[none]) continue;
+			float turns = numeric_modifier(it, "Effect Duration");
+			if(turns <= 0) continue;
+			int price = npc_price(it);
+			if(price <= 0 && it.tradeable) price = historical_price(it);
+			if(price <= 0) continue;
+			float per = price / turns;
+			if(!(autokol_effectTurnCosts contains gives) || per < autokol_effectTurnCosts[gives]) autokol_effectTurnCosts[gives] = per;
+		}
+		autokol_effectTurnCostsBuilt = true;
+	}
+	return (autokol_effectTurnCosts contains e) ? autokol_effectTurnCosts[e] : 0;
+}
+
+// What a food or drink gives beyond its adventures, in Meat (user, 2026-11-26: "improve the food/drink code to consider
+// effects", after Imp Ale's 8-10 MP came out worth about as much as the liver space a bought beer would use): the HP
+// and MP it restores at the cheapest an NPC sells them (autokol_meatPerHp, autokol_meatPerMp), and its effect's turns at
+// what that effect costs to buy (autokol_effectTurnPrice).
+float autokol_consumableExtras(item it)
+{
+	float value = autokol_consumableRestores(it, "HP") * autokol_meatPerHp()
+		+ autokol_consumableRestores(it, "MP") * autokol_meatPerMp();
+	effect e = effect_modifier(it, "Effect");
+	if(e != $effect[none]) value += numeric_modifier(it, "Effect Duration") * autokol_effectTurnPrice(e);
+	return value;
+}
+
+float autokol_consumableDropValue(item it, boolean[string] open)
+{
+	int size = it.fullness > 0 ? it.fullness : it.inebriety;
+	if(size <= 0 || !(open contains (it.fullness > 0 ? "food" : "booze")) || it.levelreq > my_level() || !auto_is_valid(it))
+	{
+		return 0;
+	}
+	float extra = autokol_avgAdventures(it) - size;
+	float value = max(0.0, extra) * autokol_turnValue(my_meat());
+	float bought = autokol_meatPerBoughtAdventure(it.fullness > 0 ? "food" : "booze");
+	if(bought > 0) value = min(value, autokol_avgAdventures(it) * bought);
+	value += autokol_consumableExtras(it);		// its HP, MP and effect
+	// never worth more than the mall charges for one
+	int mall = it.tradeable ? historical_price(it) : 0;
+	return mall > 0 ? min(value, mall.to_float()) : value;
+}
+
+// The Meat monsters there drop a fight, at our Meat Drop: what an HP-farming turn has to buy restores with
+// (autokol_buyFarmedHp spends Meat on hand), unlike the item drops autokol_zoneMeatPerTurn also counts, which are kept
+// or sold later and never turn into HP that turn.
+float autokol_zoneMeatDropPerTurn(location loc)
+{
+	float meatBonus = 1.0 + numeric_modifier("Meat Drop") / 100.0;
+	float value = 0;
+	foreach mob, rate in appearance_rates(loc, false)
+	{
+		if(mob != $monster[none] && rate > 0) value += rate / 100.0 * meat_drop(mob) * meatBonus;
+	}
+	return value;
+}
+
+float autokol_zoneMeatPerTurn(location loc)
+{
+	float meatBonus = 1.0 + numeric_modifier("Meat Drop") / 100.0;
+	float itemBonus = 1.0 + numeric_modifier("Item Drop") / 100.0;
+	boolean[string] open = autokol_organsOpen();
+	float value = 0;
+	foreach mob, rate in appearance_rates(loc, false)
+	{
+		if(mob == $monster[none] || rate <= 0)
+		{
+			continue;
+		}
+		float perFight = meat_drop(mob) * meatBonus;
+		foreach i, d in item_drops_array(mob)
+		{
+			if(d.type == "" || d.type == "n")		// not pickpocket-only, conditional or otherwise special
+			{
+				float chance = min(1.0, d.rate / 100.0 * (d.type == "n" ? 1.0 : itemBonus));
+				perFight += chance * max(autokol_dropSaleValue(d.drop), autokol_consumableDropValue(d.drop, open));
+			}
+		}
+		value += rate / 100.0 * perFight;
+	}
+	return value;
+}
+
+// ---- Side quests, from the grimwiz fork (user, 2026-11-22: moved out of autoscend so autokol works on vanilla) ----
+boolean autokol_sideQuestHandIns();
+
+// Side quests instead of powerlevelling. A character with no scaling zone, Chateau or free fights (a first life, any
+// bare account) has nothing to powerlevel with, and LX_attemptPowerLevel used to give up and end the day with turns
+// left. Low-level side quests pay in items, Meat and a familiar while their fights still give the experience, so
+// adventure where the most of them are open: zones are ranked by open goals, then by recommended stat (more
+// experience), then by name.
+
+item autokol_gourdItem()
+{
+	// the Captain of the Gourd wants an item from the zone that matches your main stat
+	switch(my_primestat())
+	{
+		case $stat[Muscle]: return $item[Knob Goblin firecracker];
+		case $stat[Mysticality]: return $item[razor-sharp can lid];
+	}
+	return $item[spider web];
+}
+
+// How many of an item the side quests autokol runs still need, so sellDrops keeps at least that many (user, 2026-11-19:
+// "just keep what the quest needs"). On 2026-11-23 grimwiz spent 18 turns in the Outskirts for the Captain of the
+// Gourd, who wanted 5 Knob Goblin firecrackers, while sellDrops autosold every 4th one down to its usual 3.
+int autokol_sideQuestNeed(item it)
+{
+	if(internalQuestStatus("questM06Gourd") == 0 && get_property("gourdItemCount").to_int() <= 5 && it == autokol_gourdItem())
+	{
+		return get_property("gourdItemCount").to_int();
+	}
+	if(internalQuestStatus("questM02Artist") == 0
+		&& $items[pretentious paintbrush, pretentious palette, pail of pretentious paint] contains it)
+	{
+		return 1;
+	}
+	if(internalQuestStatus("questM23Meatsmith") == 0 && it == $item[Check to the Meatsmith]) return 1;
+	if(internalQuestStatus("questM01Untinker") == 0 && it == $item[rusty screwdriver]) return 1;
+	return 0;
+}
+
+int autokol_sideQuestGoals(location loc)
+{
+	int goals = 0;
+	boolean artist = internalQuestStatus("questM02Artist") == 0;
+	boolean gourd = internalQuestStatus("questM06Gourd") == 0 && get_property("gourdItemCount").to_int() <= 5
+		&& item_amount(autokol_gourdItem()) < get_property("gourdItemCount").to_int();
+	switch(loc)
+	{
+	case $location[The Outskirts of Cobb's Knob]:
+		if(artist && item_amount($item[pretentious paintbrush]) == 0) goals += 1;
+		if(gourd && autokol_gourdItem() == $item[Knob Goblin firecracker]) goals += 1;
+		break;
+	case $location[The Haunted Pantry]:
+		if(artist && item_amount($item[pretentious palette]) == 0) goals += 1;
+		if(gourd && autokol_gourdItem() == $item[razor-sharp can lid]) goals += 1;
+		break;
+	case $location[The Sleazy Back Alley]:
+		if(artist && item_amount($item[pail of pretentious paint]) == 0) goals += 1;
+		if(gourd && autokol_gourdItem() == $item[spider web]) goals += 1;
+		break;
+	case $location[The Skeleton Store]:
+		if(internalQuestStatus("questM23Meatsmith") == 0 && item_amount($item[Check to the Meatsmith]) == 0) goals += 1;
+		break;
+	case $location[The Haunted Conservatory]:
+		// The bone pet is a background goal (user, 2026-11-19): its 100 random parts take about 500 piles, so as a side
+		// quest it would hold the Conservatory for ~800 turns at ~5 Meat a turn. Piles are still opened whenever the
+		// Conservatory comes up for other reasons.
+		break;
+	case $location[Madness Bakery]:
+		if(internalQuestStatus("questM25Armorer") >= 0 && internalQuestStatus("questM25Armorer") < 4) goals += 1;
+		break;
+	case $location[The Degrassi Knoll Garage]:
+		if(internalQuestStatus("questM01Untinker") == 0 && item_amount($item[rusty screwdriver]) == 0) goals += 1;
+		break;
+	}
+	return goals;
+}
+
+// Presses the button of the first form on a page, sending its hidden fields. The Artist and the Captain of the Gourd
+// first tell you about the job, and only the button takes it. "" if the page has no form.
+string autokol_pressPageButton(string page)
+{
+	matcher form = create_matcher("(?s)<form action=\"?([^\" >]+)\"?[^>]*>(.*?)</form>", page);
+	if(!form.find())
+	{
+		return "";
+	}
+	string url = form.group(1);
+	matcher field = create_matcher("<input type=\"?hidden\"? name=\"?([^\" >]+)\"? value=\"?([^\" >]+)\"?", form.group(2));
+	while(field.find())
+	{
+		url += (url.contains_text("?") ? "&" : "?") + field.group(1) + "=" + field.group(2);
+	}
+	return visit_url(url);
+}
+
+// start the side quests that are open, and hand in whatever is complete. True if a hand-in happened.
+boolean autokol_sideQuestsStartAndFinish()
+{
+	if(internalQuestStatus("questM02Artist") == -1)
+	{
+		visit_url("place.php?whichplace=town_wrong&action=townwrong_artist_noquest&getquest=1");
+	}
+	// KoLmafia only follows the Gourd at its old address (town_right.php), so it never sees the quest start at the Gourd
+	// Tower. The tower is Noisy while the job is on offer and Quiet once it's taken: record that the way KoLmafia would.
+	if(internalQuestStatus("questM06Gourd") == -1 && !get_property("_auto_gourdLooked").to_boolean())
+	{
+		string town = visit_url("place.php?whichplace=town_right");
+		if(town.contains_text("townright_gourd_loud"))
+		{
+			autokol_pressPageButton(visit_url("place.php?whichplace=town_right&action=townright_gourd_loud"));
+			town = visit_url("place.php?whichplace=town_right");
+		}
+		if(town.contains_text("townright_gourd_quiet"))
+		{
+			set_property("questM06Gourd", "started");
+			set_property("gourdItemCount", 5);
+		}
+		else
+		{
+			set_property("_auto_gourdLooked", true);	// no Gourd Tower job today
+		}
+	}
+	startMeatsmithSubQuest();
+	startArmorySubQuest();
+
+	return autokol_sideQuestHandIns();
+}
+
+// Handing in a finished side quest costs no turn, so autokol does it every loop (autokol_sideQuestHandInsTask) rather than waiting for a quiet moment.
+boolean autokol_sideQuestHandIns()
+{
+	boolean done = false;
+	// The guild's meatcar quest stays "started" after the meatcar is built until Paco sees it, and his next quest opens
+	// Whitey's Grove. Both are free visits; autoscend otherwise waits for the Palindome to open the Grove (it only visits
+	// Paco in its Monkey's Paw bedtime branch), so a slow character gets white snake skin and the stew's parts much
+	// earlier this way (user, 2026-11-19).
+	if(guild_store_available() && item_amount($item[bitchin' meatcar]) > 0 && internalQuestStatus("questG01Meatcar") == 0)
+	{
+		auto_log_info("Showing Paco the meatcar to finish the guild's meatcar quest.", "blue");
+		visit_url("guild.php?place=paco");
+		done = true;
+	}
+	if(guild_store_available() && get_property("questG01Meatcar") == "finished" && internalQuestStatus("questG02Whitecastle") < 0)
+	{
+		auto_log_info("Taking Paco's next quest, which opens Whitey's Grove.", "blue");
+		// his offer is a choice (930, Another Errand I Mean Quest): left open, it blocks every page after it. Option 1
+		// takes the quest, as autoscend's Monkey's Paw bedtime branch does.
+		visit_url("guild.php?place=paco");
+		run_choice(1);
+		done = true;
+	}
+	if(internalQuestStatus("questM02Artist") == 0 && item_amount($item[pretentious paintbrush]) > 0
+		&& item_amount($item[pretentious palette]) > 0 && item_amount($item[pail of pretentious paint]) > 0)
+	{
+		auto_log_info("Taking the Pretentious Artist his tools.", "blue");
+		string page = visit_url("place.php?whichplace=town_wrong&action=townwrong_artist_quest");
+		if(internalQuestStatus("questM02Artist") == 0)
+		{
+			autokol_pressPageButton(page);		// in case he asks first, as he does when offering the job
+		}
+		done = true;
+	}
+	if(internalQuestStatus("questM06Gourd") == 0 && get_property("gourdItemCount").to_int() <= 5
+		&& item_amount(autokol_gourdItem()) >= get_property("gourdItemCount").to_int())
+	{
+		auto_log_info("Taking the Captain of the Gourd his " + autokol_gourdItem() + "s.", "blue");
+		string page = visit_url("place.php?whichplace=town_right&action=townright_gourd_quiet");
+		if(!page.contains_text("You acquire"))
+		{
+			page = autokol_pressPageButton(page);
+		}
+		if(page.contains_text("You acquire"))
+		{
+			set_property("gourdItemCount", get_property("gourdItemCount").to_int() + 1);	// as KoLmafia does for a trade
+		}
+		done = true;
+	}
+	if(item_amount($item[rusty screwdriver]) > 0)
+	{
+		auto_log_info("Taking the Untinker his screwdriver.", "blue");
+		visit_url("place.php?whichplace=forestvillage&action=fv_untinker");
+		done = true;
+	}
+	if(finishMeatsmithSubQuest())
+	{
+		done = true;
+	}
+	if(finishArmorySideQuest())
+	{
+		done = true;
+	}
+	if(autokol_wantBonePet())
+	{
+		if(item_amount($item[pile of dusty animal bones]) > 0)
+		{
+			use(item_amount($item[pile of dusty animal bones]), $item[pile of dusty animal bones]);	// parts go to the Bag of Animal Bones
+		}
+		if(item_amount($item[dusty animal skull]) == 0 && item_amount($item[dusty animal cranium]) > 0 && item_amount($item[dusty animal jawbone]) > 0)
+		{
+			create(1, $item[dusty animal skull]);
+		}
+		// the skull only hatches the skeleton once every other part is collected, so try it once a day
+		if(item_amount($item[dusty animal skull]) > 0 && !get_property("_auto_triedDustySkull").to_boolean())
+		{
+			set_property("_auto_triedDustySkull", true);
+			use(1, $item[dusty animal skull]);
+			if(item_amount($item[misshapen animal skeleton]) > 0)
+			{
+				auto_log_info("Assembled a Misshapen Animal Skeleton.", "blue");
+				use(1, $item[misshapen animal skeleton]);
+				done = true;
+			}
+		}
+	}
+	return done;
+}
+
+// ---- The fallback: "there is always something useful to do" (user, 2026-11-22) ----
+// When autoscend's quests have nothing (its last resort, LX_attemptPowerLevel, once its softblocks are released), in
+// this order: side quests already started, then the farm target, then starting the side quests on offer and doing them,
+// then Meat while we're short of it, then experience. The zones are the dynamic list of those we can farm with impunity
+// (autokol_safeFarmZones, rechecked as stats and gear change), not a fixed set (user, 2026-11-23: "we removed the 13
+// zones in favour of a dynamic list"), that pass autokol's stat gate and hit floors. There's no turn limit on them
+// (autokol_fallbackAdventure). If nothing passes, the easiest of them, or the Noob Cave.
+boolean[location] autokol_safeFarmZones();
+
+boolean autokol_zoneOpen(location loc)
+{
+	return loc != $location[none] && can_adventure(loc) && zone_isAvailable(loc);
+}
+
+// A zone autokol may send us to: open, and we can fight there.
+boolean autokol_zoneOk(location loc)
+{
+	return autokol_zoneOpen(loc) && !autokol_statsTooLowFor(loc) && !autokol_cantHitIn(loc);
+}
+
+// The side quests' goals count only quests already started (autokol_sideQuestGoals), so with start false this continues
+// those; with start true it first starts the ones on offer.
+boolean autokol_sideQuestStep(boolean start)
+{
+	if(start && autokol_sideQuestsStartAndFinish())
+	{
+		return true;
+	}
+	location best = $location[none];
+	int bestGoals = 0;
+	foreach loc in $locations[The Outskirts of Cobb's Knob, The Haunted Pantry, The Sleazy Back Alley, The Skeleton Store,
+		The Haunted Conservatory, Madness Bakery, The Degrassi Knoll Garage]
+	{
+		int goals = autokol_sideQuestGoals(loc);
+		if(goals == 0 || !autokol_zoneOk(loc))
+		{
+			continue;
+		}
+		if(best == $location[none] || goals > bestGoals
+			|| (goals == bestGoals && (loc.recommended_stat > best.recommended_stat
+			|| (loc.recommended_stat == best.recommended_stat && loc.to_string() < best.to_string()))))
+		{
+			best = loc;
+			bestGoals = goals;
+		}
+	}
+	if(best == $location[none])
+	{
+		return false;
+	}
+	print("autokol: nothing for the quests, so doing side quests: " + best + " (" + bestGoals + " goal(s) open there).", "blue");
+	return autokol_fallbackAdventure(best);
+}
+
+boolean autokol_shortOfMeat()
+{
+	return my_meat() < get_property("auto_permanentReserve").to_int();
+}
+
+float autokol_lowHpFightCost(location loc, int hp);
+
+// Where monsters miss us: our Moxie at least 10 over every monster's attack there (KoL's monsters miss when you out-Moxie
+// their attack by that much). HP farming goes only to such zones (user, 2026-11-26: "farming for hp should be in zones
+// where monsters miss"): on 2026-11-26 grimwiz farmed HP in the Goatlet for 13 of 20 turns and autogrim on the eXtreme
+// Slope at about 2 HP a turn, both zones that pay well but hit back.
+boolean autokol_monstersMiss(location loc)
+{
+	int mox = my_buffedstat($stat[Moxie]);
+	boolean any = false;
+	foreach mob, rate in appearance_rates(loc, false)
+	{
+		if(mob == $monster[none] || rate <= 0) continue;
+		if(mob.boss || mox < monster_attack(mob) + 10) return false;
+		any = true;
+	}
+	return any;
+}
+
+// HP a turn there loses us beyond our HP regen: what its hits cost a turn (autokol_lowHpFightCost) less the gear's
+// regen; above 0, the monsters out-hit the regen.
+float autokol_hpLossOverRegen(location loc)
+{
+	float cost = autokol_lowHpFightCost(loc, my_maxhp());
+	if(cost < 0) return 999999.0;
+	return cost - (numeric_modifier("HP Regen Min") + numeric_modifier("HP Regen Max")) / 2;
+}
+
+// Our gear's HP regen a turn.
+float autokol_hpRegenPerTurn()
+{
+	return (numeric_modifier("HP Regen Min") + numeric_modifier("HP Regen Max")) / 2;
+}
+
+float autokol_zonePetHeal(location loc);
+float autokol_zoneHitsPerFight(location loc);
+float autokol_fightShare = 0;		// set by autokol_lowHpFightCost (below)
+
+// The HP an HP-farming turn there gives: the healing pet's heal for the rounds that zone's fights give it
+// (autokol_zonePetHeal, with the stall), plus our regen. No Meat in it (user, 2026-11-28: "separate meat and hp
+// farming"): the Meat the farm makes still buys restores as it comes in (autokol_buyFarmedHp), but doesn't pick the
+// zone. Only for zones where we can't be hit (autokol_monstersMiss), so there are no hits to take off.
+// -1 where autokol_lowHpFightCost rules the zone out; it also sets the share of turns there that are fights.
+float autokol_hpFarmHp(location loc)
+{
+	if(autokol_lowHpFightCost(loc, my_maxhp()) < 0) return -1;
+	float petHp = autokol_hpFamiliar() != $familiar[none] ? autokol_zonePetHeal(loc) * autokol_fightShare : 0.0;
+	return petHp + autokol_hpRegenPerTurn();
+}
+
+// The best Meat zone: monsters there may hit, but for less than our regen (user, 2026-11-26: "farming for meat they can
+// hit but do less than the regen"); if none is, the best of all.
+location autokol_meatZone()
+{
+	location best = $location[none];
+	float bestMeat = -1;
+	location anyBest = $location[none];
+	float anyMeat = -1;
+	foreach loc in autokol_safeFarmZones()
+	{
+		if(!autokol_zoneOk(loc)) continue;
+		float meat = autokol_zoneMeatPerTurn(loc);
+		if(meat > anyMeat || (meat == anyMeat && loc.to_string() < anyBest.to_string()))
+		{
+			anyBest = loc;
+			anyMeat = meat;
+		}
+		if(autokol_hpLossOverRegen(loc) > 0) continue;
+		if(meat > bestMeat || (meat == bestMeat && loc.to_string() < best.to_string()))
+		{
+			best = loc;
+			bestMeat = meat;
+		}
+	}
+	return best != $location[none] ? best : anyBest;
+}
+
+// The best HP-farming zone: one where we can't be hit (autokol_monstersMiss), ranked by the HP a turn gives
+// (autokol_hpFarmHp), not its Meat (user, 2026-11-28: "separate meat and hp farming, hp farming must be a zone where you
+// cant be hit, meat farming allows taking some damage"); none if there's no such zone.
+location autokol_hpFarmZone()
+{
+	location best = $location[none];
+	float bestHp = -1;
+	foreach loc in autokol_safeFarmZones()
+	{
+		if(!autokol_zoneOk(loc) || !autokol_monstersMiss(loc) || autokol_zoneHitsPerFight(loc) > 20) continue;
+		float hp = autokol_hpFarmHp(loc);
+		if(hp < 0) continue;
+		if(hp > bestHp || (hp == bestHp && loc.to_string() < best.to_string()))
+		{
+			best = loc;
+			bestHp = hp;
+		}
+	}
+	return best;
+}
+
+location autokol_xpZone()
+{
+	location best = $location[none];
+	float bestExp = -1;
+	foreach loc in autokol_safeFarmZones()
+	{
+		if(!autokol_zoneOk(loc)) continue;
+		float exp = autokol_zoneExpScore(loc);
+		if(exp > bestExp || (exp == bestExp && loc.to_string() < best.to_string()))
+		{
+			best = loc;
+			bestExp = exp;
+		}
+	}
+	return best;
+}
+
+// The open zone that asks least of us, whatever the gates say; the Noob Cave if none.
+location autokol_easiestZone()
+{
+	location best = $location[Noob Cave];
+	int bestNeed = 1000000;
+	foreach loc in autokol_safeFarmZones()
+	{
+		if(!autokol_zoneOpen(loc) || autokol_cantHitIn(loc)) continue;
+		int need = autokol_statNeededFor(loc);
+		if(need < bestNeed || (need == bestNeed && loc.to_string() < best.to_string()))
+		{
+			best = loc;
+			bestNeed = need;
+		}
+	}
+	return best;
+}
+
+// Where the Meat or experience step would go now: what autokol's upgrade check weighs farming against.
+location autokol_fallbackZone()
+{
+	location z = autokol_shortOfMeat() ? autokol_meatZone() : autokol_xpZone();
+	return z == $location[none] ? autokol_easiestZone() : z;
+}
+
+// The farm target (auto_farmZone and auto_farmItem, set by autokol's upgrade check), when we can go there.
+boolean autokol_farmTargetOpen()
+{
+	location zone = get_property("auto_farmZone").to_location();
+	item want = get_property("auto_farmItem").to_item();
+	return zone != $location[none] && want != $item[none] && available_amount(want) == 0 && autokol_zoneOk(zone);
+}
+
+// viaAutoscend: try autoscend's own power-levelling (free fights, scaling zones) before autokol's experience zone.
+boolean autokol_fallbackTask(boolean viaAutoscend)
+{
+	// a side quest already started is worth continuing before farming (user, 2026-11-22)
+	if(autokol_sideQuestStep(false))
+	{
+		return true;
+	}
+	if(autokol_farmTargetOpen())
+	{
+		location zone = get_property("auto_farmZone").to_location();
+		print("autokol: nothing for the quests, so farming " + get_property("auto_farmItem") + " in " + zone + ".", "blue");
+		return autokol_fallbackAdventure(zone);
+	}
+	if(autokol_sideQuestStep(true))
+	{
+		return true;
+	}
+	if(autokol_shortOfMeat())
+	{
+		location zone = autokol_meatZone();
+		if(zone != $location[none])
+		{
+			print("autokol: nothing for the quests and short of Meat (" + my_meat() + " of the "
+				+ get_property("auto_permanentReserve") + " kept for permanent purchases), so farming Meat in " + zone
+				+ " (about " + round(autokol_zoneMeatPerTurn(zone)) + " a turn).", "blue");
+			return autokol_fallbackAdventure(zone);
+		}
+	}
+	if(viaAutoscend && LX_attemptPowerLevel())
+	{
+		return true;
+	}
+	location zone = autokol_xpZone();
+	if(zone == $location[none])
+	{
+		zone = autokol_easiestZone();
+		print("autokol: nothing for the quests and no zone that passes the gates, so the easiest open one: " + zone + ".", "blue");
+	}
+	else
+	{
+		print("autokol: nothing for the quests, so fighting for experience in " + zone + ".", "blue");
+	}
+	return autokol_fallbackAdventure(zone);
+}
+
+// ---- HP farming (user, 2026-11-22: "move HP farming into autokol"; from the grimwiz fork: 5ff12b62, 360f618e,
+// 116e8ad6, 5a9511b1, 23a2c80f, 1b377306) ----
+// HP recovery when the only HP left costs turns (user, 2026-11-20). With the free rests gone and no restore we can
+// afford, the fork rests in the campground before an adventure: a turn for the dwelling's HP (autokol_restHp: 9 in the
+// Newbiesport tent, up to 250 in the Getaway), so a 50 HP gap is six turns. A turn in a zone we can fight in at our HP
+// with impunity (autokol_lowHpFightCost) instead earns its Meat, which buys HP at the cheapest price an NPC charges
+// (autokol_meatPerHp), and stats, which resting doesn't. So when that Meat's HP, less the hits taken there, is at least a
+// rest's, adventure there without healing first. Stats come on top and aren't counted; a level gained refills HP as well.
+// The fork's pre-adventure script goes into the zone without healing (_auto_lowHpZone, its auto_lowHpZoneNow).
+// The decision comes before any Meat is spent on restores (user, 2026-11-23: "move the farm or buy decision earlier"):
+// the pre-adventure heal buys restores until the Meat runs out and only then rests, so waiting until nothing was
+// affordable spent the Meat first, on HP a farming turn would have paid for. Only a free rest still comes first. By
+// vanilla's code its pre-adventure script heals in the farm zone too (it has no way to skip that), with Meat that turn
+// has just earned.
+
+// A list kept for this life: "<ascension>|entry|entry|...".
+string[int] autokol_lifeEntries(string prop)
+{
+	string[int] out;
+	string raw = get_property(prop);
+	string prefix = my_ascensions() + "|";
+	if(index_of(raw, prefix) != 0) return out;		// another life's
+	foreach i, e in split_string(substring(raw, length(prefix)), "\\|")
+	{
+		if(e != "") out[count(out)] = e;
+	}
+	return out;
+}
+
+void autokol_saveLifeEntries(string prop, string[int] entries)
+{
+	string out = my_ascensions() + "|";
+	foreach i, e in entries out += e + "|";
+	set_property(prop, out);
+}
+
+// ---- What each attack does (user, 2026-11-24: "your damage estimate method is flawed, does not take zone and stats
+// into account ... you need to both have a better starting estimate and also recalculate for different zones and stats
+// from equipment") ----
+// From the session log (autostart's parseTurn), so it works on vanilla: each round of our action, under its action and
+// weapon, with our hit stat over the monster's defence as the fight began (the margin), the HP the next round shows it
+// taking, and the monster, the last 60 per key, newest last, kept across ascensions (the margin carries the stats):
+//   autokol_attackSeen = "<action>@<weapon id>=<margin>/<damage>/<monster id>,...|..."
+// The fork's combat keeps the same record from inside the fight (auto_attackSeen) and reads it the same way.
+record autokol_attackPoint
+{
+	int margin;
+	int dmg;
+	int mon;
+	boolean hit;
+};
+
+// A spell has no to-hit roll against the monster's defence: the damage spells the kill stage weighs.
+boolean autokol_attackIsSpell(string action)
+{
+	return $strings[Spaghetti Spear, Stream of Sauce, Ravioli Shurikens, Saucestorm, Wave of Sauce, Cannelloni Cannon, Saucecicle, Weapon of the Pastalord, Saucegeyser, Northern Explosion] contains action;
+}
+
+// The stat the key's weapon hits with: Moxie for a ranged one, else Muscle (a melee weapon, or none).
+stat autokol_attackStatOf(string key)
+{
+	int at = index_of(key, "@");
+	item weapon = at < 0 ? $item[none] : substring(key, at + 1).to_int().to_item();
+	return weapon_type(weapon) == $stat[Moxie] ? $stat[Moxie] : $stat[Muscle];
+}
+
+string autokol_addAttackRounds(string seen, string[int] roundAction, int[int] roundDealt, int rounds, string result,
+	item weapon, int margin, monster mob, boolean known)
+{
+	if(!known || mob == $monster[none] || count(roundAction) == 0) return seen;
+	foreach r, act in roundAction
+	{
+		if(act == "" || create_matcher("[=|,/@;]", act).find()) continue;
+		// the round after shows what it did; an action in the fight's last round that didn't win it has no round after
+		if(r >= rounds && result != "won") continue;
+		int dealt = roundDealt[r + 1];
+		string key = act + "@" + weapon.to_int();
+		// a skill that never does damage (a banish, a copy) isn't kept
+		if(act != "attack" && dealt == 0 && !contains_text("|" + seen, "|" + key + "=")) continue;
+		string point = margin + "/" + dealt + "/" + mob.to_int();
+		string out = "";
+		boolean found = false;
+		foreach i, entry in split_string(seen, "\\|")
+		{
+			int eq = index_of(entry, "=");
+			if(eq <= 0) continue;
+			if(substring(entry, 0, eq) == key)
+			{
+				string[int] old = split_string(substring(entry, eq + 1), ",");
+				string vals = "";
+				for(int j = max(0, count(old) - 59); j < count(old); j++)
+				{
+					if(old[j] != "") vals += old[j] + ",";
+				}
+				entry = key + "=" + vals + point;
+				found = true;
+			}
+			out += (out == "" ? "" : "|") + entry;
+		}
+		if(!found) out += (out == "" ? "" : "|") + key + "=" + point;
+		seen = out;
+	}
+	return seen;
+}
+
+void autokol_noteAttackRounds(string[int] roundAction, int[int] roundDealt, int rounds, string result, item weapon,
+	int margin, monster mob, boolean known)
+{
+	set_property("autokol_attackSeen", autokol_addAttackRounds(get_property("autokol_attackSeen"), roundAction, roundDealt,
+		rounds, result, weapon, margin, mob, known));
+}
+
+// The rounds on record under the keys asked for, each a hit or a miss against its own key's median: under a quarter of
+// it is a miss, what lands then being passive damage. which: a key alone, "<action>@" for that action with any weapon,
+// or "stat:Muscle" / "stat:Moxie" for every action but a spell with a weapon that hits with that stat.
+autokol_attackPoint[int] autokol_attackPoints(string seen, string which)
+{
+	autokol_attackPoint[int] pts;
+	foreach i, entry in split_string(seen, "\\|")
+	{
+		int eq = index_of(entry, "=");
+		if(eq <= 0) continue;
+		string k = substring(entry, 0, eq);
+		int at = index_of(k, "@");
+		if(at <= 0) continue;
+		boolean want = k == which;
+		if(starts_with(which, "stat:"))
+		{
+			want = !autokol_attackIsSpell(substring(k, 0, at)) && autokol_attackStatOf(k).to_string() == substring(which, 5);
+		}
+		else if(ends_with(which, "@"))
+		{
+			want = starts_with(k, which);
+		}
+		if(!want) continue;
+		autokol_attackPoint[int] mine;
+		int[int] ds;
+		foreach j, p in split_string(substring(entry, eq + 1), ",")
+		{
+			string[int] f = split_string(p, "/");
+			if(count(f) != 3) continue;
+			autokol_attackPoint pt;
+			pt.margin = f[0].to_int();
+			pt.dmg = f[1].to_int();
+			pt.mon = f[2].to_int();
+			ds[count(mine)] = pt.dmg;
+			mine[count(mine)] = pt;
+		}
+		if(count(mine) == 0) continue;
+		sort ds by value;
+		float miss = 0.25 * ds[count(ds) / 2];
+		foreach j, pt in mine
+		{
+			pt.hit = pt.dmg > 0 && pt.dmg >= miss;
+			pts[count(pts)] = pt;
+		}
+	}
+	return pts;
+}
+
+// The HP this action takes off this monster in an average round at this margin (our hit stat over its defence): the
+// chance to hit times the damage of a hit. The chance to hit isn't the weapon's but the stat's against the defence (user,
+// 2026-11-24: "a hit and miss is probably not weapon specific, but type of weapon (mox, mus) vs the creatures defence"),
+// so it comes from every non-spell action's rounds with a weapon of the same stat (a spell's from its own rounds): this
+// monster's own over 3 rounds (some dodge: Lunge Smack did 11-17 in 9 of 19 Copperhead Club rounds on 2026-11-23 at
+// Muscle 266 against defence 160-170, 311-350 in the others), else those within 25 of this margin, never below the
+// share at lower margins. A hit's damage is the action's with this weapon (with any weapon while this one has under 4
+// rounds): a straight line in the margin fitted to its hits (slope 0 to 3), scaled to this monster's own hits when it
+// has 2, else by its physical resistance for a weapon attack. -1 when that can't be told: under 4 rounds of the action,
+// or no rounds near this margin to give the chance to hit.
+float autokol_attackEstimate(string seen, string key, monster mob, int margin)
+{
+	if(key == "" || index_of(key, "@") <= 0) return -1;
+	string action = substring(key, 0, index_of(key, "@"));
+	autokol_attackPoint[int] pts = autokol_attackPoints(seen, key);
+	if(count(pts) < 4) pts = autokol_attackPoints(seen, action + "@");
+	if(count(pts) < 4) return -1;
+	autokol_attackPoint[int] tries = autokol_attackIsSpell(action) ? pts : autokol_attackPoints(seen, "stat:" + autokol_attackStatOf(key));
+	int monAll = 0, monHit = 0, nearAll = 0, nearHit = 0, lowAll = 0, lowHit = 0;
+	foreach i, p in tries
+	{
+		if(p.mon == mob.to_int()) { monAll += 1; if(p.hit) monHit += 1; }
+		if(p.margin - margin <= 25 && margin - p.margin <= 25) { nearAll += 1; if(p.hit) nearHit += 1; }
+		if(p.margin <= margin) { lowAll += 1; if(p.hit) lowHit += 1; }
+	}
+	float rate;
+	if(monAll >= 3) rate = monHit.to_float() / monAll;
+	else if(nearAll >= 2) rate = nearHit.to_float() / nearAll;
+	else return -1;
+	if(monAll < 3 && lowAll >= 4) rate = max(rate, lowHit.to_float() / lowAll);
+	int hits = 0;
+	float sm = 0, sd = 0;
+	int[int] hitDs;
+	foreach i, p in pts
+	{
+		if(!p.hit) continue;
+		hitDs[hits] = p.dmg;
+		hits += 1;
+		sm += p.margin;
+		sd += p.dmg;
+	}
+	if(hits == 0 || rate <= 0) return 0;
+	float meanM = sm / hits;
+	float meanD = sd / hits;
+	float vm = 0, cv = 0;
+	foreach i, p in pts
+	{
+		if(!p.hit) continue;
+		vm += (p.margin - meanM) * (p.margin - meanM);
+		cv += (p.margin - meanM) * (p.dmg - meanD);
+	}
+	float slope = 0;
+	float base = meanD;
+	if(hits >= 4 && vm / hits >= 25)
+	{
+		slope = min(3.0, max(0.0, cv / vm));
+		base = meanD - slope * meanM;
+	}
+	else
+	{
+		sort hitDs by value;
+		base = hitDs[hits / 2];
+	}
+	float dmg = base + slope * margin;
+	float[int] ratios;
+	foreach i, p in pts
+	{
+		if(p.mon != mob.to_int() || !p.hit) continue;
+		ratios[count(ratios)] = p.dmg / max(1.0, base + slope * p.margin);
+	}
+	if(count(ratios) >= 2)
+	{
+		sort ratios by value;
+		dmg *= ratios[count(ratios) / 2];
+	}
+	else if(action == "attack")
+	{
+		dmg *= (100 - min(100, mob.physical_resistance)) / 100.0;
+	}
+	return max(0.0, rate * dmg);
+}
+
+// Our hit stat now (with attacks that can't miss buffed_hit_stat() is Integer.MAX_VALUE: then the stat itself), over
+// this monster's defence.
+int autokol_attackMargin(monster mob)
+{
+	int h = buffed_hit_stat();
+	if(h > 100000) h = my_buffedstat(weapon_type(equipped_item($slot[weapon])) == $stat[Moxie] ? $stat[Moxie] : $stat[Muscle]);
+	return h - monster_defense(mob);
+}
+
+// The most an action of ours takes off this monster in an average round with the weapon on now, -1 if none can be told.
+float autokol_bestPerRound(monster mob)
+{
+	int margin = autokol_attackMargin(mob);
+	string weapon = "@" + equipped_item($slot[weapon]).to_int();
+	string seen = get_property("autokol_attackSeen");
+	boolean[string] actions;
+	foreach i, entry in split_string(seen, "\\|")
+	{
+		int at = index_of(entry, "@");
+		if(at > 0) actions[substring(entry, 0, at)] = true;
+	}
+	float best = -1;
+	foreach act in actions
+	{
+		if(act != "attack" && !auto_have_skill(act.to_skill())) continue;
+		best = max(best, autokol_attackEstimate(seen, act + weapon, mob, margin));
+	}
+	return best;
+}
+
+// The rounds the free weapon attack needs to kill this monster, -1 if that can't be told or it does nothing.
+int autokol_freeAttackRounds(monster mob)
+{
+	float e = autokol_attackEstimate(get_property("autokol_attackSeen"), "attack@" + equipped_item($slot[weapon]).to_int(), mob,
+		autokol_attackMargin(mob));
+	if(e <= 0 || monster_hp(mob) <= 0) return -1;
+	return ceil(monster_hp(mob) / e);
+}
+
+// Fights that cost no HP (user, 2026-11-24: "farm zones extend to where we can adventure without cost (mp or hp) - not
+// just kill in two hits"): the last 5 won fights per zone that went 3 rounds or more, 1 when the HP we lost was no more
+// than what a familiar or regen gave back, 0 otherwise. Short fights don't count: a monster killed before it acts shows
+// nothing about its hits.
+//   autokol_freeFights = "<ascension>|<zone>=<results>|..."
+void autokol_noteFreeFight(location loc, string result, int rounds, int netLost)
+{
+	if(loc == $location[none] || result != "won" || rounds < 3) return;
+	string results = "";
+	string[int] kept;
+	foreach i, e in autokol_lifeEntries("autokol_freeFights")
+	{
+		if(starts_with(e, loc + "=")) results = substring(e, length(loc + "="));
+		else kept[count(kept)] = e;
+	}
+	results += netLost <= 0 ? "1" : "0";
+	if(length(results) > 5) results = substring(results, length(results) - 5);
+	kept[count(kept)] = loc + "=" + results;
+	autokol_saveLifeEntries("autokol_freeFights", kept);
+}
+
+// A monster here that can't cost us HP: KoLmafia expects its hits to do nothing, or the zone's last 3 or more long fights
+// all cost nothing net.
+boolean autokol_hitsCostNothing(location loc, monster mob)
+{
+	if(expected_damage(mob) <= 0) return true;
+	foreach i, e in autokol_lifeEntries("autokol_freeFights")
+	{
+		if(!starts_with(e, loc + "=")) continue;
+		string results = substring(e, length(loc + "="));
+		return length(results) >= 3 && !contains_text(results, "0");
+	}
+	return false;
+}
+
+// Kills by zone this life, from the fork's auto_oneHitKills (5a9511b1, 23a2c80f): after each won fight that did damage,
+// against a monster that isn't a boss, the number of rounds we hit it in (9 for 9 or more), the last 10 per zone. An
+// older entry of 0 meant more than one, and counts as too many for any check. A zone at the edge of our damage shows a low share, where one estimate across all fights would call it one
+// hit. Name-keyed, since 58 zones share location number -1.
+//   autokol_oneHitRecord = "<ascension>|<zone>=<results>|..."
+string autokol_oneHitResults(location loc)
+{
+	foreach i, e in autokol_lifeEntries("autokol_oneHitRecord")
+	{
+		int at = last_index_of(e, "=");
+		if(at > 0 && substring(e, 0, at) == loc.to_string()) return substring(e, at + 1);
+	}
+	return "";
+}
+
+void autokol_noteOneHitRecord(location loc, monster mob, string result, int hitRounds)
+{
+	if(loc == $location[none] || result != "won" || hitRounds == 0 || mob.boss) return;
+	string results = autokol_oneHitResults(loc) + min(hitRounds, 9);
+	if(length(results) > 10) results = substring(results, length(results) - 10);
+	string[int] kept;
+	foreach i, e in autokol_lifeEntries("autokol_oneHitRecord")
+	{
+		if(!starts_with(e, loc + "=")) kept[count(kept)] = e;
+	}
+	kept[count(kept)] = loc + "=" + results;
+	autokol_saveLifeEntries("autokol_oneHitRecord", kept);
+}
+
+// The share of a zone's recorded fights won in at most this many hits, or -1 with fewer than 3 to go on.
+float autokol_zoneKillShare(location loc, int hits)
+{
+	string results = autokol_oneHitResults(loc);
+	if(length(results) < 3) return -1;
+	int within = 0;
+	for(int i = 0; i < length(results); i++)
+	{
+		int n = char_at(results, i).to_int();
+		if(n > 0 && n <= hits) within += 1;
+	}
+	return within.to_float() / length(results);
+}
+
+float autokol_zoneOneHitShare(location loc)
+{
+	return autokol_zoneKillShare(loc, 1);
+}
+
+// HP an HP-restoring familiar gave back in each of its last 10 fights this life (in-combat HP gains from the session log,
+// autostart's parseTurn, while it was out), 0s included, each with the rounds it had to act in: the rounds the monster
+// lived through our attack, one less than the rounds we hit it in (a one-hit kill leaves the pet none).
+//   autokol_petHeal = "<ascension>|<familiar>=<hp>:<rounds>,<hp>:<rounds>,...|..." (older entries have no ":<rounds>")
+void autokol_notePetHeal(familiar fam, string result, int healed, int hitRounds)
+{
+	if(result == "" || !autokol_restoresHp(fam)) return;
+	string[int] kept;
+	string mine = "";
+	foreach i, e in autokol_lifeEntries("autokol_petHeal")
+	{
+		if(starts_with(e, fam + "=")) mine = substring(e, length(fam + "="));
+		else kept[count(kept)] = e;
+	}
+	string entry = healed + ":" + max(0, hitRounds - 1);
+	string[int] vals = split_string(mine == "" ? entry : mine + "," + entry, ",");
+	string out = "";
+	for(int i = max(0, count(vals) - 10); i < count(vals); i++) out += (out == "" ? "" : ",") + vals[i];
+	kept[count(kept)] = fam + "=" + out;
+	autokol_saveLifeEntries("autokol_petHeal", kept);
+}
+
+// The HP our HP-restoring familiar gives back in an average fight, from at least 5 recorded, or -1.
+float autokol_petHealPerFight()
+{
+	familiar fam = autokol_hpFamiliar();
+	if(fam == $familiar[none]) return -1;
+	foreach i, e in autokol_lifeEntries("autokol_petHeal")
+	{
+		if(!starts_with(e, fam + "=")) continue;
+		string[int] vals = split_string(substring(e, length(fam + "=")), ",");
+		if(count(vals) < 5) return -1;
+		int sum = 0;
+		foreach j, v in vals sum += split_string(v, ":")[0].to_int();
+		return sum.to_float() / count(vals);
+	}
+	return -1;
+}
+
+// The HP our HP-restoring familiar gives back for each round it gets (autokol_notePetHeal), from at least 3 recorded
+// fights that gave it a round, or -1.
+float autokol_petHealPerRound()
+{
+	familiar fam = autokol_hpFamiliar();
+	if(fam == $familiar[none]) return -1;
+	foreach i, e in autokol_lifeEntries("autokol_petHeal")
+	{
+		if(!starts_with(e, fam + "=")) continue;
+		int healed = 0;
+		int rounds = 0;
+		int fights = 0;
+		foreach j, v in split_string(substring(e, length(fam + "=")), ",")
+		{
+			string[int] f = split_string(v, ":");
+			if(count(f) < 2 || f[1].to_int() <= 0) continue;
+			healed += f[0].to_int();
+			rounds += f[1].to_int();
+			fights += 1;
+		}
+		return fights >= 3 ? healed.to_float() / rounds : -1;
+	}
+	return -1;
+}
+
+// How many rounds we hit a monster in, in an average fight there: the zone's record (autokol_oneHitResults) once it has
+// 3 fights, else our best attack's estimate against each monster (autokol_bestPerRound), 1 when that can't be told.
+float autokol_zoneHitsPerFight(location loc)
+{
+	string results = autokol_oneHitResults(loc);
+	if(length(results) >= 3)
+	{
+		int sum = 0;
+		for(int i = 0; i < length(results); i++) sum += max(1, char_at(results, i).to_int());
+		return sum.to_float() / length(results);
+	}
+	float hits = 0;
+	float share = 0;
+	foreach mob, rate in appearance_rates(loc, false)
+	{
+		if(mob == $monster[none] || rate <= 0) continue;
+		float perRound = autokol_bestPerRound(mob);
+		hits += rate / 100.0 * (perRound > 0 && monster_hp(mob) > 0 ? ceil(monster_hp(mob) / perRound) : 1);
+		share += rate / 100.0;
+	}
+	return share > 0 ? max(1.0, hits / share) : 1.0;
+}
+
+// The stall's rounds and item (autokol_stallCombat, below).
+int autokol_stallRounds = 14;
+
+item autokol_stallItem()
+{
+	foreach it in $items[seal tooth, spices]
+	{
+		if(item_amount(it) > 0) return it;
+	}
+	return $item[none];
+}
+
+// What our HP-restoring familiar gives back in a fight there: its heal a round (autokol_petHealPerRound) for each round
+// the monster lives through our attack (user, 2026-11-27: "multi hits would give regen pet a chance"; "score each zone
+// as heals per turn"), else its average a fight while the rounds aren't on record yet.
+float autokol_zonePetHeal(location loc)
+{
+	float perRound = autokol_petHealPerRound();
+	// where monsters miss, a stall item gives it the stall's rounds whatever our kill speed (autokol_stallCombat)
+	float rounds = max(0.0, autokol_zoneHitsPerFight(loc) - 1);
+	if(autokol_stallItem() != $item[none] && autokol_monstersMiss(loc)) rounds = max(rounds, autokol_stallRounds);
+	if(perRound >= 0) return perRound * rounds;
+	return max(0.0, autokol_petHealPerFight());
+}
+
+// A damage spell, which doesn't care about physical resistance.
+boolean autokol_haveDamageSpell()
+{
+	return auto_have_skill($skill[Saucestorm]) || auto_have_skill($skill[Saucegeyser]);
+}
+
+// The cheapest restore with a fixed amount of HP (hp true) or MP that an NPC sells us now, by Meat a point; none if no
+// NPC sells one. autokol_restoreAmount is what it restores.
+float autokol_restoreAmount = 0;
+item autokol_cheapestRestore(boolean hp)
+{
+	item best = $item[none];
+	float bestPer = 0;
+	autokol_restoreAmount = 0;
+	foreach name, m in __restoration_methods()
+	{
+		float amount = hp ? m.hp_restored : m.mp_restored;
+		string variable = hp ? m.restores_variable_hp : m.restores_variable_mp;
+		if(m.type != "item" || amount <= 0 || variable == __RESTORE_ALL || variable == __RESTORE_HALF
+			|| variable == __RESTORE_SCALING)
+		{
+			continue;
+		}
+		item it = name.to_item();
+		if(it == $item[none] || !auto_is_valid(it) || npc_price(it) <= 0)
+		{
+			continue;
+		}
+		float per = npc_price(it) / amount;
+		if(best == $item[none] || per < bestPer)
+		{
+			best = it;
+			bestPer = per;
+			autokol_restoreAmount = amount;
+		}
+	}
+	return best;
+}
+
+// Meat an HP (hp true) or MP costs from the cheapest restore with a fixed amount that an NPC sells us now, 0 if none.
+float autokol_meatPerRestored(boolean hp)
+{
+	item it = autokol_cheapestRestore(hp);
+	return it == $item[none] ? 0.0 : npc_price(it) / autokol_restoreAmount;
+}
+
+float autokol_meatPerHp()
+{
+	return autokol_meatPerRestored(true);
+}
+
+float autokol_meatPerMp()
+{
+	return autokol_meatPerRestored(false);
+}
+
+// HP lost a turn in a zone we can fight in at this HP with impunity, or -1 if it isn't one: no boss, and no single hit of
+// theirs can drop us. Each monster dies to one hit, or to two when an HP-restoring familiar gives back at least what they
+// hit for (user, 2026-11-23: "if a regen pet is available then 2 hit kills when no net damage is taken are allowed").
+// Kills are the better of what the zone has shown (at least 9 of its last 10 recorded fights, autokol_zoneKillShare) and
+// our best attack's estimate against each monster now (autokol_bestPerRound: its defence against our hit stat, with the
+// weapon on): gear and stats only raise our damage, so an old measurement mustn't hold a zone back once the estimate
+// clears it (user, 2026-11-20). A one-hit monster may still hit once before we act; a two-hit one twice, both before
+// the familiar's heal (autokol_petHealPerFight), which the caller counts as the turn's value. And a monster whose hits
+// cost us nothing (autokol_hitsCostNothing) costs nothing however long the fight, so long as the free weapon attack
+// kills it within 20 rounds (user, 2026-11-24: "farm zones extend to where we can adventure without cost (mp or hp) -
+// not just kill in two hits"); the fork's combat finishes such a monster with that attack (auto_cheapestKill), while
+// vanilla's may still spend MP on a skill. autokol_fightShare is the share of the last zone's turns that are fights,
+// where that familiar heals (declared above, with autokol_hpFarmHp).
+
+float autokol_lowHpFightCost(location loc, int hp)
+{
+	autokol_fightShare = 0;
+	boolean oneMeasured = autokol_zoneKillShare(loc, 1) >= 0.9;
+	boolean twoMeasured = autokol_zoneKillShare(loc, 2) >= 0.9;
+	float petHeal = -2;		// looked up only when a monster needs two hits
+	float cost = 0;
+	boolean anyFight = false;
+	foreach mob, rate in appearance_rates(loc, false)
+	{
+		if(mob == $monster[none] || rate <= 0)
+		{
+			continue;
+		}
+		if(mob.boss || expected_damage(mob) >= hp)
+		{
+			return -1;
+		}
+		// an attack doesn't kill what resists it, so the estimate counts only for monsters that don't, unless we have spells
+		float perRound = autokol_bestPerRound(mob);
+		boolean canDamage = perRound > 0 && monster_hp(mob) > 0 && (mob.physical_resistance < 30 || autokol_haveDamageSpell());
+		if(oneMeasured || (canDamage && monster_hp(mob) <= perRound))
+		{
+			cost += rate / 100.0 * expected_damage(mob);
+		}
+		else if((autokol_hitsCostNothing(loc, mob) || my_buffedstat($stat[Moxie]) >= monster_attack(mob) + 10)
+			&& autokol_freeAttackRounds(mob) > 0 && autokol_freeAttackRounds(mob) <= 20)
+		{
+			// a long fight, but a free one: its hits do nothing, or it misses us (out-Moxied by 10, as
+			// autokol_monstersMiss), and our free weapon attack finishes it within 20 of the 30 rounds
+		}
+		else
+		{
+			if(!twoMeasured && !(canDamage && monster_hp(mob) <= 2 * perRound)) return -1;
+			if(petHeal == -2) petHeal = autokol_petHealPerFight();
+			float hits = 2 * expected_damage(mob);
+			if(petHeal < 0 || hits > petHeal || hits >= hp) return -1;
+			cost += rate / 100.0 * hits;
+		}
+		autokol_fightShare += rate / 100.0;
+		anyFight = true;
+	}
+	return anyFight ? cost : -1;
+}
+
+// ---- Farmable zones (user, 2026-11-23: "it should include any farmable zone recalculated regularly to know what can be
+// farmed safely as stats and equipment improves. consider, later we will be farming the sea and its a generic problem,
+// not an initial fixed set") ----
+// Every zone KoLmafia knows is checked, at most once every 10 turns and again after a level: kept if we can adventure
+// there now and it could be fought with impunity at full HP (autokol_lowHpFightCost): it has fights, no boss, every
+// monster dies to one hit (or two, with an HP-restoring familiar that out-heals them) and none of their hits could drop us. Quest zones count like any other. Clan dungeons count
+// too, unless autokol_excludeClanDungeons is true (user, 2026-11-23: "you must not exclude clan dungeons unless a variable
+// is set to exclude them"), for an account the clan's rules keep out of them. Whether a zone is safe at our HP now,
+// passes autokol's gates, and pays, is decided when it's used.
+//   _autokol_farmZones = "<turn>:<level>|zone|zone|..."
+boolean[location] autokol_safeFarmZones()
+{
+	boolean[location] zones;
+	string stamp = my_turncount() + ":" + my_level();
+	string[int] cached = split_string(get_property("_autokol_farmZones"), "\\|");
+	string[int] at = split_string(cached[0], ":");
+	if(count(at) == 2 && at[1].to_int() == my_level() && my_turncount() - at[0].to_int() < 10)
+	{
+		foreach i, name in cached
+		{
+			if(i > 0 && name != "") zones[name.to_location()] = true;
+		}
+		return zones;
+	}
+	string out = stamp + "|";
+	boolean noClan = get_property("autokol_excludeClanDungeons").to_boolean();
+	foreach loc in $locations[]
+	{
+		if(!can_adventure(loc) || (noClan && (loc.zone == "Clan Basement" || loc.parent == "Clan Basement"))) continue;
+		if(autokol_lowHpFightCost(loc, my_maxhp()) < 0) continue;
+		zones[loc] = true;
+		out += loc + "|";
+	}
+	set_property("_autokol_farmZones", out);
+	string was = "";
+	foreach i, name in cached if(i > 0 && name != "") was += name + "|";
+	if(was != out.substring(length(stamp) + 1))
+	{
+		print("autokol: zones we can farm with impunity at full HP: " + (count(zones) == 0 ? "none" : out.substring(length(stamp) + 1)), "blue");
+	}
+	return zones;
+}
+
+// HP regen we can bring to a fight: an HP-restoring familiar (autokol_hpFamiliar), or HP regen from what we have on or
+// could put on (autokol_hpFarmTerms go in the maximizer on an HP-farming turn).
+boolean autokol_haveHpRegen()
+{
+	if(autokol_hpFamiliar() != $familiar[none] || numeric_modifier("HP Regen Min") > 0)
+	{
+		return true;
+	}
+	foreach it in get_inventory()
+	{
+		if(numeric_modifier(it, "HP Regen Min") > 0 && can_equip(it) && auto_is_valid(it)) return true;
+	}
+	return false;
+}
+
+// The pre-adventure heal stops at 75% (user, 2026-11-23: "the buy hp restores should only have come to 75%, leaving 30hp
+// short. it shouldnt have spent to 100%"). autoscend's pre-adventure script heals to full whenever HP is at or below 75%
+// (vanilla and the fork alike), so on 2026-11-23 a second rest was taken for the last 3 HP. Called by autokol_pre_adv.ash
+// just before it, this heals to one HP over 75%, so its check finds nothing to do: autoscend's own acquireHP first, with
+// its restore-failure abort off for the call (vanilla's _auto_ignoreRestoreFailureToday) since the Meat may not cover it,
+// then a paid rest while still at or under 75%, up to 3 (the fork's f8417bbd lesson: with no Meat and no free rest,
+// vanilla aborted the day at 2/38 HP). autokol_lowHpTask has already farmed instead where a regen method allows it, so a
+// rest here means there's no regen, no safe zone, or 3 farming turns in a row. Not on an HP-farming turn
+// (_auto_lowHpZone), where the point is not to spend. Max HP is the one before autoscend picks this turn's gear; gear that
+// raises it can still leave us under its 75%.
+//
+// The 75% is of the max HP the HP decision (autokol_lowHpDecide) saw this turn, so a gear change between the decision
+// and the heal can't turn "no heal needed" into a rest (2026-11-24: grimwiz decided at 364/460 HP that no heal was
+// needed, then an orchard task's gear raised max HP to 507 and the heal rested a turn for 17 HP; autoscend's own gear
+// for the fight gave 463). Off a decided turn (bedtime's free fights), the max HP now.
+int autokol_hpBase()
+{
+	string[int] f = split_string(get_property("_autokol_lowHpMaxHp"), ":");
+	if(count(f) == 2 && f[0].to_int() == my_turncount()) return f[1].to_int();
+	return my_maxhp();
+}
+
+void autokol_healToThreshold()
+{
+	int goal = min(my_maxhp(), floor(autokol_hpBase() * 0.75) + 1);
+	if(autokol_inTower() || my_hp() >= goal || get_property("_auto_lowHpZone") == my_location() + "@" + my_turncount())
+	{
+		return;
+	}
+	string ignore = get_property("_auto_ignoreRestoreFailureToday");
+	set_property("_auto_ignoreRestoreFailureToday", true);
+	acquireHP(goal);
+	set_property("_auto_ignoreRestoreFailureToday", ignore);
+	// acquireHP counts a goal under max HP as met at 95% of it and returns without healing, so only a shortfall below that
+	// means nothing affordable was left: within it, no rest (2026-11-24: grimwiz at 364/507 HP, goal 381, rested a turn
+	// with 13,000 Meat on hand; autogrim at 88/122, goal 92, the same).
+	for(int rests = 0; rests < 3 && my_hp() < goal * 0.95 && my_adventures() > 0 && have_effect($effect[Beaten Up]) == 0; rests++)
+	{
+		int before = get_property("timesRested").to_int();
+		print("autokol: at " + my_hp() + "/" + my_maxhp() + " HP with nothing affordable left to heal, so resting.", "blue");
+		doRest();
+		if(get_property("timesRested").to_int() <= before) break;
+	}
+}
+
+// The decision is made once a loop, near the start of autokol_doTasks (autokol_lowHpDecide), and the HP heal to 75% made
+// there too when it isn't to farm: autoscend calls its pre-adventure script directly for some fights (autoAdvBypass: the
+// science tent's free fight at bedtime on 2026-11-23), which skips autokol_pre_adv.ash and healed to full. The farm
+// itself is a task (autokol_lowHpTask), after the autokol tasks ahead of it.
+location autokol_lowHpPick = $location[none];
+string autokol_lowHpNote = "";
+
+boolean autokol_lowHpDecide()
+{
+	autokol_lowHpPick = $location[none];
+	autokol_lowHpNote = "";
+	set_property("_autokol_lowHpMaxHp", my_turncount() + ":" + my_maxhp());	// the heal's 75% is of this (autokol_hpBase)
+	// After autoscend stopped for want of a restore (autokol_noteRestoreFailure): farm until full, whatever the usual
+	// tests say: the best Meat zone where monsters miss us (autokol_hpFarmZone; user, 2026-11-26: "farming for hp should
+	// be in zones where monsters miss"), else the best farm location (user, same day: "it should farm in the best farm
+	// location not the safest"): the upgrade check's farm target when it's open, else where the Meat or experience step
+	// would go (autokol_fallbackZone, which always has one: the easiest open zone, or the Noob Cave). autokol_lowHpTask marks it an
+	// HP-farming turn, so the pre-adventure script adds the regen terms (autokol_addZoneRegen) and brings the regen pet
+	// (autokol_lowHpFamiliar; the Mosquito, from the larva quest, if nothing better).
+	if(get_property("_autokol_hpFarmToFull").to_boolean())
+	{
+		if(my_hp() >= my_maxhp() || autokol_inTower())
+		{
+			remove_property("_autokol_hpFarmToFull");
+		}
+		else
+		{
+			// only where we can't be hit (autokol_hpFarmZone; user, 2026-11-28: "hp farming must be a zone where you cant
+			// be hit"): with no such zone there's no HP farm, and the heal to 75% rests (autokol_healToThreshold)
+			location pick = autokol_hpFarmZone();
+			if(pick == $location[none])
+			{
+				print("autokol: at " + my_hp() + "/" + my_maxhp() + " HP after autoscend found no restore it would use, but no zone we "
+					+ "can farm is one where monsters can't hit us, so no HP farm.", "blue");
+				remove_property("_autokol_hpFarmToFull");
+				return false;
+			}
+			autokol_lowHpPick = pick;
+			autokol_lowHpNote = "autokol: at " + my_hp() + "/" + my_maxhp() + " HP after autoscend found no restore it would use, "
+				+ "farming HP in " + pick + ", where monsters can't hit us, with regen gear and the regen pet until we're full.";
+			return true;
+		}
+	}
+	if(autokol_inTower() || my_hp() > my_maxhp() * 0.75 || have_effect($effect[Beaten Up]) > 0 || haveFreeRestAvailable())
+	{
+		return false;		// the pre-adventure script won't heal (it does at 75%), or a free rest heals for nothing
+	}
+	// No limit on farming turns in a row: the "three" of 2026-11-23 was meant for the tent's paid rests (user, 2026-11-26:
+	// "remove the cap, i dont think i meant that in context... tent rests were the ones capped"), which
+	// autokol_healToThreshold still caps at 3.
+	float restHp = autokol_restHp();
+	float meatPerHp = autokol_meatPerHp();		// 0 if no NPC sells an HP restore: the Meat buys no HP
+	boolean pet = autokol_hpFamiliar() != $familiar[none];
+	location best = autokol_hpFarmZone();		// where we can't be hit, by HP a turn (autokol_hpFarmHp)
+	float bestHp = best == $location[none] ? 0.0 : autokol_hpFarmHp(best);		// sets autokol_fightShare for best
+	float bestPetHp = best == $location[none] || !pet ? 0.0 : autokol_zonePetHeal(best) * autokol_fightShare;
+	// A farming turn also gives Meat and experience, so its HP counts autokol_farmBias times (default 3) against a rest's,
+	// the same bias as farming over buying in autokol_upgrade (user, 2026-11-19: "factor a 2x benefit to farming, it
+	// gives meat and xp. maybe 3x or 4x"; 2026-11-23: "remember the factor of 3 preference over farming").
+	// Where the Meat on hand can't buy back to 75%, the heal would end in a paid rest: with a regen method, farm instead
+	// (user, 2026-11-23: "only a paid rest if there is no regen method").
+	float bias = get_property("autokol_farmBias") == "" ? 3.0 : get_property("autokol_farmBias").to_float();
+	int gap = floor(my_maxhp() * 0.75) + 1 - my_hp();
+	boolean shortOfMeat = meatPerHp <= 0 || (my_meat() - meatReserve()) / meatPerHp < gap;
+	boolean regen = autokol_haveHpRegen();
+	if(best == $location[none] || (bestHp * bias < restHp && !(shortOfMeat && regen)))
+	{
+		return false;
+	}
+	string why = bestHp * bias >= restHp ? "farming HP before buying it" : "short of Meat for the " + gap + " HP to 75% and we have regen, so farming HP rather than resting";
+	autokol_lowHpPick = best;
+	autokol_lowHpNote = ("autokol: at " + my_hp() + "/" + my_maxhp() + " HP with " + my_meat() + " Meat, " + why + ": a turn in " + best
+		+ ", where monsters can't hit us, heals about " + round(bestHp) + " HP ("
+		+ (pet ? round(bestPetHp) + " from " + autokol_hpFamiliar() + "'s heal, " : "") + round(autokol_hpRegenPerTurn())
+		+ " regen), counted " + to_string(bias, "%.1f") + " times for the farm, against " + round(restHp)
+		+ " HP for a turn's rest, so adventuring there without healing.");
+	return true;
+}
+
+// The HP an HP-farming turn farms to: full after a restore failure, else one over 75%, both of the max HP the HP decision
+// saw (autokol_hpBase), never over the max HP the farm's gear gives. Of the max HP now, the farm's gear moved the target
+// under us: on 2026-11-28 grimwiz decided at 341/532 HP and the regen gear made it 341/354, and at 392/537 and then
+// 392/514, both over 75%, so the stall (autokol_stallCombat) stopped at once (user, 2026-11-28: "trace why hp farming
+// sometimes didnt work").
+int autokol_hpFarmTarget()
+{
+	int base = autokol_hpBase();
+	int target = get_property("_autokol_hpFarmToFull").to_boolean() ? base : floor(base * 0.75) + 1;
+	return min(my_maxhp(), target);
+}
+
+// Restores bought with the Meat gained since this stretch of HP farming began (Meat on hand over startMeat, so what was
+// already bought comes off it), the cheapest an NPC sells, each only if it fits under the HP we farm to: full after a
+// restore failure, else one over the 75% the pre-adventure heal works to.
+void autokol_buyFarmedHp(int startMeat)
+{
+	item r = autokol_cheapestRestore(true);
+	if(r == $item[none]) return;
+	float amount = autokol_restoreAmount;
+	int price = npc_price(r);
+	int target = autokol_hpFarmTarget();
+	int bought = 0;
+	while(my_meat() - startMeat >= price && my_hp() + amount <= target && bought < 50)
+	{
+		if(item_amount(r) == 0 && !buy(1, r)) break;
+		if(!use(1, r)) break;
+		bought += 1;
+	}
+	if(bought > 0)
+	{
+		print("autokol: " + bought + " " + r + " bought with the Meat this HP farming has made (" + (my_meat() - startMeat + bought * price)
+			+ " since it began), now " + my_hp() + "/" + my_maxhp() + " HP.", "blue");
+	}
+}
+
+// ---- Stalling HP-farm fights for the pet (user, 2026-11-27: "build it") ----
+// A pet heals only in rounds the monster lives through, and where monsters miss us we kill in one hit, so it got none:
+// Pet Cheezling's last 10 fights healed 0, 14, 0, 22, 21, 0, 0, 0, 0, 0. On an HP-farming turn autokol fights with its
+// own filter (autokol_stallCombat): a combat-reusable item that does about 1 damage (a seal tooth, or spices) each round
+// while the pet heals, then autoscend's own combat (auto_combatHandler) to finish. It kills at once, so a fight never
+// runs long enough to lose (user: "dont let the combat go so long that we lose"), when:
+//   - the monster can hit us (our Moxie under its attack + 10, as autokol_monstersMiss), or is a boss
+//   - the HP lost this fight isn't under 20% of what this fight has healed (minor hits are ignored)
+//   - the stall has had autokol_stallRounds rounds (14, so the kill comes by round 15 of the 30)
+//   - HP is at the farm's target (autokol_hpFarmTarget: full after a restore failure, else one over 75%, of the
+//     decision's max HP)
+//   - the familiar out isn't one that heals HP, or there's no stall item
+// A seal tooth from the Hermit, once a day if none is held: KoLmafia trades a worthless item for it, and buys the
+// Hermit permit and the worthless item if it has to (a few hundred Meat at most).
+item autokol_getStallItem()
+{
+	item it = autokol_stallItem();
+	if(it != $item[none] || get_property("_autokol_stallItemTried").to_boolean() || my_meat() < 1000) return it;
+	set_property("_autokol_stallItemTried", true);
+	retrieve_item(1, $item[seal tooth]);
+	return autokol_stallItem();
+}
+
+
+string autokol_stallCombat(int round, monster enemy, string text)
+{
+	if(round == 0)
+	{
+		set_property("_autokol_stallHp", my_hp());		// HP at the last round
+		set_property("_autokol_stallHealed", 0);
+		set_property("_autokol_stallLost", 0);
+		remove_property("_autokol_stallDone");
+	}
+	// The HP gained and lost in this fight, round by round. Minor hits are ignored (user, 2026-11-28: "some creatures
+	// have minor aoe damage, if its less than 20% of the healing received in that fight from regen then ignore it"): the
+	// HP lost this fight against what this fight has healed so far. With nothing healed yet, any loss stops the stall.
+	int change = my_hp() - get_property("_autokol_stallHp").to_int();
+	int healed = get_property("_autokol_stallHealed").to_int() + max(0, change);
+	int lost = get_property("_autokol_stallLost").to_int() + max(0, -change);
+	set_property("_autokol_stallHp", my_hp());
+	set_property("_autokol_stallHealed", healed);
+	set_property("_autokol_stallLost", lost);
+	item tooth = autokol_stallItem();
+	boolean stall = !get_property("_autokol_stallDone").to_boolean() && tooth != $item[none] && !enemy.boss
+		&& autokol_restoresHp(my_familiar()) && round < autokol_stallRounds
+		&& my_buffedstat($stat[Moxie]) >= monster_attack() + 10
+		&& (lost == 0 || lost < 0.2 * healed) && my_hp() < autokol_hpFarmTarget();
+	if(stall)
+	{
+		set_property("_autokol_stalledFight", true);		// its rounds aren't our kill speed (autokol_betweenTurns)
+		if(round == 0) auto_combatInitialize(round, enemy, text);		// what autoscend resets for a new fight
+		return "item " + tooth;
+	}
+	set_property("_autokol_stallDone", true);		// once it kills, it keeps killing
+	return auto_combatHandler(round, enemy, text);
+}
+
+boolean autokol_lowHpTask()
+{
+	location best = autokol_lowHpPick;
+	if(best == $location[none])
+	{
+		return false;
+	}
+	autokol_lowHpPick = $location[none];
+	print(autokol_lowHpNote, "blue");
+	set_property("_auto_lowHpZone", best + "@" + my_turncount());
+	if(autokol_hpFamiliar() != $familiar[none]) set_property("_autokol_hpPetTurn", my_turncount() + "@" + best);
+	// The Meat this stretch of HP farming has made buys restores as it comes in (user, 2026-11-26: "the meat gained whilst
+	// farming hp into hp whilst the farming happens (ensuring no over-healing)"; "measure against meat gained since
+	// starting to hp farm - it may take multiple turns to make as much money as one restore item"). _autokol_hpFarmBase
+	// is "<turn>:<Meat>": the turn the last farming turn ended on and the Meat on hand when the stretch began; a stretch
+	// carries on while each farming turn follows the last.
+	string[int] base = split_string(get_property("_autokol_hpFarmBase"), ":");
+	int startMeat = (count(base) == 2 && base[0].to_int() == my_turncount()) ? base[1].to_int() : my_meat();
+	// autoscend's after-fight heal finds nothing to use at this HP (no Meat over its reserve, no free rest) and aborts
+	// with a restore failure, which cost a restart on each of autogrim's farming turns on 2026-11-27. A farming turn is
+	// the heal, so its own override is on for the turn (user, 2026-11-27: "set _auto_ignoreRestoreFailureToday when hp
+	// farming"), as for autokol_healToThreshold's call.
+	string ignore = get_property("_auto_ignoreRestoreFailureToday");
+	set_property("_auto_ignoreRestoreFailureToday", true);
+	boolean done = false;
+	// the pet's heal comes in the rounds the stall gives it (autokol_stallCombat), where there's a pet and a stall item
+	string combat = autokol_hpFamiliar() != $familiar[none] && autokol_getStallItem() != $item[none] ? "autokol_stallCombat" : "";
+	try
+	{
+		done = autokol_fallbackAdventure(best, combat);
+	}
+	finally
+	{
+		set_property("_auto_ignoreRestoreFailureToday", ignore);
+	}
+	set_property("_autokol_hpFarmBase", my_turncount() + ":" + startMeat);
+	autokol_buyFarmedHp(startMeat);
+	return done;
+}
+
+// ---- autokol's own tasks, ahead of autoscend's quests ----
+// A farm target autokol's upgrade check marks as first (auto_farmFirst, with auto_farmZone and auto_farmItem): the
+// parts of a better dwelling (user, 2026-11-21: "Farming house instead of resting seems the priority"). The fallback
+// marker lets autokol_choice.ash take the farm's non-combat pick there.
+boolean autokol_farmFirstTask()
+{
+	if(!get_property("auto_farmFirst").to_boolean() || !autokol_farmTargetOpen() || have_effect($effect[Beaten Up]) > 0)
+	{
+		return false;
+	}
+	location zone = get_property("auto_farmZone").to_location();
+	item want = get_property("auto_farmItem").to_item();
+	// Where no monster there can take more than a third of our HP in a hit, go in without healing first: the farm is
+	// what saves the rests. The fork's pre-adventure script honours _auto_lowHpZone; vanilla heals as usual.
+	boolean safe = true;
+	foreach mob, rate in appearance_rates(zone, false)
+	{
+		if(mob != $monster[none] && rate > 0 && expected_damage(mob) * 3 > my_hp()) safe = false;
+	}
+	print("autokol: farming " + want + " in " + zone + " before the quests" + (safe ? ", without healing first" : "") + ".", "blue");
+	if(safe) set_property("_auto_lowHpZone", zone + "@" + my_turncount());
+	return autokol_fallbackAdventure(zone);
+}
+
+// Hagnk's emptied as soon as Ronin ends (autokol_emptyStorageWhenFree): no turn, so the loop goes on.
+boolean autokol_emptyStorageTask()
+{
+	autokol_emptyStorageWhenFree();
+	return false;
+}
+
+// A finished side quest's reward costs no turn, so collect it every loop, whatever else is going on.
+boolean autokol_sideQuestHandInsTask()
+{
+	autokol_sideQuestHandIns();
+	return false;
+}
+
+// ---- In-run Nemesis (user, 2026-11-22: "move in-run nemesis to autokol"; from the grimwiz fork: 657c8692, 6db5da58,
+// 68b08d25, 5227c5ad, bff0edd3) ----
+// Vanilla has LX_NemesisQuest (guild unlock and the epic weapon) but no task calls it. autokol runs autokol_nemesisTask
+// where the fork's task order had it, straight after LX_guildUnlock (autokol_tasksAfter). The setting keeps the fork's
+// name, auto_nemesisInRun, so a character that had it on still does.
+// With auto_nemesisInRun, finish the Legendary Epic Weapon and the Nemesis Cave during the run. Beating your
+// Nemesis in the cave starts the four assassins, who then turn up as wandering monsters (as your unbuffed
+// mainstat reaches 45, 60, 75 and 90) while the run carries on. The last one drops the volcano map, so by
+// the time the King is freed only the volcano island is left for aftercore (and its Instant Karma).
+boolean autokol_nemesisInRun()
+{
+	return get_property("auto_nemesisInRun").to_boolean() && isGuildClass();
+}
+
+void autokol_nemesisVisitGuild()
+{
+	visit_url("guild.php?place=scg");
+	visit_url("guild.php?place=scg");	// the quest only advances on the second visit
+	cli_execute("refresh quests");
+}
+
+// clown gear in the order to pull it: 50s first (a clown wig and a clownskin harness is the usual pair), the
+// 75 bow tie for when there's no shirt, then the 25s
+static item[int] autokol_nemesisClownGear = {
+	$item[clown wig], $item[clownskin harness], $item[polka-dot bow tie], $item[clown whip], $item[balloon sword],
+	$item[clownskin buckler], $item[clownskin belt], $item[big red clown nose], $item[clown shoes],
+	$item[balloon helmet], $item[foolscap fool's cap], $item[bloody clown pants]
+};
+
+// the Clowniness you could wear from what you hold: the best item per slot, up to three accessories,
+// a shirt only with Torso Awareness
+int autokol_nemesisWearableClowniness()
+{
+	int[slot] best;
+	int[int] accessories;
+	foreach i, it in autokol_nemesisClownGear
+	{
+		if (available_amount(it) == 0 || !can_equip(it))
+		{
+			continue;
+		}
+		slot s = it.to_slot();
+		if (s == $slot[shirt] && !hasTorso())
+		{
+			continue;
+		}
+		int clown = numeric_modifier(it, "Clowniness").to_int();
+		if (s == $slot[acc1])
+		{
+			for copy from 1 to min(3, available_amount(it))
+			{
+				accessories[count(accessories)] = clown;
+			}
+			continue;
+		}
+		best[s] = max(best[s], clown);
+	}
+	int total = 0;
+	foreach s, clown in best
+	{
+		total += clown;
+	}
+	sort accessories by -value;
+	foreach i, clown in accessories
+	{
+		if (i < 3)
+		{
+			total += clown;
+		}
+	}
+	return total;
+}
+
+// pull the fewest clown items needed for the 100 Clowniness Beelzebozo wants
+boolean autokol_nemesisGetClowniness()
+{
+	foreach i, it in autokol_nemesisClownGear
+	{
+		if (autokol_nemesisWearableClowniness() >= 100)
+		{
+			return true;
+		}
+		if (it == $item[clownskin harness] && !hasTorso())
+		{
+			continue;
+		}
+		if (available_amount(it) == 0 && storage_amount(it) > 0)
+		{
+			pullXWhenHaveY(it, 1, 0);
+		}
+	}
+	return autokol_nemesisWearableClowniness() >= 100;
+}
+
+boolean autokol_nemesisLegendaryEpicWeapon(int status)
+{
+	item lew = epicWeapons[my_class()];
+	if (status == 5)	// defeat Beelzebozo in the Fun House, which needs 100 Clowniness
+	{
+		if (!autokol_nemesisGetClowniness())
+		{
+			// the Clownlord's door is a superlikely, so -combat doesn't help; item drop finds the clown gear sooner
+			auto_log_info("Nemesis: only " + autokol_nemesisWearableClowniness() + " Clowniness to wear; looking for clown gear in the Fun House.", "blue");
+			addToMaximize("50item 300max");
+		}
+		auto_log_info("Nemesis: hunting the Clownlord Beelzebozo for the Legendary Epic Weapon's missing piece.", "blue");
+		addToMaximize("100clowniness 100max");
+		return autoAdv($location[The "Fun" House]);
+	}
+	if (status == 6 || status == 8)
+	{
+		autokol_nemesisVisitGuild();
+		return true;
+	}
+	if (status == 7)	// meatsmith the two halves together (KoLmafia buys the tenderizing hammer)
+	{
+		if (!retrieve_item(1, lew))
+		{
+			auto_log_warning("Nemesis: couldn't meatsmith the " + lew + "; skipping the in-run nemesis quest.", "red");
+			set_property("auto_nemesisInRun", false);
+			return false;
+		}
+		return true;
+	}
+	return false;
+}
+
+boolean autokol_nemesisCave(int status)
+{
+	// the cave quest is offered at 23 base mainstat; its mushrooms and your Nemesis are best met from level 8
+	if (my_level() < 8 || my_basestat(my_primestat()) < 25 || get_property("_auto_nemesisCaveBlocked").to_boolean())
+	{
+		return false;
+	}
+	if (status == 9)
+	{
+		autokol_nemesisVisitGuild();
+		return internalQuestStatus("questG04Nemesis") > 9;
+	}
+	if (status == 10 || status == 11)	// the door opens to your class's guild skill
+	{
+		skill[class] doorSkill = {
+			$class[Seal Clubber] : $skill[Wrath of the Wolverine],
+			$class[Turtle Tamer] : $skill[Amphibian Sympathy],
+			$class[Pastamancer] : $skill[Entangling Noodles],
+			$class[Sauceror] : $skill[Stream of Sauce],
+			$class[Disco Bandit] : $skill[Disco State of Mind],
+			$class[Accordion Thief] : $skill[Accordion Bash]
+		};
+		string[class] doorText = {
+			$class[Seal Clubber] : "Freak",
+			$class[Turtle Tamer] : "Sympathize",
+			$class[Pastamancer] : "Entangle",
+			$class[Sauceror] : "Shoot",
+			$class[Disco Bandit] : "Focus",
+			$class[Accordion Thief] : "Bash"
+		};
+		skill sk = doorSkill[my_class()];
+		if (!have_skill(sk))
+		{
+			auto_log_info("Nemesis: buying " + sk + " from the guild to open the cave door.", "blue");
+			visit_url("guild.php?action=buyskill&skillid=" + (sk.to_int() % 1000));
+			if (!have_skill(sk))
+			{
+				auto_log_warning("Nemesis: couldn't buy " + sk + " (meat?); the cave waits.", "red");
+				return false;
+			}
+		}
+		// Opening the door is a two-page choice: the class option ("Freak the hell out..."), then "Enter the doorway."
+		// Run 99 stopped after the first page and sat on the second, so keep choosing until the chain ends. Visiting
+		// the door while that page is pending just shows it again, which also resumes a half-finished entry.
+		visit_url("place.php?whichplace=mountains&action=mts_caveblocked");
+		for (int page = 0; page < 4; page++)
+		{
+			int pick = 0;
+			foreach option, text in available_choice_options()
+			{
+				if (text.contains_text(doorText[my_class()]) || text.contains_text("Enter the doorway"))
+				{
+					pick = option;
+					break;
+				}
+			}
+			if (pick == 0)
+			{
+				break;
+			}
+			run_choice(pick);
+		}
+		cli_execute("refresh quests");
+		if (internalQuestStatus("questG04Nemesis") > status)
+		{
+			return true;
+		}
+		// Mafia sets step 11 on seeing the door and step 12 only once you're inside, so an open door still reads as
+		// 11 (and offers no choice any more). Go on to the Fungal Nethers: adventuring there gets us inside.
+		status = 12;
+	}
+	if (status >= 12 && status <= 14)	// six fizzing spore pods from the Fungal Nethers blow up the rubble
+	{
+		if (item_amount($item[fizzing spore pod]) < 6)
+		{
+			// we're well over-powered here by now, so trade fighting power for item drop: the angry mushroom guy's 70%
+			// spore pod drop caps at +43%. The fork also sniffed him and banished the other mushroom guy; vanilla's monster data can't be added to.
+			auto_log_info("Nemesis: collecting fizzing spore pods (" + item_amount($item[fizzing spore pod]) + "/6).", "blue");
+			provideItem(50, $location[The Fungal Nethers], true);
+			addToMaximize("100item 50max");
+			if (autoAdv($location[The Fungal Nethers]))
+			{
+				return true;
+			}
+			// never report success without a turn or a quest step, or the task list repeats this forever
+			auto_log_warning("Nemesis: couldn't get into the Fungal Nethers; leaving the cave until tomorrow.", "red");
+			set_property("_auto_nemesisCaveBlocked", true);
+			return false;
+		}
+		visit_url("place.php?whichplace=nemesiscave&action=nmcave_rubble");
+		run_choice(1);
+		cli_execute("refresh quests");
+		return true;
+	}
+	if (status == 15)
+	{
+		auto_log_info("Nemesis: fighting your Nemesis in the cave.", "blue");
+		return autoAdvBypass("place.php?whichplace=nemesiscave&action=nmcave_boss");
+	}
+	if (status == 16)
+	{
+		autokol_nemesisVisitGuild();	// the assassins start after this
+		return true;
+	}
+	return false;
+}
+
+boolean autokol_nemesisTask()
+{
+	if(!autokol_nemesisInRun())
+	{
+		return false;
+	}
+	if(LX_NemesisQuest())	// vanilla's: the guild unlock, then the epic weapon
+	{
+		return true;
+	}
+	int status = internalQuestStatus("questG04Nemesis");
+	if (status < 5 || status > 16)
+	{
+		return false;	// not started, or the assassins are already on their way (they find you as wanderers)
+	}
+	return autokol_nemesisLegendaryEpicWeapon(status) || autokol_nemesisCave(status);
+}
+
+// ---- The Order of the Silver Wossname: the island war won with both armies dead ----
+// User, 2026-11-26: "if the island is killed with both sides dead it gives a better reward. if that reward has not been
+// collected then that is an override goal compared to autoscend just wanting to finish asap"; "not collected means ever".
+// The wiki's rules: exactly 999 of each army must die, then a Battlefield adventure in either war outfit brings The Last
+// Stand against that side's boss, and a flaregun used in that fight earns the Wossname (without one it's the usual
+// medal); then the council. A side pushed past 999 loses it. A Battlefield fight kills 2^n, n being the sidequests done
+// for the side whose outfit is worn.
+// autokol plays one side at a time: autoscend's own side first, then auto_hippyInstead flipped, and autoscend's sidequest
+// and outfit code follows that setting, so it does the second side's quests in the second outfit. Each side does only
+// its own three sidequests (the frat boys' Arena, Junkyard and Lighthouse; the hippies' Orchard, Nuns and Farm), so the
+// second side still has three to speed its 999. Before a sidequest task runs, the kills must be ones that land exactly
+// on 999 at the faster rate; one Battlefield fight at the current rate always gets there. autokol fights the
+// Battlefield itself (no Stuffing Fluffer, which kills 36-46 of both sides at random) and stops each side at 999.
+
+// ---- Hagnk's ----
+
+// In Ronin: a pull is limited and Hagnk's purchases need one. pulls_remaining() is -1 without a limit (out of Ronin, or
+// an account that has never ascended, which reports can_interact() false all the same) and 0 in hardcore.
+boolean inRonin()
+{
+	return !can_interact() && pulls_remaining() >= 0 && !in_hardcore();
+}
+
+// What Hagnk's can give a plan of an item today. In Ronin that's one of each item a day (KoL's daily limit since 2022),
+// and none once it's been pulled today (vanilla's pulledToday, as the pearl pull uses): on 2026-11-26 grimwiz's plans
+// for 100 handfuls of sand (a Sandcastle) and 8 snailmail bits (a snailmail hauberk) each got one and failed.
+int autokol_pullableToday(item it)
+{
+	if(in_hardcore()) return 0;
+	if(!inRonin()) return storage_amount(it);
+	return pulledToday(it) ? 0 : min(1, storage_amount(it));
+}
+
+// Hold one of an item, taking it from Hagnk's if need be; false if it can't come today (in Ronin a pull, one of each
+// item a day: autokol_pullableToday).
+boolean autokol_fromHagnks(item it)
+{
+	if(item_amount(it) > 0) return true;
+	if(autokol_pullableToday(it) == 0 || (inRonin() && pulls_remaining() == 0)) return false;
+	return pullXWhenHaveY(it, 1, 0) && item_amount(it) > 0;
+}
+
+boolean autokol_wossnameOwned()
+{
+	item w = $item[Order of the Silver Wossname];
+	return get_property("autokol_wossnameCollected").to_boolean() || item_amount(w) + equipped_amount(w) + closet_amount(w)
+		+ storage_amount(w) + display_amount(w) > 0;
+}
+
+string autokol_wossnameEnemyProp(string side)
+{
+	return side == "hippy" ? "fratboysDefeated" : "hippiesDefeated";
+}
+
+string autokol_wossnameOtherSide(string side)
+{
+	return side == "hippy" ? "fratboy" : "hippy";
+}
+
+// The chance is gone for this ascension (a side past 999, or a part we can't get): the war goes back to autoscend.
+void autokol_wossnameGiveUp(string why)
+{
+	set_property("autokol_wossnameGaveUp", my_ascensions());
+	print("autokol: giving up on the Order of the Silver Wossname this ascension: " + why
+		+ ". The war is autoscend's again.", "red");
+}
+
+boolean autokol_wossnameOn()
+{
+	if(autokol_inTower() || autokol_wossnameOwned()) return false;
+	if(get_property("autokol_wossnameGaveUp").to_int() == my_ascensions()) return false;
+	// paths whose war autoscend plays its own way (Low Key Summer's task calls the sidequests directly, past the gate),
+	// and Sneaky Pete's rocket launcher (+3 kills a fight breaks the sums)
+	if(in_koe() || in_pokefam() || in_lowkeysummer() || get_property("peteMotorbikeCowling") == "Rocket Launcher") return false;
+	int status = internalQuestStatus("questL12War");
+	if(status > 1) return false;
+	if(status == 1)
+	{
+		foreach side in $strings[fratboy, hippy]
+		{
+			int kills = get_property(autokol_wossnameEnemyProp(side)).to_int();
+			if(kills > 999)
+			{
+				autokol_wossnameGiveUp(kills + " " + (side == "hippy" ? "frat boys" : "hippies") + " are dead");
+				return false;
+			}
+		}
+	}
+	return true;
+}
+
+// The side each war sidequest task belongs to: a side only does its own three.
+string autokol_wossnameQuestSide(string task)
+{
+	switch(task)
+	{
+	case "L12_flyerFinish":
+	case "L12_flyerBackup":
+	case "L12_lastDitchFlyer":
+	case "L12_gremlins":
+	case "L12_Gremlins":
+	case "L12_sonofaPrefix":
+	case "L12_sonofaBeach":
+	case "L12_sonofaFinish":
+		return "fratboy";
+	case "L12_filthworms":
+	case "L12_orchardFinalize":
+	case "L12_themtharHills":
+	case "L12_farm":
+		return "hippy";
+	}
+	return "";
+}
+
+// The sidequest a task works on, as KoLmafia's sidequest<name>Completed names it.
+string autokol_wossnameQuestName(string task)
+{
+	if(task.contains_text("flyer") || task.contains_text("Flyer")) return "Arena";
+	if(task.contains_text("remlins")) return "Junkyard";
+	if(task.contains_text("sonofa")) return "Lighthouse";
+	if(task == "L12_filthworms" || task == "L12_orchardFinalize") return "Orchard";
+	if(task == "L12_themtharHills") return "Nuns";
+	if(task == "L12_farm") return "Farm";
+	return "";
+}
+
+// A sidequest of the side we're on that autoscend plans and hasn't done yet. Its Battlefield fights wait for it, as
+// autoscend's L12_clearBattlefield waits for its planned sidequests, so they're fought at the faster rate: the fastest
+// way is a fight before each of the three quests (1, 2 and 4 kills) and then 124 at 8 (user, 2026-11-26: "one fight
+// with no quests, then one after one quest, then one after two quests, then finish after three quests").
+boolean autokol_wossnameQuestPending()
+{
+	string side = auto_warSide();
+	WarPlan plan = auto_bestWarPlan();
+	boolean[string] planned;
+	if(side == "hippy")
+	{
+		planned["Orchard"] = plan.do_orchard;
+		planned["Nuns"] = plan.do_nuns;
+		planned["Farm"] = plan.do_farm;
+	}
+	else
+	{
+		planned["Arena"] = plan.do_arena;
+		planned["Junkyard"] = plan.do_junkyard;
+		planned["Lighthouse"] = plan.do_lighthouse;
+	}
+	foreach quest, want in planned
+	{
+		if(want && get_property("sidequest" + quest + "Completed") == "none") return true;
+	}
+	return false;
+}
+
+// A war outfit's pieces, as autokol_getSet takes them ("|" between names).
+string autokol_outfitItems(string side)
+{
+	return side == "hippy" ? "reinforced beaded headband|bullet-proof corduroys|round purple sunglasses"
+		: "beer helmet|distressed denim pants|bejeweled pledge pin";
+}
+
+// Whether every item of a set (names separated by "|") is held: in inventory or worn.
+boolean autokol_setHeld(string items)
+{
+	foreach i, name in split_string(items, "\\|")
+	{
+		item it = name.to_item();
+		if(item_amount(it) + equipped_amount(it) == 0) return false;
+	}
+	return true;
+}
+
+// The Wossname's outfit and flaregun come through autokol_getSet (autokol_upgrade.ash: bought once Meat covers what's
+// missing, farmed for until then), called by name since this file is also imported without that one. True when this
+// turn went to it; false when the set is held, or when it can't be had today (setHeld says which, and
+// autokol_setWaitsForPulls whether tomorrow's pulls can get it).
+boolean autokol_wossnameSet(string items, string what)
+{
+	if(autokol_setHeld(items)) return false;
+	string getSet = "autokol_getSet";
+	return call boolean getSet(items, what);
+}
+
+// Whether autokol_getSet left this set for tomorrow's pulls (today's are used up): not a reason to give up on it.
+boolean autokol_setWaitsForPulls(string what)
+{
+	return get_property("_autokol_setWaitsForPulls") == what;
+}
+
+location autokol_wossnameBattlefield()
+{
+	return auto_warSide() == "hippy" ? $location[The Battlefield (Hippy Uniform)] : $location[The Battlefield (Frat Uniform)];
+}
+
+// The boss fight at The Last Stand: the flaregun first, then autoscend's own combat.
+string autokol_wossnameCombat(int round, monster enemy, string text)
+{
+	if($monsters[The Big Wisniewski, The Man] contains enemy && item_amount($item[flaregun]) > 0
+		&& get_property("_autokol_flaregunTurn") != my_turncount().to_string())
+	{
+		set_property("_autokol_flaregunTurn", my_turncount());
+		return "item flaregun";
+	}
+	return auto_combatHandler(round, enemy, text);
+}
+
+// One Battlefield fight for the side we're on, unless it would push that side past 999.
+boolean autokol_wossnameFight()
+{
+	string side = auto_warSide();
+	int kills = get_property(autokol_wossnameEnemyProp(side)).to_int();
+	int step = auto_warKillsPerBattle();
+	if(kills + step > 999)
+	{
+		autokol_wossnameGiveUp("a fight would kill " + step + " with " + kills + " dead, past 999");
+		return false;
+	}
+	print("autokol: Battlefield for the Wossname as " + side + ": " + kills + " dead, " + step + " a fight.", "blue");
+	equipWarOutfit();
+	return autoAdv(1, autokol_wossnameBattlefield());
+}
+
+// The Battlefield, the switch of sides at 999, and the boss with both at 999.
+boolean autokol_wossnameBattle()
+{
+	if(internalQuestStatus("questL12War") != 1) return false;
+	string side = auto_warSide();
+	string other = autokol_wossnameOtherSide(side);
+	if(get_property(autokol_wossnameEnemyProp(side)).to_int() < 999)
+	{
+		if(autokol_wossnameQuestPending()) return false;	// autoscend does something else until it's done
+		return autokol_wossnameFight();
+	}
+	if(get_property(autokol_wossnameEnemyProp(other)).to_int() < 999)
+	{
+		string outfit = other == "hippy" ? "War Hippy Fatigues" : "Frat Warrior Fatigues";
+		if(autokol_wossnameSet(autokol_outfitItems(other), outfit)) return true;
+		if(autokol_setWaitsForPulls(outfit)) return false;
+		if(!autokol_setHeld(autokol_outfitItems(other)))
+		{
+			autokol_wossnameGiveUp("we can't get the " + outfit);
+			return false;
+		}
+		print("autokol: 999 " + (side == "hippy" ? "frat boys" : "hippies") + " are dead: changing sides to fight for the "
+			+ other + " side.", "blue");
+		set_property("auto_hippyInstead", other == "hippy");
+		return true;
+	}
+	if(autokol_wossnameSet("flaregun", "flaregun for the pirates")) return true;
+	if(autokol_setWaitsForPulls("flaregun for the pirates")) return false;
+	if(!autokol_setHeld("flaregun"))
+	{
+		autokol_wossnameGiveUp("we can't get a flaregun");
+		return false;
+	}
+	int tries = get_property("_autokol_lastStandTries").to_int() + 1;
+	if(tries > 5)
+	{
+		autokol_wossnameGiveUp("five Battlefield adventures with both armies at 999 didn't end the war");
+		return false;
+	}
+	set_property("_autokol_lastStandTries", tries);
+	print("autokol: 999 of each army are dead: The Last Stand, with a flaregun for the pirates.", "blue");
+	equipWarOutfit();
+	acquireHP();
+	boolean ok = autoAdv(1, autokol_wossnameBattlefield(), "autokol_wossnameCombat");
+	visit_url("council.php");	// the reward comes from the council
+	cli_execute("refresh quests");
+	if(item_amount($item[Order of the Silver Wossname]) > 0)
+	{
+		set_property("autokol_wossnameCollected", true);
+		print("autokol: the Order of the Silver Wossname is ours.", "blue");
+	}
+	else if(internalQuestStatus("questL12War") != 1)
+	{
+		autokol_wossnameGiveUp("the war ended without one");
+	}
+	return ok;
+}
+
+// What to run in place of an autoscend task while the Wossname is on: "" skips it, the task itself runs it.
+string autokol_wossnameTask(string task)
+{
+	if(!autokol_wossnameOn()) return task;
+	if(task == "L12_islandWar") return "autokol_wossnameIslandWar";
+	if(task == "L12_clearBattlefield" || task == "L12_finalizeWar") return "autokol_wossnameBattle";
+	string home = autokol_wossnameQuestSide(task);
+	if(home == "") return task;
+	if(home != auto_warSide()) return "";		// the other side's quest: it waits for the change of sides
+	if(internalQuestStatus("questL12War") != 1) return task;
+	if(get_property("sidequest" + autokol_wossnameQuestName(task) + "Completed") != "none") return task;	// done: it does nothing
+	// A quest done now makes each fight kill twice as many, so the dead must already be a multiple of that short of 999.
+	int kills = get_property(autokol_wossnameEnemyProp(home)).to_int();
+	if((999 - kills) % auto_warKillsPerBattle(auto_warSideQuestsDone() + 1) == 0) return task;
+	return "autokol_wossnameFight";
+}
+
+// The island by the junk junk from the Old Landfill (vanilla's LX_hippyBoatman: the hippy boatman's quest, turns in the
+// landfill), not the Shore (user, 2026-11-26: "i prefer junkyard to spending 1500 on shore trips": autogrim's dinghy
+// took three 500-Meat trips). The Shore only if the landfill can't be done yet (it wants 25 in our main stat).
+boolean autokol_islandAccess()
+{
+	if(get_property("lastIslandUnlock").to_int() == my_ascensions()) return false;
+	if(LX_hippyBoatman()) return true;
+	return LX_islandAccess();
+}
+
+// Island access in autoscend's order goes through autokol_islandAccess: LX_islandAccess itself, and L12_islandWar
+// before the war, which does nothing but LX_islandAccess while the island is shut. With the island open and the war not
+// yet started, the war outfit goes through autokol_warOutfitTask (autokol_upgrade.ash: bought once Meat covers the
+// missing pieces, farmed for until then) before autoscend's L12_getOutfit would buy or pull it.
+string autokol_islandTask(string task)
+{
+	boolean warTask = $strings[L12_islandWar, L12_getOutfit, L12_preOutfit] contains task;
+	if(get_property("lastIslandUnlock").to_int() != my_ascensions())
+	{
+		if(task == "LX_islandAccess") return "autokol_islandAccess";
+		if(task == "L12_islandWar" && internalQuestStatus("questL12War") == 0) return "autokol_islandAccess";
+		return task;
+	}
+	if(warTask && internalQuestStatus("questL12War") == 0 && !autokol_setHeld(autokol_outfitItems(auto_warSide())))
+	{
+		return "autokol_warOutfitTask";
+	}
+	return task;
+}
+
+// L12_islandWar with autokol's gate on each sidequest and its own Battlefield.
+boolean autokol_wossnameIslandWar()
+{
+	if(internalQuestStatus("questL12War") == 0 && get_property("lastIslandUnlock").to_int() != my_ascensions())
+	{
+		return autokol_islandAccess();
+	}
+	if(robot_delay("outfit")) return false;
+	if(get_property("auto_delayWar").to_boolean())
+	{
+		set_property("auto_delayWar", false);
+		return false;
+	}
+	if(internalQuestStatus("questL12War") == 0 && !autokol_setHeld(autokol_outfitItems(auto_warSide())))
+	{
+		string outfitTask = "autokol_warOutfitTask";		// autokol_upgrade.ash, by name (autokol_islandTask)
+		if(call boolean outfitTask()) return true;
+	}
+	if(L12_preOutfit() || L12_getOutfit() || L12_startWar())
+	{
+		return true;
+	}
+	string[int] quests = {0: "L12_filthworms", 1: "L12_orchardFinalize", 2: "L12_gremlins", 3: "L12_flyerFinish",
+		4: "L12_sonofaBeach", 5: "L12_sonofaFinish", 6: "L12_themtharHills", 7: "L12_farm"};	// L12_islandWar's order
+	foreach i, quest in quests
+	{
+		string run = autokol_wossnameTask(quest);
+		if(run != "" && call boolean run()) return true;
+	}
+	return autokol_wossnameBattle();
+}
+
+// Tasks autokol runs inside autoscend's order, each straight after the task named (user, 2026-11-22: moved out of the
+// fork's task order). Melvign's shirt quest is vanilla's LX_melvignShirt, which no vanilla task calls: it learns Torso
+// Awareness, so a character without it can wear shirts and perm it, and does nothing once it's known (fork 444329fc).
+string[string] autokol_tasksAfter()
+{
+	return {"LX_guildUnlock": "autokol_nemesisTask", "LX_fatLootToken": "LX_melvignShirt"};
+}
+
+// autokol's tasks, run in this order before the task file's.
+string[int] autokol_ownTasks()
+{
+	return {0: "autokol_emptyStorageTask", 1: "autokol_sideQuestHandInsTask", 2: "autokol_farmFirstTask",
+		3: "autokol_lowHpTask"};
+}
+
+// process_tasks() with autokol's tasks first, autokol's gate on each of autoscend's, and autokol's fallback in place of
+// autoscend's last resort once that has released its softblocks (it returns true without a turn while releasing them).
+boolean autokol_processTasks()
+{
+	boolean tower = autokol_inTower();	// autoscend's own task list, untouched (autokol_inTower)
+	foreach i, task in autokol_ownTasks()
+	{
+		if(!tower && call boolean task()) return true;
+	}
+	string [string,int,string] task_order;
+	if(!file_to_map("autoscend_task_order.txt", task_order))
+	{
+		abort("Could not load /data/autoscend_task_order.txt");
+	}
+	string task_path = my_path().name;
+	if(!(task_order contains task_path))
+	{
+		task_path = "default";
+	}
+	string[int] functions;
+	string[int] conditions;
+	string[string] after = autokol_tasksAfter();
+	foreach i, f, c in task_order[task_path]
+	{
+		functions[count(functions)] = f;
+		conditions[count(conditions)] = c;
+		if(after contains f && !tower)
+		{
+			functions[count(functions)] = after[f];
+			conditions[count(conditions)] = "";
+		}
+	}
+	foreach i, task_function in functions
+	{
+		string condition_function = conditions[i];
+		auto_log_debug("Attempting to execute task " + i + " " + task_function);
+		if(condition_function != "" && !(call boolean condition_function()))
+		{
+			continue;
+		}
+		if(!autokol_taskAllowed(task_function))
+		{
+			continue;
+		}
+		if(task_function == "LX_attemptPowerLevel" && isAboutToPowerlevel() && !tower)
+		{
+			return autokol_fallbackTask(true);
+		}
+		string run = tower ? task_function : autokol_wossnameTask(task_function);	// the Wossname's war (above)
+		if(run == task_function && !tower) run = autokol_islandTask(run);		// the island by the Old Landfill
+		if(run == "")
+		{
+			continue;
+		}
+		int turns = my_turncount();
+		string encounter = get_property("lastEncounter");		// for autokol_refusedHere
+		remove_property("_autokol_preAdv");		// set again only if this task tries to adventure
+		set_property("_autokol_currentTask", task_function);	// for autokol_noteAbortedTurn
+		set_property("_autokol_gateStat", autokol_gateStatNow());	// what the gate saw (autokol_raiseStatFloor)
+		boolean result = call boolean run();
+		remove_property("_autokol_currentTask");
+		if(my_turncount() > turns)
+		{
+			autokol_noteTaskZone(task_function, my_location());
+			remove_property("_autokol_refusals");		// a turn played breaks a run of refusals
+		}
+		else if(autokol_refusedHere(turns, encounter))
+		{
+			autokol_noteRefusal(task_function, my_location());
+		}
+		autokol_noteNeedProgress(task_function, my_turncount() > turns, result);
+		if(result)
+		{
+			return true;
+		}
+	}
+	if(tower) return false;		// as autoscend's process_tasks
+	return autokol_fallbackTask(false);		// a path whose list has no LX_attemptPowerLevel
+}
+
+// ---- The grimwiz fork's loop steps, moved into autokol (user, 2026-11-23: "move the rest into autokol") ----
+// The fork's doTasks() called these each loop. autokol runs vanilla's doTasks() (autokol_doTasks), so from 2026-11-21 none
+// of them ran: no level-up pull at grimwiz's levels 7-11 although 17-20 pulls a day were left, no tonic water from the
+// still, no garnishes. They live here now so they also run on vanilla autoscend. The gear pulls (auto_levelUpPull and
+// auto_familiarEquipPull) became one check in autokol's upgrade check (autokol_gearPull in autokol_upgrade.ash).
+
+// Pull something from Hagnk's that autosells for a lot and sell it (user, 2026-11-23: "auto pearl should be a generic pull
+// and sell expensive item in autokol"; from the fork's auto_pullForMeat). One pull of an unblemished pearl gives 11,037
+// Meat, where pulling Meat itself takes a pull per 1,000; runs bank such items too (a gold wedding ring 11,000, a solid
+// gold bowling ball 5,000). Takes the stored item with the highest autosell of at least auto_pullForMeatMin (4,000),
+// skipping quest items and collectibles (the mall values them at over five times their autosell), and leaves
+// auto_pullForMeatKeep (3) of each in Hagnk's. auto_pearlForMeat = false turns it off. The fork's settings keep their
+// names, so tuned values carry over.
+boolean autokol_pullItemForMeat(string why)
+{
+	if(get_property("auto_pearlForMeat") == "false" || in_hardcore() || can_interact() || pulls_remaining() == 0)
+	{
+		return false;
+	}
+	int minSell = get_property("auto_pullForMeatMin") == "" ? 4000 : get_property("auto_pullForMeatMin").to_int();
+	int keep = get_property("auto_pullForMeatKeep") == "" ? 3 : get_property("auto_pullForMeatKeep").to_int();
+	item best = $item[none];
+	foreach it, n in get_storage()
+	{
+		int sell = autosell_price(it);
+		if(n <= keep || sell < minSell || it.quest || (best != $item[none] && sell <= autosell_price(best))
+			|| (it.tradeable && historical_price(it) > 5 * sell) || pulledToday(it) || !canPull(it))
+		{
+			continue;
+		}
+		best = it;
+	}
+	int held = item_amount(best);
+	if(best == $item[none] || !pullXWhenHaveY(best, 1, held) || item_amount(best) <= held)
+	{
+		return false;
+	}
+	print("autokol: " + why + ", so pulled a " + best + " from Hagnk's to autosell for " + autosell_price(best) + ".", "blue");
+	return autosell(1, best);
+}
+
+// When low on Meat in Ronin: below auto_pearlMeatBelow (2,000).
+boolean autokol_pullForMeat()
+{
+	int below = get_property("auto_pearlMeatBelow") == "" ? 2000 : get_property("auto_pearlMeatBelow").to_int();
+	return my_meat() < below && autokol_pullItemForMeat("only " + my_meat() + " Meat");
+}
+
+// Pulls don't carry over, so what's left after bedtime goes the same way, until no kind is left (one pull of each item a
+// day). Runs 100-107 ended with 4-16 pulls unused while 91 gold wedding rings sat in Hagnk's by run 108.
+void autokol_sparePullsForMeat()
+{
+	while(pulls_remaining() > 0 && autokol_pullItemForMeat("a spare pull at bedtime"))
+	{
+	}
+}
+
+// MP to keep for combat and the next heal (the fork's auto_combatMpNeeded): Seal Clubbers and Turtle Tamers fight with
+// cheap skills; others keep 5 Saucestorms; from 400 max HP, Cannelloni Cocoon's MP too.
+int autokol_combatMpNeeded()
+{
+	int heal = 0;
+	if(auto_have_skill($skill[Cannelloni Cocoon]) && my_maxhp() >= 400)
+	{
+		heal = mp_cost($skill[Cannelloni Cocoon]);
+	}
+	if($classes[Seal Clubber, Turtle Tamer] contains my_class())
+	{
+		return 10 + heal;
+	}
+	return max(32, 12 + heal);
+}
+
+// A cocktailcrafting kit makes mixed drinks possible. Bought like the oven: General Store, with 1,000 Meat to spare.
+boolean autokol_cocktailKitHandle()
+{
+	item kit = $item[Queue Du Coq cocktailcrafting kit];
+	if(!get_property("hasCocktailKit").to_boolean() && auto_is_valid(kit) && my_meat() >= npc_price(kit) + 1000
+		&& isGeneralStoreAvailable())
+	{
+		print("autokol: buying a cocktailcrafting kit so drinks can be mixed.", "blue");
+		auto_buyUpTo(1, kit);
+		use(1, kit);
+	}
+	return get_property("hasCocktailKit").to_boolean();
+}
+
+// A bartender-in-the-box makes fancy mixing free; it lasts 80-100 uses and goes at ascension, so a run uses one up. Once
+// the kit is in, install one, pulled from Hagnk's if need be; the clockwork one only as the fallback.
+void autokol_bartenderHandle()
+{
+	if(in_hardcore() || can_interact() || get_property("hasBartender").to_boolean() || !get_property("hasCocktailKit").to_boolean()
+		|| !can_drink())
+	{
+		return;
+	}
+	foreach box in $items[bartender-in-the-box, clockwork bartender-in-the-box]
+	{
+		if(!auto_is_valid(box))
+		{
+			continue;
+		}
+		if(available_amount(box) == 0)
+		{
+			if(storage_amount(box) == 0 || !canPull(box))
+			{
+				continue;
+			}
+			print("autokol: pulling a " + box + " so mixing drinks costs no turns.", "blue");
+			if(!pullXWhenHaveY(box, 1, 0))
+			{
+				continue;
+			}
+		}
+		if(use(1, box))
+		{
+			set_property("auto_bartenderUsed", my_ascensions());
+		}
+		return;
+	}
+}
+
+// Once the King is freed, make a bartender-in-the-box to replace the one this run used, so the next ascension finds one
+// in Hagnk's.
+void autokol_replaceBartender()
+{
+	if(!can_interact() || get_property("auto_bartenderUsed").to_int() != my_ascensions()
+		|| get_property("auto_bartenderReplaced").to_int() == my_ascensions())
+	{
+		return;
+	}
+	set_property("auto_bartenderReplaced", my_ascensions());
+	item box = $item[bartender-in-the-box];
+	if(retrieve_item(item_amount(box) + 1, box))
+	{
+		print("autokol: made a bartender-in-the-box for the next ascension, replacing the one this run used.", "blue");
+	}
+	else
+	{
+		print("autokol: couldn't make a bartender-in-the-box to replace the one this run used.", "red");
+	}
+}
+
+// The fork's shopping list (data/autoscend_shopping_<name>.txt, which the fork's pre-adventure script writes: gear a zone
+// or level wanted that wasn't owned), bought once the King is freed so the next ascension finds it in Hagnk's. An item
+// is bought when none is owned anywhere and its mall price is no more than the list's value for it (its meat column) or
+// auto_shoppingListBuyMax (100,000). Made items are left alone. Without the file (vanilla autoscend) it does nothing.
+// auto_shoppingListBuy = false turns it off.
+record autokol_shopItem
+{
+	float score;
+	int meat;
+	int price;
+	string how;
+	string slot;
+	int seen;
+	string last;
+};
+
+void autokol_buyShoppingList()
+{
+	if(!can_interact() || get_property("auto_shoppingListBuy") == "false"
+		|| get_property("auto_shoppingListBought").to_int() == my_ascensions())
+	{
+		return;
+	}
+	set_property("auto_shoppingListBought", my_ascensions());
+	autokol_shopItem[item] list;
+	file_to_map("autoscend_shopping_" + my_name() + ".txt", list);
+	int cap = get_property("auto_shoppingListBuyMax") == "" ? 100000 : get_property("auto_shoppingListBuyMax").to_int();
+	string bought = "";
+	string skipped = "";
+	int spent = 0;
+	foreach it, rec in list
+	{
+		if(rec.how == "make" || available_amount(it) + closet_amount(it) + storage_amount(it) + display_amount(it) + shop_amount(it) > 0)
+		{
+			continue;
+		}
+		int price = mall_price(it);
+		int limit = min(cap, rec.meat);
+		if(price <= 0 || price > limit)
+		{
+			skipped += (skipped == "" ? "" : ", ") + it + " (" + (price <= 0 ? "not in the mall" : price + " Meat, worth " + rec.meat) + ")";
+			continue;
+		}
+		int before = my_meat();
+		if(buy(1, it, limit) > 0)
+		{
+			spent += before - my_meat();
+			bought += (bought == "" ? "" : ", ") + it + " (" + (before - my_meat()) + " Meat)";
+		}
+		else
+		{
+			skipped += (skipped == "" ? "" : ", ") + it + " (couldn't buy it for " + limit + " or less)";
+		}
+	}
+	if(bought != "")
+	{
+		print("autokol: bought the shopping list for the next ascension: " + bought + ", " + spent + " Meat in all.", "blue");
+	}
+	if(skipped != "")
+	{
+		print("autokol: shopping list items not bought: " + skipped + ".", "blue");
+	}
+}
+
+void autokol_outOfRoninTasks()
+{
+	if(!can_interact())
+	{
+		return;
+	}
+	autokol_replaceBartender();
+	autokol_buyShoppingList();
+}
+
+// KoLmafia reads the still's uses from its page once a login and records 0 when the page doesn't say (run 102's day 2
+// logged in to 0 with all 10 unspent), so when it says 0, look at the still once a day to recount.
+int autokol_stillsAvailable()
+{
+	if(stills_available() == 0 && stillReachable() && !get_property("_auto_stillRecounted").to_boolean())
+	{
+		set_property("_auto_stillRecounted", true);
+		visit_url("shop.php?whichshop=still");
+	}
+	return stills_available();
+}
+
+// Hold at least qty of a still-improved ingredient, distilling one more from its NPC-store origin if short.
+boolean autokol_stillMake(item target, int qty)
+{
+	if(item_amount(target) >= qty)
+	{
+		return true;
+	}
+	if(item_amount(target) < qty - 1)
+	{
+		return false;	// one at a time: the caller asks again for the next
+	}
+	item origin = still_targetToOrigin(target);
+	if(item_amount(origin) == 0 && (npc_price(origin) == 0 || my_meat() < meatReserve() + npc_price(origin) || !auto_buyUpTo(1, origin)))
+	{
+		return false;
+	}
+	return distill(target);
+}
+
+// The still-made parts held for a base cocktail that a garnish on hand would finish: tonic water is both a gin and tonic
+// part and an MP restore, and on run 102 the restore drank it as soon as it was made.
+int autokol_cocktailPartsReserved(item part)
+{
+	if(!get_property("hasCocktailKit").to_boolean() || !can_drink())
+	{
+		return 0;
+	}
+	item[item] garnishFor = {
+		$item[gin and tonic]: $item[little paper umbrella],
+		$item[whiskey bittersweet]: $item[little paper umbrella],
+		$item[tequila sunset]: $item[magical ice cubes],
+		$item[parisian cathouse]: $item[magical ice cubes],
+		$item[vodka gibson]: $item[coconut shell]
+	};
+	int reserved = 0;
+	foreach cocktail, garnish in garnishFor
+	{
+		int[item] parts = get_ingredients(cocktail);
+		if(!(parts contains part))
+		{
+			continue;
+		}
+		int sets = item_amount(garnish);
+		foreach other in parts
+		{
+			if(other != part)
+			{
+				sets = min(sets, item_amount(other));
+			}
+		}
+		reserved += sets;
+	}
+	return min(reserved, item_amount(part));
+}
+
+// The Advanced Cocktailcrafting drinks give 14-18 adventures for 4 drunkenness: a still-improved booze and mixer mixed
+// together, plus a garnish the skill summons daily. With a cocktailcrafting kit, distil the pair for each garnish held;
+// the diet planner then weighs making the drinks against pulling them.
+void autokol_stillCocktailBases()
+{
+	if(!get_property("hasCocktailKit").to_boolean() || !can_drink())
+	{
+		return;
+	}
+	item[item, int] base;		// garnish : the base cocktails it finishes
+	base[$item[little paper umbrella], 0] = $item[gin and tonic];
+	base[$item[little paper umbrella], 1] = $item[whiskey bittersweet];
+	base[$item[magical ice cubes], 0] = $item[tequila sunset];
+	base[$item[magical ice cubes], 1] = $item[parisian cathouse];
+	base[$item[coconut shell], 0] = $item[vodka gibson];
+	foreach garnish in $items[little paper umbrella, magical ice cubes, coconut shell]
+	{
+		int want = item_amount(garnish);
+		foreach i, cocktail in base[garnish]
+		{
+			want -= item_amount(cocktail);
+		}
+		foreach i, cocktail in base[garnish]
+		{
+			int[item] parts = get_ingredients(cocktail);
+			int planned = 999;		// sets of parts already held count as made
+			foreach part in parts
+			{
+				planned = min(planned, item_amount(part));
+			}
+			want -= planned;
+			while(want > 0 && stills_available() >= 2)
+			{
+				boolean made = true;
+				foreach part in parts
+				{
+					made = made && autokol_stillMake(part, planned + 1);
+				}
+				if(!made)
+				{
+					break;
+				}
+				print("autokol: distilled the makings of a " + cocktail + " to finish with a " + garnish + ".", "blue");
+				planned += 1;
+				want -= 1;
+			}
+		}
+	}
+}
+
+// Tonic water restores 40 MP for a soda water (66 Meat) and a still use; Doc Galaktik's tonic restores 10 for 55-90. So
+// once the still is reachable, make tonic water whenever none is spare, from Meat above the reserve, leaving the uses
+// bedtime wants for improved booze from bottles already held.
+void autokol_stillTonicWater()
+{
+	if(!stillReachable() || autokol_stillsAvailable() == 0 || can_interact())
+	{
+		return;
+	}
+	autokol_stillCocktailBases();
+	if(stills_available() == 0 || item_amount($item[tonic water]) > autokol_cocktailPartsReserved($item[tonic water])
+		|| !isGeneralStoreAvailable())
+	{
+		return;
+	}
+	int keep = 0;
+	foreach it in $items[bottle of Calcutta Emerald, bottle of Lieutenant Freeman, bottle of Jorge Sinsonte, bottle of Definit, bottle of Domesticated Turkey, boxed champagne]
+	{
+		if(item_amount(it) == 0 && item_amount(still_targetToOrigin(it)) > 0)
+		{
+			keep += 1;
+		}
+	}
+	int price = max(1, npc_price($item[soda water]));
+	int make = min(stills_available() - keep, (my_meat() - meatReserve()) / price);
+	if(make <= 0 || !auto_buyUpTo(make, $item[soda water]))
+	{
+		return;
+	}
+	int made = 0;
+	while(made < make && item_amount($item[soda water]) > 0 && distill($item[tonic water]))
+	{
+		made += 1;
+	}
+	print("autokol: made " + made + " tonic water in Nash Crosby's Still for MP (40 each, against 10 from a Doc Galaktik's tonic).", "blue");
+}
+
+// The day's cooking and mixing ingredients: garnishes (Advanced Cocktailcrafting), dry noodles (Pastamastery) and
+// reagents (Advanced Saucecrafting). Autoscend's routine summons wait for 50-90 spare MP, so runs 101 and 102 cast none on
+// day 1. Cast each once there's the kit or oven to use what it makes, from MP above the combat reserve.
+void autokol_summonIngredient(skill sk, boolean useful)
+{
+	if(!useful || !auto_have_skill(sk) || !auto_is_valid(sk))
+	{
+		return;
+	}
+	int casts = min(sk.dailylimit - sk.timescast, (my_mp() - autokol_combatMpNeeded()) / max(1, mp_cost(sk)));
+	if(casts > 0)
+	{
+		use_skill(casts, sk);
+	}
+}
+
+void autokol_summonGarnishes()
+{
+	autokol_summonIngredient($skill[Advanced Cocktailcrafting], get_property("hasCocktailKit").to_boolean() && can_drink());
+	autokol_summonIngredient($skill[Pastamastery], get_property("auto_haveoven").to_boolean() && can_eat());
+	autokol_summonIngredient($skill[Advanced Saucecrafting], get_property("auto_haveoven").to_boolean());
+}
+
+// Each loop, where the fork's doTasks() ran them: Meat from Hagnk's when short, tonic water from the still, then the
+// oven and cocktailcrafting kit as soon as there's 1,000 Meat to spare beyond each (cooked food and mixed drinks then
+// compete with pulled ones), the bartender, and the day's ingredient summons.
+void autokol_loopUpkeep()
+{
+	autokol_outOfRoninTasks();
+	autokol_pullForMeat();
+	autokol_stillTonicWater();
+	ovenHandle();
+	autokol_cocktailKitHandle();
+	autokol_bartenderHandle();
+	autokol_summonGarnishes();
+}
+
+// ---- autoscend's doTasks(), vanilla, ending in autokol_processTasks() ----
+boolean autokol_doTasks()
+{
+	//this is the main loop for autoscend. returning true will restart from the begining. returning false will quit the loop and go on to do bedtime
+
+	auto_settingsFix();		//check and correct invalid configuration inputs made by users
+	if(!auto_unreservedAdvRemaining())
+	{
+		auto_log_warning("No more unreserved adventures left", "red");
+		autokol_healToThreshold();	// autokol: bedtime's free fights call autoscend's pre-adventure script directly
+		return false;	//we are out of adventures
+	}
+	if(get_property("_auto_doneToday").to_boolean())
+	{
+		auto_log_warning("According to property _auto_doneToday I am done for today", "red");
+		return false;
+	}
+	if(my_familiar() == $familiar[Stooper] && pathAllowsChangingFamiliar())
+	{
+		auto_log_info("Avoiding stooper stupor...", "blue");
+		familiar fam = (is100FamRun() ? get_property("auto_100familiar").to_familiar() : findNonRockFamiliarInTerrarium());
+		use_familiar(fam);
+	}
+	if(my_inebriety() > inebriety_limit())
+	{
+		auto_log_warning("I am overdrunk", "red");
+		return false;
+	}
+	if(inAftercore())
+	{
+		autokol_outOfRoninTasks();	// autokol: the King being freed is what usually ends Ronin (the fork's doTasks did this)
+		auto_log_warning("I am in aftercore", "red");
+		return false;
+	}
+	// Check if rollover's coming up soon
+	if(almostRollover())
+	{
+		print("Rollover's coming!  Gotta consume what we can and go to bed!", "red");
+		// How much organ space left?  If none, go to bed
+		float organ_space = consumptionProgress();
+		auto_log_debug(`{organ_space} organ space`, "blue");
+		if(organ_space >= 0.999)
+		{
+		  return false;
+		}
+		// How much organ space was available the last time we were here?
+		float previous_space = get_property("_auto_organSpace").to_float();
+		float organ_space_change = organ_space - previous_space;
+		auto_log_debug(`{previous_space} previous space`, "blue");
+		auto_log_debug(`{organ_space_change} organ space change`, "blue");
+		set_property("_auto_organSpace", organ_space);
+		// If no space used the last time consumption was done, don't bother trying again
+		if(organ_space_change < 0.001)
+		{
+		  return false;
+		}
+		// There's space left to fill, but let's continue only if we don't have enough adventures
+		return needToConsumeForEmergencyRollover();
+	}
+	
+	casualCheck();
+	
+	print_header();
+
+	auto_interruptCheck(false);
+
+	int delay = get_property("auto_delayTimer").to_int();
+	if(delay > 0)
+	{
+		auto_log_info("Delay between adventures... beep boop... ", "blue");
+		wait(delay);
+	}
+
+	int paranoia = get_property("auto_paranoia").to_int();
+	boolean is_april_fools = today_to_string().substring(4) == "0401";
+	if (is_april_fools)
+	{
+		auto_log_info("Salad april fools, so we paranoid salad.");
+		cli_execute("refresh quests");
+	}
+	else if(paranoia != -1)
+	{
+		int paranoia_counter = get_property("auto_paranoia_counter").to_int();
+		if(paranoia_counter >= paranoia)
+		{
+			auto_log_info("I think I'm paranoid and complicated", "blue");
+			auto_log_info("I think I'm paranoid, manipulated", "blue");
+			cli_execute("refresh quests");
+			set_property("auto_paranoia_counter", 0);
+		}
+		else
+		{
+			set_property("auto_paranoia_counter", paranoia_counter + 1);
+		}
+	}
+	if(get_property("auto_inv_paranoia").to_boolean())
+	{
+		cli_execute("refresh inv");
+	}
+	if (in_wereprof()) {
+		// wereprof doesn't update wereProfessorTransformTurns unless you hit the charpane
+		visit_url("charpane.php", false);
+	}
+
+	// actually doing stuff should start from here onwards.
+	resetState();
+
+	basicAdjustML();
+
+	if (zoo_GraftFam()) { return true; }
+
+	finishBuildingSmutOrcBridge();
+	councilMaintenance();
+	autokol_loopUpkeep();	// autokol: the fork's loop steps (pulls for Meat, still, oven, kit, bartender, summons)
+	auto_buySkills();		// formerly picky_buyskills() now moved here
+	awol_buySkills();
+	awol_useStuff();
+	aosol_unCurse();
+	aosol_buySkills();
+	theSource_buySkills();
+	jarlsberg_buySkills();
+	boris_buySkills();
+	pete_buySkills();
+	zombieSlayer_buySkills();
+	pokefam_getHats();
+	auto_refreshQTFam();
+	lol_buyReplicas();
+	iluh_buyEquiq();
+	ht_equip_hats(); //equip hats in Hat Trick
+
+	oldPeoplePlantStuff();
+	use_barrels();
+	auto_latteRefill();
+	auto_buyCrimboCommerceMallItem();
+	houseUpgrade();
+
+	//This just closets stuff so G-Lover does not mess with us.
+	if(LM_glover())						return true;
+	//This just closets stuff that bees don't like
+	if(LM_bhy())						return true;
+
+	tophatMaker();
+	deck_useScheme("");
+	// No autosellCrap(): it sold every blue, green and white pixel each loop (keeping only black and red), and much else
+	// that goes into gear, food and potions. autokol's sellDrops does the selling, keeping every ingredient of anything
+	// useful plus 20 spare (user, 2026-11-26; 20 from 2026-11-27).
+	asdonAutoFeed();
+	LX_craftAcquireItems();
+	auto_spoonTuneMoon();
+	auto_chapeau();
+	auto_buyFireworksHat();
+	auto_CMCconsult();
+	auto_checkTrainSet();
+	prioritizeGoose();
+	auto_useWardrobe();
+	auto_MayamClaimAll();
+	auto_defaultBurnLeaves();
+	auto_waveTheZone();
+	
+	ocrs_postCombatResolve();
+	beatenUpResolution();
+	if(!autokol_lowHpDecide()) autokol_healToThreshold();	// autokol: farm HP this loop, or heal to 75% now
+	lar_safeguard();
+	
+	auto_useLeprecondoDrops();
+
+	if (LX_zootoFight()) { return true; }
+
+
+	//Early adventure options that we probably want
+	if(dna_startAcquire())				return true;
+	if(LM_boris())						return true;
+	if(LM_pete())						return true;
+	if(LM_gnoob())						return true;
+	if(LM_nuclear())					return true;
+	if(LM_lar())						return true;
+	if(LM_batpath()) 					return true;
+	if(heavyrains_buySkills())			return true;
+	if(LM_canInteract()) 				return true;
+	if(LM_kolhs()) 						return true;
+	if(LM_jarlsberg())					return true;
+	if(LM_robot())						return true;
+	if(LM_plumber())					return true;
+	if(LM_zombieSlayer())				return true;
+	if(LM_adventurerMeatsWorld())		return true;
+
+	{
+		cheeseWarMachine(0, 0, 0, 0);
+
+		int turnGoal = 0;
+		if (isActuallyEd() && !possessEquipment($item[The Crown Of Ed The Undying]))
+		{
+			turnGoal = 15;
+		}
+
+		if(my_turncount() >= turnGoal)
+		{
+			switch(my_daycount())
+			{
+			case 1:		loveTunnelAcquire(true, $stat[none], true, 1, true, 3);		break;
+			case 2:		loveTunnelAcquire(true, $stat[none], true, 3, true, 1);		break;
+			default:	loveTunnelAcquire(true, $stat[none], true, 2, true, 1);		break;
+			}
+		}
+	}
+
+	if(theSource_oracle())				return true;
+	if(LX_theSource())					return true;
+	if(LX_ghostBusting())				return true;
+	if(witchessFights())				return true;
+
+	//
+	//Adventuring actually starts here.
+	//
+
+	if(LA_grey_goo_tasks())
+	{
+		return true;
+	}
+	if(in_ggoo())
+	{
+		abort("Should not have gotten here, aborted LA_grey_goo_tasks method allowed return to caller. Uh oh.");
+	}
+
+	auto_voteSetup(0,0,0);
+	auto_setSongboom();
+	if (auto_juneCleaverAdventure()) { return true; }
+	if(LX_ForceNC())					return true;
+	if(LX_dronesOut())					return true;
+	if(LM_bond())						return true;
+	if(LX_calculateTheUniverse(false))	return true;
+	rockGardenEnd();
+	adventureFailureHandler();
+	dna_sorceressTest();
+	dna_generic();
+	if(LA_wildfire())					return true;
+	if(LA_robot())						return true;
+	if(auto_autumnatonQuest())			return true;
+	if(auto_smallCampgroundGear())		return true;
+	auto_lostStomach(false);
+	autoCleanse(); //running turbo only
+	if(auto_doPhoneQuest())				return true;
+	
+	if(auto_doTempleSummit())		return true;
+	if(L8_mountainManSummon())		return true;
+	
+	if (autokol_processTasks()) return true;	// autokol: its own task list (above), not process_tasks()
+
+	meatReserveMessage();
+	auto_log_info("I should not get here more than once because I pretty much just finished all my in-run stuff. Beep", "blue");
+	return false;
+}
+

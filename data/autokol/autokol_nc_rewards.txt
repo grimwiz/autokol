@@ -1,0 +1,138 @@
+0	Inside the Palindome|2|1|499||5
+1	Cobb's Knob Harem|14|1|306||1
+2	Cobb's Knob Harem|14|2|305||1
+3	The eXtreme Slope|15|1|399||4
+4	The eXtreme Slope|15|2|355||4
+5	The eXtreme Slope|16|1|356||4
+6	The eXtreme Slope|16|2|355||4
+7	The eXtreme Slope|17|1|399||4
+8	The eXtreme Slope|17|2|356||4
+9	Itznotyerzitz Mine|18|1|361||4
+10	Itznotyerzitz Mine|18|2|362||4
+11	Itznotyerzitz Mine|19|1|360||4
+12	Itznotyerzitz Mine|19|2|361||4
+13	Itznotyerzitz Mine|20|1|360||4
+14	Itznotyerzitz Mine|20|2|362||4
+15	The Obligatory Pirate's Cove|22|1|224||3
+16	The Obligatory Pirate's Cove|22|2|402||3
+17	The Obligatory Pirate's Cove|23|1|403||3
+18	The Obligatory Pirate's Cove|23|2|402||3
+19	The Obligatory Pirate's Cove|24|1|403||3
+20	The Obligatory Pirate's Cove|24|3|224||3
+21	The Orcish Frat House|72|1|1634||2
+22	Whitey's Grove|73|2|270||3
+23	Whitey's Grove|73|3|262||3
+24	Whitey's Grove|73|3|3582||3
+25	Whitey's Grove|74|2|1005||3
+26	Whitey's Grove|74|3|267||3
+27	Whitey's Grove|75|2|266||3
+28	Whitey's Grove|75|3|1655||3
+29	The Knob Shaft|76|1|1675||1
+30	The Knob Shaft|76|2|1676||1
+31	The Knob Shaft|76|3|1677||1
+32	The Haunted Bathroom|107|1|2086||3
+33	The Haunted Bathroom|107|2|2087||3
+34	The Haunted Bathroom|107|3|2085||3
+35	The Sleazy Back Alley|109|3|564||5
+36	The Sleazy Back Alley|109|4|10881||5
+37	The Outskirts of Cobb's Knob|120|3|332||4
+38	Inside the Palindome|127|1|498||5
+39	Inside the Palindome|127|4|498||5
+40	Inside the Palindome|129|1|2259||5
+41	The Hippy Camp|136|1|213||2
+42	The Hippy Camp|136|2|214||2
+43	The Hippy Camp|137|1|214||2
+44	The Hippy Camp|137|2|213||2
+45	The Orcish Frat House|138|1|240||2
+46	The Orcish Frat House|138|2|239||2
+47	The Orcish Frat House|138|3|241||2
+48	The Defiled Alcove|153|3|2562||1
+49	The Defiled Nook|155|3|2563||1
+50	The Defiled Nook|155|4|6585||1
+51	The Defiled Niche|157|2|2564||1
+52	The Haunted Library|163|1|2494||6
+53	The Haunted Library|163|2|2495||6
+54	The Haunted Library|163|3|2496||6
+55	The Rogue Windmill|172|1|2663||3
+56	The Rogue Windmill|172|2|2660||3
+57	The Penultimate Fantasy Airship|182|2|604||1
+58	The Penultimate Fantasy Airship|182|4|6299||1
+59	The Penultimate Fantasy Airship|182|5|604||1
+60	The Penultimate Fantasy Airship|182|5|628||1
+61	The Penultimate Fantasy Airship|182|5|588||1
+62	The Penultimate Fantasy Airship|182|5|596||1
+63	Hobopolis Town Square|230|1|3220||4
+64	Burnbarrel Blvd.|291|1|3399||5
+65	Exposure Esplanade|292|1|3400||5
+66	The Ancient Hobo Burial Ground|293|1|3401||6
+67	The Purple Light District|294|1|3403||5
+68	The Heap|295|1|3402||5
+69	The Haiku Dungeon|297|2|80||1
+70	The Marinara Trench|304|1|3681||2
+71	The Marinara Trench|305|1|3682||2
+72	The Dive Bar|309|1|3773||1
+73	Madness Reef|310|1|3487||2
+74	Madness Reef|310|2|3488||2
+75	Madness Reef|310|3|3487||2
+76	Madness Reef|310|4|3488||2
+77	The Haunted Billiards Room|330|2|3965||2
+78	Seaside Megalopolis|353|1|4060||12
+79	Seaside Megalopolis|353|2|4061||12
+80	Seaside Megalopolis|356|1|4062||12
+81	Seaside Megalopolis|356|2|4063||12
+82	Seaside Megalopolis|361|1|4064||12
+83	Seaside Megalopolis|361|2|4065||12
+84	Seaside Megalopolis|364|2|4073||12
+85	Seaside Megalopolis|365|2|4074||12
+86	Mer-kin Elementary School|399|2|4280||7
+87	Mer-kin Elementary School|400|2|4279||7
+88	Mer-kin Elementary School|401|2|4205||7
+89	The Skate Park|403|1|4213||1
+90	The Skate Park|403|2|4206||1
+91	The Spooky Forest|503|2|71|502:1|1
+92	The Spooky Forest|503|3|75|502:1|1
+93	The Spooky Forest|505|1|275|502:2|1
+94	The Spooky Forest|505|1|724|502:2|1
+95	The Spooky Forest|505|2|4676|502:2|1
+96	The Spooky Forest|506|2|76|502:3|1
+97	The Spooky Forest|506|3|74|502:3|1
+98	The Spooky Forest|506|4|2428|502:3|1
+99	The Spooky Forest|507|1|74|502:3,506:3|1
+100	The Typical Tavern Cellar|513|1|81||6
+101	The Typical Tavern Cellar|514|1|197||6
+102	The Typical Tavern Cellar|514|1|4741||6
+103	The Typical Tavern Cellar|515|1|1004||6
+104	Elf Alley|519|1|4852||2
+105	The Defiled Cranny|523|3|2565||1
+106	The Icy Peak|530|1|5106||1
+107	The Bone Star|534|1|630||1
+108	The eXtreme Slope|575|2|6587||4
+109	The eXtreme Slope|575|3|9706||4
+110	The eXtreme Slope|575|4|9706||4
+111	The eXtreme Slope|575|4|356||4
+112	The eXtreme Slope|575|4|399||4
+113	Mer-kin Elementary School|705|2|4280||7
+114	Mer-kin Elementary School|705|3|4279||7
+115	Mer-kin Elementary School|705|4|4205||7
+116	Inside the Palindome|873|1|7264||5
+117	The Haunted Library|889|4|536||6
+118	The Black Forest|925|1|2060|923:2|1
+119	The Black Forest|925|2|2062|923:2|1
+120	The Black Forest|925|3|2061|923:2|1
+121	The Black Forest|925|4|2640|923:2|1
+122	The Black Forest|926|1|7501|923:3|1
+123	The Black Forest|926|2|7502|923:3|1
+124	The Black Forest|927|2|3865|923:4|1
+125	The Black Forest|928|1|2705|923:1,924:2|1
+126	The Black Forest|928|2|2706|923:1,924:2|1
+127	The Black Forest|928|3|2707|923:1,924:2|1
+128	The Black Forest|928|4|4659|923:1,924:2|1
+129	The Skeleton Store|1060|1|8157||1
+130	The Skeleton Store|1060|2|8179||1
+131	The SMOOCH Army HQ|1094|5|8507||1
+132	The Velvet / Gold Mine|1095|2|8505||1
+133	LavaCo&trade; Lamp Factory|1096|2|8506||2
+134	The Bubblin' Caldera|1097|1|8496||1
+135	The Deep Machine Tunnels|1119|2|8717||1
+136	The Deep Machine Tunnels|1119|3|8718||1
+137	The Haunted Billiards Room|1436|1|1793||2
