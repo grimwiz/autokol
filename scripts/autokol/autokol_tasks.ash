@@ -927,26 +927,49 @@ float autokol_kitReaches(string entry)
 }
 
 // One stat at a time (user, 2026-11-29: "we cant ask for everything at once or you end up with nothing, get each stat
-// one at a time"): the first kit term whose gate wouldn't pass yet (autokol_kitReaches) is the only one the upgrade check
-// is given; once it would pass, the next one is. Run when the upgrade check is due, just before it.
-void autokol_noteKit()
+// one at a time"), over every blocker (the same day: "you need to not stop at one but check all blockers"): each gate
+// that wouldn't pass yet (autokol_kitReaches) is listed, and each upgrade check is given the next of them in turn, so
+// one the check can't get gear for (Twin Peak's +50% item drop on autogrim, gear reaching 5) doesn't hold the others
+// back. Run when the upgrade check is due, just before it.
+string[int] autokol_kitBlockers(boolean allPending)
 {
-	string pick = "";
-	foreach i, entry in autokol_kitNeeds(false)
+	string[int] blockers;
+	foreach i, entry in autokol_kitNeeds(allPending)
 	{
-		string term = entry.substring(entry.index_of("|") + 1);
-		if(autokol_kitReaches(entry) < autokol_termCap(term))
+		float reach = autokol_kitReaches(entry);
+		if(reach < autokol_termCap(entry.substring(entry.index_of("|") + 1)))
 		{
-			pick = entry;
-			break;
+			blockers[count(blockers)] = entry + "|" + reach.to_int();
 		}
 	}
-	string terms = pick == "" ? "" : pick.substring(pick.index_of("|") + 1);
-	if(terms == get_property("_autokol_kitTerms")) return;
+	return blockers;
+}
+
+void autokol_noteKit()
+{
+	string[int] blockers = autokol_kitBlockers(false);
+	string pick = "";
+	string list = "";
+	if(count(blockers) > 0)
+	{
+		int n = get_property("_autokol_kitNext").to_int();
+		set_property("_autokol_kitNext", n + 1);
+		pick = blockers[n % count(blockers)];
+		foreach i, b in blockers
+		{
+			string[int] f = split_string(b, "\\|");
+			list += (list == "" ? "" : "; ") + f[0] + " " + f[1] + " (reach " + f[2] + ")";
+		}
+	}
+	string terms = pick == "" ? "" : split_string(pick, "\\|")[1];
+	boolean same = terms == get_property("_autokol_kitTerms");
 	set_property("_autokol_kitTerms", terms);
-	if(terms == "") print("autokol: no quest ahead wants kit our gear can't give, so the upgrade check scores as autoscend wears.", "blue");
-	else print("autokol: the kit's next stat is " + terms + " for " + pick.substring(0, pick.index_of("|"))
-		+ " (our gear and buffs reach " + autokol_kitReaches(pick).to_int() + "), so the upgrade check goes for that.", "blue");
+	if(terms == "")
+	{
+		if(!same) print("autokol: every quest gate ahead would pass, so the upgrade check scores as autoscend wears.", "blue");
+		return;
+	}
+	print("autokol: the kit's blockers: " + list + ". This check goes for " + terms + ".", "blue");
 }
 
 // Shortfalls (the same request): autoscend's providers log what a quest step asks for ("Trying to provide 900 item,
