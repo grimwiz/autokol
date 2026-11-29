@@ -2653,6 +2653,15 @@ void autokol_healToThreshold()
 	}
 }
 
+// How many times a farming turn counts against buying or resting (user, 2026-11-29: "make the farm ratio be 1x, changing
+// to 3x when less than 9k meat owned"). It was 3 always (2026-11-19/23), and in life 111 that made 111 turns of HP
+// farming instead of buying restores, most of a day: with Meat on hand, a turn is worth more than what it saves.
+float autokol_farmBias()
+{
+	return my_meat() < 9000 ? 3.0 : 1.0;
+}
+
+
 // The decision is made once a loop, near the start of autokol_doTasks (autokol_lowHpDecide), and the HP heal to 75% made
 // there too when it isn't to farm: autoscend calls its pre-adventure script directly for some fights (autoAdvBypass: the
 // science tent's free fight at bedtime on 2026-11-23), which skips autokol_pre_adv.ash and healed to full. The farm
@@ -2709,12 +2718,12 @@ boolean autokol_lowHpDecide()
 	location best = autokol_hpFarmZone();		// where we can't be hit, by HP a turn (autokol_hpFarmHp)
 	float bestHp = best == $location[none] ? 0.0 : autokol_hpFarmHp(best);		// sets autokol_fightShare for best
 	float bestPetHp = best == $location[none] || !pet ? 0.0 : autokol_zonePetHeal(best) * autokol_fightShare;
-	// A farming turn also gives Meat and experience, so its HP counts autokol_farmBias times (default 3) against a rest's,
+	// A farming turn also gives Meat and experience, so its HP counts autokol_farmBias() times against a rest's,
 	// the same bias as farming over buying in autokol_upgrade (user, 2026-11-19: "factor a 2x benefit to farming, it
 	// gives meat and xp. maybe 3x or 4x"; 2026-11-23: "remember the factor of 3 preference over farming").
 	// Where the Meat on hand can't buy back to 75%, the heal would end in a paid rest: with a regen method, farm instead
 	// (user, 2026-11-23: "only a paid rest if there is no regen method").
-	float bias = get_property("autokol_farmBias") == "" ? 3.0 : get_property("autokol_farmBias").to_float();
+	float bias = autokol_farmBias();
 	int gap = floor(my_maxhp() * 0.75) + 1 - my_hp();
 	boolean shortOfMeat = meatPerHp <= 0 || (my_meat() - meatReserve()) / meatPerHp < gap;
 	boolean regen = autokol_haveHpRegen();
@@ -3651,10 +3660,11 @@ boolean autokol_pullItemForMeat(string why)
 	return autosell(1, best);
 }
 
-// When low on Meat in Ronin: below auto_pearlMeatBelow (2,000).
+// When low on Meat in Ronin: below auto_pearlMeatBelow, 10,000 (user, 2026-11-29: "pull and sell a pearl if less than
+// 10k meat"; it was 2,000).
 boolean autokol_pullForMeat()
 {
-	int below = get_property("auto_pearlMeatBelow") == "" ? 2000 : get_property("auto_pearlMeatBelow").to_int();
+	int below = get_property("auto_pearlMeatBelow") == "" ? 10000 : get_property("auto_pearlMeatBelow").to_int();
 	return my_meat() < below && autokol_pullItemForMeat("only " + my_meat() + " Meat");
 }
 

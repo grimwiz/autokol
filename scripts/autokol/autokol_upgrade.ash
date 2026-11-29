@@ -1164,7 +1164,7 @@ boolean upgradePass(boolean act)
 	location ref = autokol_fallbackZone();		// where the fallback would go if not farming (Meat or experience)
 	float refMeat = ref == $location[none] ? 0.0 : autokol_zoneMeatPerTurn(ref);
 	float refExp = ref == $location[none] ? 0.0 : autokol_zoneExpScore(ref);
-	float bias = get_property("autokol_farmBias") == "" ? 3.0 : get_property("autokol_farmBias").to_float();
+	float bias = autokol_farmBias();
 	int logged = 0;
 	boolean farmSet = autokol_farmTaken;		// a dwelling's part has the farm target (planDwelling)
 	// A hole (user, 2026-11-29: "farming for gear we cant buy depends on realising that farming is the only way out of a
@@ -1291,7 +1291,7 @@ boolean upgradePass(boolean act)
 			}
 			else
 			{
-				// Parts some reachable zone drops are farmed, unless farming would cost more than autokol_farmBias (3)
+				// Parts some reachable zone drops are farmed, unless farming would cost more than autokol_farmBias()
 				// times buying (the turns the drop takes, times the Meat and experience a turn the farm zone gives up
 				// against where we'd otherwise go). The rest come from the mall once they fit the budget (a share of
 				// Meat on hand by the upgrade's worth, autokol_budgetFor) and nothing is left to farm.
