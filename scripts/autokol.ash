@@ -886,10 +886,11 @@ void autokol_playWrapped(int level)
 // the deli's food/drink/spleen pick, then the new class and moon. The picks come from properties until the design
 // (designs/autokol.md, Priorities) chooses them: autokol_ascendPerms (names, "|" between), autokol_ascendDeli,
 // autokol_ascendClass, autokol_ascendSign. Run again from Valhalla, it carries on there.
-// (not a visit to afterlife.php: outside Valhalla KoLmafia reports that as an error)
+// (not a visit to afterlife.php: outside Valhalla KoLmafia reports that as an error). Logged in again in Valhalla,
+// KoLmafia still reports the old class, so the jump is recorded (autokol_valhallaAt, the ascension number).
 boolean autokol_inValhalla()
 {
-	return to_string(my_class()) == "Astral Spirit";
+	return to_string(my_class()) == "Astral Spirit" || get_property("autokol_valhallaAt") == get_property("knownAscensions");
 }
 
 void autokol_ascend()
@@ -931,6 +932,7 @@ void autokol_ascend()
 		print("autokol ascend: discarded " + karma + " Instant Karma; banked Karma " + get_property("bankedKarma") + ". Jumping.", "blue");
 		string jump = visit_url("ascend.php?action=ascend&confirm=on&confirm2=on", true);
 		if(!autokol_inValhalla() && !jump.contains_text("afterlife.php")) abort("autokol ascend: the jump didn't reach Valhalla.");
+		set_property("autokol_valhallaAt", get_property("knownAscensions"));
 	}
 
 	visit_url("afterlife.php?action=pearlygates");
@@ -950,13 +952,16 @@ void autokol_ascend()
 		print("autokol ascend: astral shirt and " + deli + " taken (banked Karma " + get_property("bankedKarma") + ").", "blue");
 	}
 
-	// keep the gender the reincarnation form already has checked
-	matcher g = create_matcher("name=\"?gender\"? value=\"?(\\d)\"? checked", visit_url("afterlife.php?place=reincarnate"));
+	// keep the gender the reincarnation form already has selected (<select name=gender><option selected value=1>)
+	string form = visit_url("afterlife.php?place=reincarnate");
+	int at = form.index_of("name=gender");
+	matcher g = create_matcher("<option selected value=\"?(\\d)", at < 0 ? "" : form.substring(at, form.index_of("</select>", at)));
 	if(!g.find()) abort("autokol ascend: couldn't read the gender from the reincarnation form; stopping in Valhalla.");
 	print("autokol ascend: reincarnating as a " + next + " under the " + signs[signId] + " sign, Standard, softcore.", "blue");
 	visit_url("afterlife.php?action=ascend&confirmascend=1&whichsign=" + signId + "&gender=" + g.group(1) + "&whichclass="
 		+ next.to_int() + "&whichpath=" + $path[Standard].id + "&asctype=2&nopetok=1&noskillsok=1&lamepathok=1&lamesignok=1&pwd", true);
-	if(autokol_inValhalla()) abort("autokol ascend: still in Valhalla after reincarnating; check the form by hand.");
+	if(my_class() != next) abort("autokol ascend: still in Valhalla after reincarnating (class " + my_class() + "); check the form by hand.");
+	remove_property("autokol_valhallaAt");
 	print("autokol ascend: reincarnated: " + my_class() + ", " + my_sign() + ", " + my_path() + ".", "blue");
 }
 
