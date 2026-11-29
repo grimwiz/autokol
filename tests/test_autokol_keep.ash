@@ -104,5 +104,11 @@ void main()
 	check("combat rate is left to autoscend (" + autokol_shortfallTerms(nc) + ")", autokol_shortfallTerms(nc) == "");
 	string merged = autokol_mergeTerms("10cold resistance 5max,10spooky resistance 5max,10cold resistance,1hp");
 	check("merged terms keep one cold resistance, uncapped (" + merged + ")", merged == "10cold resistance,10spooky resistance 5max,1hp");
+	autokol_term ml = autokol_parseTerm("-1ml");
+	check("-1ml is weight -1 on ml", ml.ok && ml.weight == -1.0 && ml.key == "ml" && !ml.capped);
+	autokol_term res = autokol_parseTerm("10cold resistance 5max");
+	check("10cold resistance 5max", res.ok && res.weight == 10.0 && res.key == "cold resistance" && res.capped && res.cap == 5.0);
+	float[string] sw = statementWeights("5item,0.5all res,10item 50max");
+	check("statementWeights adds repeated item weights (" + sw["Item Drop"] + ")", sw["Item Drop"] == 15.0);
 	print("autokol keep tests: " + failures + " failed");
 }

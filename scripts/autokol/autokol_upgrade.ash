@@ -538,14 +538,12 @@ float[string] statementWeights(string stmt)
 	{
 		string tok = trimSpaces(raw.to_lower_case());
 		if(tok == "" || tok.starts_with("+") || tok == "-tie" || tok == "effective" || tok.contains_text("equip")) continue;
-		float sign = 1;
-		if(tok.starts_with("-")) { sign = -1; tok = tok.substring(1); }
-		matcher m = create_matcher("^([0-9.]+)?\\s*([a-z ]+?)(\\s+-?[0-9.]+(max|min))?$", tok);
-		if(!m.find()) continue;
-		float weight = sign * (m.group(1) == "" ? 1.0 : m.group(1).to_float());
-		string key = trimSpaces(m.group(2));
-		boolean capped = m.group(4) == "max";
-		float cap = capped ? create_matcher("[a-z]+$", trimSpaces(m.group(3))).replace_all("").to_float() : 0.0;
+		autokol_term t = autokol_parseTerm(tok);
+		if(!t.ok) continue;
+		float weight = t.weight;
+		string key = t.key;
+		boolean capped = t.capped;
+		float cap = t.cap;
 		if(key == "mainstat") key = my_primestat().to_string().substring(0, 3).to_lower_case();
 		if(key == "all res")
 		{
@@ -976,35 +974,44 @@ boolean farmableZone(location loc)
 // The zone where a turn is likeliest to give the part: a monster's drop, or a non-combat's reward (the zone's
 // non-combat rate, split evenly between the choices it gives directly). A non-combat option that gave nothing today (the
 // fork's _auto_ncPickSpent, such as a once-a-day reward already taken) doesn't count.
-location bestDropZone(item part, float itemBonus)
+// Every drop's best farmable zone and its chance a turn, built in one pass over the zones the first time a check asks
+// (cleared at the start of each check, as our zones and item drop change): asked once per part or piece of gear, the
+// pass over every zone took minutes once drop gear was a source (2026-11-29).
+location[item] autokol_dropZoneOf;
+float[item] autokol_dropChanceOf;
+boolean autokol_dropTableBuilt;
+
+void autokol_buildDropTable(float itemBonus)
 {
-	autokol_lastNcPick = "";
-	location best = $location[none];
-	float bestChance = 0;
+	clear(autokol_dropZoneOf);
+	clear(autokol_dropChanceOf);
 	foreach loc in $locations[]
 	{
-		if(!farmableZone(loc))
-		{
-			continue;
-		}
-		float chance = 0;
+		if(!farmableZone(loc)) continue;
+		float[item] here;
 		foreach mob, rate in appearance_rates(loc, false)
 		{
 			if(mob == $monster[none] || rate <= 0) continue;
-			foreach i, d in item_drops_array(mob)
+			foreach i, d in item_drops_array(mob) here[d.drop] += rate / 100.0 * autokol_dropChance(d.rate, d.type, itemBonus);
+		}
+		foreach it, chance in here
+		{
+			if(chance > autokol_dropChanceOf[it])
 			{
-				if(d.drop == part && (d.type == "" || d.type == "n"))
-				{
-					chance += rate / 100.0 * min(1.0, d.rate / 100.0 * (d.type == "n" ? 1.0 : itemBonus));
-				}
+				autokol_dropChanceOf[it] = chance;
+				autokol_dropZoneOf[it] = loc;
 			}
 		}
-		if(chance > bestChance)
-		{
-			best = loc;
-			bestChance = chance;
-		}
 	}
+	autokol_dropTableBuilt = true;
+}
+
+location bestDropZone(item part, float itemBonus)
+{
+	autokol_lastNcPick = "";
+	if(!autokol_dropTableBuilt) autokol_buildDropTable(itemBonus);
+	location best = autokol_dropZoneOf[part];
+	float bestChance = autokol_dropChanceOf[part];
 	if(autokol_ncRewards contains part)
 	{
 		boolean[string] spent;
@@ -1127,8 +1134,17 @@ boolean upgradePass(boolean act)
 		float g = slotGain(it, w);
 		if(g > 0) { gain[it] = g; fromStore[it] = true; }
 	}
-	boolean[item] fromNc;		// gear a non-combat gives, such as the Black Forest blacksmith's or Whitey's Grove's
-	foreach it in autokol_ncRewards
+	// gear a non-combat gives, such as the Black Forest blacksmith's or Whitey's Grove's, or a monster drops in a zone we
+	// can farm (user, 2026-11-29: "recipe parts ARE pieces of gear"): planned like a part, by where a turn likeliest gives it
+	boolean[item] fromNc;
+	boolean[item] farmable;
+	foreach it in autokol_ncRewards farmable[it] = true;
+	if(!autokol_dropTableBuilt) autokol_buildDropTable(1.0 + numeric_modifier("Item Drop") / 100.0);
+	foreach it in autokol_dropZoneOf
+	{
+		if(to_slot(it) != $slot[none]) farmable[it] = true;
+	}
+	foreach it in farmable
 	{
 		if(gain contains it || !gearCandidate(it)) continue;
 		float g = slotGain(it, w);
@@ -1151,6 +1167,40 @@ boolean upgradePass(boolean act)
 	float bias = get_property("autokol_farmBias") == "" ? 3.0 : get_property("autokol_farmBias").to_float();
 	int logged = 0;
 	boolean farmSet = autokol_farmTaken;		// a dwelling's part has the farm target (planDwelling)
+	// A hole (user, 2026-11-29: "farming for gear we cant buy depends on realising that farming is the only way out of a
+	// hole"): a need is in force (a quest check refused us, or a provider was left short) and this listing pass runs only
+	// when nothing could be made or bought. Then the drop or non-combat gear that gives most of what the needs ask a turn,
+	// at our item drop now, is farmed ahead of the quests (auto_farmFirst, as a dwelling's part).
+	string holes = "";
+	foreach key, v in autokol_lifeMap("autokol_zoneNeedTerms", "autokol_zoneNeeds", ":", false)
+	{
+		holes += (holes == "" ? "" : ",") + v.substring(v.index_of("@") + 1).replace_string(";", ",");
+	}
+	if(!act && !farmSet && holes != "")
+	{
+		float[string] hw = statementWeights(holes);
+		item pick = $item[none];
+		float pickRate = 0;
+		location pickZone = $location[none];
+		string pickNc = "";
+		foreach it in fromNc
+		{
+			location z = bestDropZone(it, itemBonus);
+			float r = z == $location[none] ? 0 : slotGain(it, hw) * autokol_lastDropChance;
+			if(r > pickRate) { pick = it; pickRate = r; pickZone = z; pickNc = autokol_lastNcPick; }
+		}
+		statementWeights(autokol_baselineStatement() + autokol_kitTerms());		// the check's caps back
+		if(pick != $item[none])
+		{
+			set_property("auto_farmZone", pickZone);
+			set_property("auto_farmItem", pick);
+			set_property("auto_ncPick", pickNc);
+			set_property("auto_farmFirst", true);
+			farmSet = true;
+			print("autokol: nothing to buy or make for what the quests are stuck on (" + holes + "), so farming " + pick
+				+ " in " + pickZone + " ahead of the quests.", "blue");
+		}
+	}
 	boolean[item] watch;		// parts the listed upgrades are short of: a drop of one reruns the check at once
 	boolean[slot] craftSlot;	// slots with a craft (or non-combat gear) on the way: no store gear is bought for them
 	foreach i, it in order
@@ -1843,6 +1893,7 @@ void craftAndPlanUpgrades()
 	remove_property("auto_ncPick");
 	remove_property("auto_farmFirst");
 	loadRecipes();
+	autokol_dropTableBuilt = false;
 	loadNcRewards();
 	loadStores();
 	planDwelling();

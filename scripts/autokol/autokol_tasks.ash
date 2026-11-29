@@ -820,6 +820,30 @@ void autokol_noteStuck(string turnLog)
 	}
 }
 
+// One maximizer term ("10cold resistance 5max", "-1ml", "1hp"), as the upgrade check's statementWeights and the needs'
+// code read them: an optional sign and weight, the keyword, and an optional cap (max) or floor (min).
+record autokol_term
+{
+	boolean ok;
+	float weight;
+	string key;
+	boolean capped;
+	float cap;
+};
+
+autokol_term autokol_parseTerm(string raw)
+{
+	autokol_term t;
+	matcher m = create_matcher("^\\s*(-)?([0-9.]+)?\\s*([a-z ]+?)(?:\\s+(-?[0-9.]+)(max|min))?\\s*$", raw.to_lower_case());
+	if(!m.find()) return t;
+	t.ok = true;
+	t.weight = (m.group(1) == "-" ? -1.0 : 1.0) * (m.group(2) == "" ? 1.0 : m.group(2).to_float());
+	t.key = m.group(3);
+	t.capped = m.group(5) == "max";
+	t.cap = t.capped ? m.group(4).to_float() : 0.0;
+	return t;
+}
+
 // Needs' terms as one list: a modifier more than one need names is kept once, at the largest weight and cap (uncapped
 // if any is), so two needs for cold resistance don't add up in the maximizer.
 string autokol_mergeTerms(string terms)
@@ -827,13 +851,13 @@ string autokol_mergeTerms(string terms)
 	string[int] order;
 	float[string] weight;
 	int[string] cap;
-	foreach i, t in split_string(terms, ",")
+	foreach i, raw in split_string(terms, ",")
 	{
-		matcher m = create_matcher("^\\s*(-?[0-9]+(?:\\.[0-9]+)?)?\\s*(.+?)(?:\\s+([0-9]+)max)?\\s*$", t);
-		if(!m.find()) continue;
-		string kw = m.group(2);
-		float w = m.group(1) == "" ? 1.0 : m.group(1).to_float();
-		int c = m.group(3) == "" ? -1 : m.group(3).to_int();
+		autokol_term t = autokol_parseTerm(raw);
+		if(!t.ok) continue;
+		string kw = t.key;
+		float w = t.weight;
+		int c = t.capped ? t.cap.to_int() : -1;
 		if(!(weight contains kw))
 		{
 			order[count(order)] = kw;
@@ -896,8 +920,7 @@ string[int] autokol_kitNeeds(boolean allPending)
 
 int autokol_termCap(string term)
 {
-	matcher m = create_matcher("([0-9]+)max$", term);
-	return m.find() ? m.group(1).to_int() : 0;
+	return autokol_parseTerm(term).cap.to_int();
 }
 
 // Whether the gate a kit entry is for would pass: what autoscend's own speculative provider for it says we can reach
@@ -908,10 +931,10 @@ float autokol_kitReaches(string entry)
 {
 	location loc = entry.substring(0, entry.index_of("|")).to_location();
 	string term = entry.substring(entry.index_of("|") + 1);
-	matcher m = create_matcher("^[0-9.]*\\s*(.+?)(?:\\s+[0-9]+max)?$", term);
-	if(!m.find()) return 0;
-	string kw = m.group(1);
-	int cap = autokol_termCap(term);
+	autokol_term t = autokol_parseTerm(term);
+	if(!t.ok) return 0;
+	string kw = t.key;
+	int cap = t.cap.to_int();
 	if(kw == "item") return provideItem(cap, loc, true, true) - auto_famModifiers("Item Drop");
 	if(kw == "initiative") return provideInitiative(cap, loc, true, true);
 	if(kw == "meat") return provideMeat(cap, loc, true, true);
@@ -1430,6 +1453,15 @@ float autokol_zoneMeatDropPerTurn(location loc)
 	return value;
 }
 
+// The chance one fight gives a drop, at our item drop bonus: ordinary drops ("") scale with it, "n" ones don't, and the
+// rest (pickpocket-only, conditional or otherwise special) count as 0. Shared by the Meat value of a zone and the
+// upgrade check's drop zones (bestDropZone).
+float autokol_dropChance(float rate, string type, float itemBonus)
+{
+	if(type != "" && type != "n") return 0;
+	return min(1.0, rate / 100.0 * (type == "n" ? 1.0 : itemBonus));
+}
+
 float autokol_zoneMeatPerTurn(location loc)
 {
 	float meatBonus = 1.0 + numeric_modifier("Meat Drop") / 100.0;
@@ -1445,11 +1477,8 @@ float autokol_zoneMeatPerTurn(location loc)
 		float perFight = meat_drop(mob) * meatBonus;
 		foreach i, d in item_drops_array(mob)
 		{
-			if(d.type == "" || d.type == "n")		// not pickpocket-only, conditional or otherwise special
-			{
-				float chance = min(1.0, d.rate / 100.0 * (d.type == "n" ? 1.0 : itemBonus));
-				perFight += chance * max(autokol_dropSaleValue(d.drop), autokol_consumableDropValue(d.drop, open));
-			}
+			float chance = autokol_dropChance(d.rate, d.type, itemBonus);
+			if(chance > 0) perFight += chance * max(autokol_dropSaleValue(d.drop), autokol_consumableDropValue(d.drop, open));
 		}
 		value += rate / 100.0 * perFight;
 	}
