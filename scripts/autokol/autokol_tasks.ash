@@ -820,6 +820,178 @@ void autokol_noteStuck(string turnLog)
 	}
 }
 
+// Needs' terms as one list: a modifier more than one need names is kept once, at the largest weight and cap (uncapped
+// if any is), so two needs for cold resistance don't add up in the maximizer.
+string autokol_mergeTerms(string terms)
+{
+	string[int] order;
+	float[string] weight;
+	int[string] cap;
+	foreach i, t in split_string(terms, ",")
+	{
+		matcher m = create_matcher("^\\s*(-?[0-9]+(?:\\.[0-9]+)?)?\\s*(.+?)(?:\\s+([0-9]+)max)?\\s*$", t);
+		if(!m.find()) continue;
+		string kw = m.group(2);
+		float w = m.group(1) == "" ? 1.0 : m.group(1).to_float();
+		int c = m.group(3) == "" ? -1 : m.group(3).to_int();
+		if(!(weight contains kw))
+		{
+			order[count(order)] = kw;
+			weight[kw] = w;
+			cap[kw] = c;
+			continue;
+		}
+		if(w > weight[kw]) weight[kw] = w;
+		if(cap[kw] >= 0 && (c < 0 || c > cap[kw])) cap[kw] = c;
+	}
+	string out = "";
+	foreach i, kw in order
+	{
+		float w = weight[kw];
+		string ws = w == w.to_int() ? w.to_int().to_string() : w.to_string();
+		out += (out == "" ? "" : ",") + ws + kw + (cap[kw] >= 0 ? " " + cap[kw] + "max" : "");
+	}
+	return out;
+}
+
+// The kit (user, 2026-11-29: "is there a minimum set of equipment that autokol should get in the inventory, item drop
+// being one contender", then "do it"): the quest tests autoscend refuses on, from the moment the quest can be reached
+// rather than after a refusal, so the upgrade check gets the gear before we arrive (acquire kit when the need is
+// known). The kit steers what's acquired, not what's worn: its terms go only into the upgrade check's weights and the
+// maximizer question it asks (_autokol_kitTerms, read by autokol_upgrade.ash), as autoscend's own quest code adds them to
+// what it wears in those zones. In the baseline they'd be worn everywhere, resistance over Muscle at level 3.
+//   - Twin Peak: the lodge's tests (autokol_stuckTerms): +50% item drop not from the familiar, 4 stench resistance,
+//     40% initiative. On 2026-11-28 autogrim reached the pantry at 0% item drop.
+//   - A-Boo Peak: cold and spooky resistance, 5 each, for the clues' damage.
+//   - Mist-Shrouded Peak: 5 cold resistance for the Trapper's climb.
+//   - The Haunted Kitchen: 9 hot and 9 stench resistance, which autoscend waits for before it goes in.
+string[string] autokol_kitNeeds()
+{
+	string[string] kit;
+	int topping = internalQuestStatus("questL09Topping");
+	boolean highlands = my_level() >= 9 && topping >= 0 && get_property("questL09Topping") != "finished";
+	int tp = get_property("twinPeakProgress").to_int();
+	if(highlands && tp < 15)
+	{
+		string t = autokol_stuckTerms("Can't complete any task at the Great Overlook Lodge", tp);
+		if(t != "") kit["Twin Peak"] = t;
+	}
+	if(highlands && get_property("booPeakProgress").to_int() > 0)
+	{
+		kit["A-Boo Peak"] = "10cold resistance 5max,10spooky resistance 5max";
+	}
+	if(my_level() >= 8 && internalQuestStatus("questL08Trapper") >= 0 && get_property("questL08Trapper") != "finished")
+	{
+		kit["Mist-Shrouded Peak"] = "10cold resistance 5max";
+	}
+	if(internalQuestStatus("questM20Necklace") == 0 && item_amount($item[Spookyraven billiards room key]) == 0)
+	{
+		kit["The Haunted Kitchen"] = "10hot resistance 9max,10stench resistance 9max";
+	}
+	return kit;
+}
+
+void autokol_noteKit()
+{
+	string terms = "";
+	string zones = "";
+	foreach zone, t in autokol_kitNeeds()
+	{
+		terms += (terms == "" ? "" : ",") + t;
+		zones += (zones == "" ? "" : ", ") + zone;
+	}
+	terms = autokol_mergeTerms(terms);
+	if(terms == get_property("_autokol_kitTerms")) return;
+	set_property("_autokol_kitTerms", terms);
+	if(terms == "") print("autokol: no quest ahead wants a kit, so the upgrade check scores as autoscend wears.", "blue");
+	else print("autokol: the kit for " + zones + " (" + terms + ") goes into what the upgrade check gets.", "blue");
+}
+
+// Shortfalls (the same request): autoscend's providers log what a quest step asks for ("Trying to provide 900 item,
+// without equipment, familiar, and limited buffs") and what they reached ("We currently have 5.0, so we need an extra
+// 895.0", "With gear we can get to ...", "We just gained X, now we have ..."). A goal left short is a need for the
+// zone the turn was in, for the task that played it, so it ends as task needs do (autokol_noteNeedProgress). These are
+// the soft gates that turn into luck: autogrim spent 86 turns in the filthworm chambers on 2026-11-29 at 5-15% item
+// drop against autoscend's 900, losing the stench twice and going back a chamber each time. Item drop, Meat drop,
+// initiative and the resistances are turned into terms; combat rate is left to autoscend's own provider.
+string autokol_shortfallKeyword(string mod)
+{
+	if(mod == "item" || mod == "meat" || mod == "initiative") return mod;
+	foreach el in $strings[hot, cold, spooky, sleaze, stench]
+	{
+		if(mod == el + " resistance") return mod;
+	}
+	return "";
+}
+
+// "900 item" or "9 hot resistance, 9 stench resistance", or a bare "5.0" for the provider's single goal (only)
+float[string] autokol_providerValues(string s, string only)
+{
+	float[string] v;
+	foreach i, part in split_string(s, ", ")
+	{
+		matcher m = create_matcher("^\\s*(-?[0-9]+(?:\\.[0-9]+)?)(?: (.+?))?\\.?\\s*$", part);
+		if(!m.find()) continue;
+		string mod = m.group(2);
+		if(mod == "") mod = only;
+		if(mod != "") v[mod] = m.group(1).to_float();
+	}
+	return v;
+}
+
+// The terms for the goals this turn's providers left short, "" if none.
+string autokol_shortfallTerms(string turnLog)
+{
+	float[string] want;		// keyword -> the largest goal left short
+	float[string] goals;
+	float[string] have;
+	string only = "";
+	foreach i, raw in split_string(turnLog + "\nTrying to provide 0 end, with nothing", "\n")
+	{
+		matcher strip = create_matcher("^(?:> )?(?:\\[[A-Z]+\\] )?(.*)$", raw);
+		string line = strip.find() ? strip.group(1) : raw;
+		matcher trying = create_matcher("^Trying to provide (.+?), (?:with|without) ", line);
+		if(trying.find())
+		{
+			foreach mod, goal in goals		// the block before this one is over
+			{
+				string kw = autokol_shortfallKeyword(mod);
+				if(kw != "" && (have contains mod) && have[mod] < goal && goal > want[kw]) want[kw] = goal;
+			}
+			clear(goals);
+			clear(have);
+			goals = autokol_providerValues(trying.group(1), "");
+			only = "";		// the goal a bare number is about, when there's just one
+			if(count(goals) == 1) foreach mod in goals { only = mod; }
+			continue;
+		}
+		if(count(goals) == 0) continue;
+		matcher current = create_matcher("^We currently have (-?[0-9.]+), so we need an extra", line);
+		matcher gear = create_matcher("^With gear we can get to (.+)$", line);
+		matcher gained = create_matcher("now we have (.+)$", line);
+		string found = current.find() ? current.group(1) : gear.find() ? gear.group(1) : gained.find() ? gained.group(1) : "";
+		if(found == "") continue;
+		foreach mod, n in autokol_providerValues(found, only) { have[mod] = n; }
+	}
+	string terms = "";
+	foreach kw, goal in want { terms += (terms == "" ? "" : ",") + "10" + kw + " " + goal.to_int() + "max"; }
+	return terms;
+}
+
+void autokol_noteShortfall(string turnLog)
+{
+	string task = get_property("_autokol_lastTask");
+	location loc = my_location();
+	if(task == "" || task.starts_with("autokol_") || loc == $location[none] || autokol_inTower()) return;
+	string terms = autokol_shortfallTerms(turnLog);
+	if(terms == "") return;
+	string[string] needs = autokol_lifeMap("autokol_zoneNeedTerms", "autokol_zoneNeeds", ":", false);
+	string key = loc.to_string();
+	if((needs contains key) && !needs[key].starts_with(task + "@")) return;		// a kit or stuck need of its own
+	if(needs[key] == task + "@" + terms.replace_string(",", ";")) return;
+	autokol_addNeed(loc, task, terms, "autoscend's " + task + " was left short in " + loc);
+}
+
 // After a task ran: a zone it needed something for is done once it goes on elsewhere or has nothing more there.
 void autokol_noteNeedProgress(string task, boolean spent, boolean result)
 {
@@ -859,7 +1031,7 @@ void autokol_applyNeeds()
 		return;
 	}
 	string base = (user == "" || user.to_lower_case() == "default") ? defaultMaximizeStatement() : user;
-	string stmt = base + "," + extras;
+	string stmt = base + "," + autokol_mergeTerms(extras);
 	set_property("auto_maximize_baseline", stmt);
 	set_property("autokol_baselineSet", stmt);
 }
@@ -3323,6 +3495,7 @@ boolean autokol_processTasks()
 		remove_property("_autokol_currentTask");
 		if(my_turncount() > turns)
 		{
+			set_property("_autokol_lastTask", task_function);	// whose providers' shortfalls the turn's log shows
 			autokol_noteTaskZone(task_function, my_location());
 			remove_property("_autokol_refusals");		// a turn played breaks a run of refusals
 		}

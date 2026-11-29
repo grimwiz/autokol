@@ -1076,6 +1076,13 @@ string autokol_wearStatement()
 	return stmt == "" ? autokol_baselineStatement() : stmt;
 }
 
+// The kit's terms (autokol_noteKit), for what the upgrade check gets and pulls but not for what autoscend wears.
+string autokol_kitTerms()
+{
+	string kit = get_property("_autokol_kitTerms");
+	return kit == "" ? "" : "," + kit;
+}
+
 // Only gear autoscend will wear is worth getting (user, 2026-11-23: "gear is only useful if it gets worn, if autokol pulls
 // things that autoscend wont wear that is an awful bug as it burns meat/turns acquiring and burns a valuable pull").
 // autoscend's maximizer, with this turn's statement (autokol_wearStatement) and everything it can make, buy or pull now,
@@ -1087,7 +1094,7 @@ boolean[item] autokol_wouldWear;
 void autokol_askMaximizer()
 {
 	clear(autokol_wouldWear);
-	foreach i, entry in maximize(autokol_wearStatement(), 0, 0, 3, "equip")
+	foreach i, entry in maximize(autokol_wearStatement() + autokol_kitTerms(), 0, 0, 3, "equip")
 	{
 		if(entry.item != $item[none] && entry.score > 0) autokol_wouldWear[entry.item] = true;
 	}
@@ -1839,7 +1846,7 @@ void craftAndPlanUpgrades()
 	loadNcRewards();
 	loadStores();
 	planDwelling();
-	autokol_weights = statementWeights(autokol_baselineStatement());
+	autokol_weights = statementWeights(autokol_baselineStatement() + autokol_kitTerms());
 	// make or buy one upgrade at a time, ranking again after each, up to 3 a check; a guild skill worth more per Meat
 	// holds gear back (autokol_skillFirst), and is bought after unless gear waiting for Meat is worth more per Meat
 	autokol_bestRate = get_property("_autokol_bestRate").to_float();
@@ -1976,7 +1983,7 @@ void autokol_gearPull()
 	{
 		return;
 	}
-	string stmt = autokol_wearStatement();
+	string stmt = autokol_wearStatement() + autokol_kitTerms();
 	float bonus = get_property("autokol_emptySlotBonus") == "" ? 2.0 : get_property("autokol_emptySlotBonus").to_float();
 	float minScore = autokol_pullMinScore();
 	string best = "";			// what to pull, as the command to run

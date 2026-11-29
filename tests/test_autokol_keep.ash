@@ -91,5 +91,17 @@ void main()
 	check("Twin Peak at 7 wants initiative (" + autokol_stuckTerms(lodge, 7) + ")", autokol_stuckTerms(lodge, 7) == "10initiative 40max");
 	check("A-Boo Peak wants cold, spooky and HP", autokol_stuckTerms("Nevermind, that peak is too scary!", 90) == "10cold resistance,10spooky resistance,1hp");
 	check("other lines want nothing", autokol_stuckTerms("Twin Peak", 0) == "");
+	// shortfalls (user, 2026-11-29): a provider's goal left short is a need
+	string orchard = "> [INFO] Trying to provide 900 item, without equipment, familiar, and limited buffs\n> [DEBUG] We currently have 5.0, so we need an extra 895.0\n> [INFO] Doing the orchard.";
+	check("the orchard's 900 item is short (" + autokol_shortfallTerms(orchard) + ")", autokol_shortfallTerms(orchard) == "10item 900max");
+	string kitchen = "[INFO] Trying to provide 9 hot resistance, 9 stench resistance, with equipment and everything else like spleen.\n[DEBUG] With gear we can get to 2 hot resistance, 2 stench resistance\n[DEBUG] We can gain Elemental Saucesphere, now we have 4 hot resistance, 4 stench resistance";
+	string ks = autokol_shortfallTerms(kitchen);
+	check("the Kitchen's resistances are short (" + ks + ")", ks.contains_text("10hot resistance 9max") && ks.contains_text("10stench resistance 9max"));
+	string met = "[INFO] Trying to provide 9 hot resistance, 9 stench resistance, with equipment and everything else like spleen.\n[DEBUG] With gear we can get to 2 hot resistance, 2 stench resistance\n[DEBUG] We can gain Cyber Resist x2000, now we have 10 hot resistance, 10 stench resistance";
+	check("goals reached are no need (" + autokol_shortfallTerms(met) + ")", autokol_shortfallTerms(met) == "");
+	string nc = "[INFO] Trying to provide 25 negative combat rate, with equipment\n[DEBUG] With gear we can get to 10";
+	check("combat rate is left to autoscend (" + autokol_shortfallTerms(nc) + ")", autokol_shortfallTerms(nc) == "");
+	string merged = autokol_mergeTerms("10cold resistance 5max,10spooky resistance 5max,10cold resistance,1hp");
+	check("merged terms keep one cold resistance, uncapped (" + merged + ")", merged == "10cold resistance,10spooky resistance 5max,1hp");
 	print("autokol keep tests: " + failures + " failed");
 }
