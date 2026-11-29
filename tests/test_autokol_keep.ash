@@ -96,7 +96,8 @@ void main()
 	check("the orchard's 900 item is short (" + autokol_shortfallTerms(orchard) + ")", autokol_shortfallTerms(orchard) == "10item 900max");
 	string kitchen = "[INFO] Trying to provide 9 hot resistance, 9 stench resistance, with equipment and everything else like spleen.\n[DEBUG] With gear we can get to 2 hot resistance, 2 stench resistance\n[DEBUG] We can gain Elemental Saucesphere, now we have 4 hot resistance, 4 stench resistance";
 	string ks = autokol_shortfallTerms(kitchen);
-	check("the Kitchen's resistances are short (" + ks + ")", ks.contains_text("10hot resistance 9max") && ks.contains_text("10stench resistance 9max"));
+	check("the Kitchen's resistances are short, one at a time (" + ks + ")", ks == "10hot resistance 9max");
+	check("a term's cap (" + autokol_termCap("10cold resistance 5max") + ")", autokol_termCap("10cold resistance 5max") == 5);
 	string met = "[INFO] Trying to provide 9 hot resistance, 9 stench resistance, with equipment and everything else like spleen.\n[DEBUG] With gear we can get to 2 hot resistance, 2 stench resistance\n[DEBUG] We can gain Cyber Resist x2000, now we have 10 hot resistance, 10 stench resistance";
 	check("goals reached are no need (" + autokol_shortfallTerms(met) + ")", autokol_shortfallTerms(met) == "");
 	string nc = "[INFO] Trying to provide 25 negative combat rate, with equipment\n[DEBUG] With gear we can get to 10";
