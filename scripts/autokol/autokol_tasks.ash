@@ -1572,6 +1572,9 @@ location autokol_meatZone()
 // The best HP-farming zone: one where we can't be hit (autokol_monstersMiss), ranked by the HP a turn gives
 // (autokol_hpFarmHp), not its Meat (user, 2026-11-28: "separate meat and hp farming, hp farming must be a zone where you
 // cant be hit, meat farming allows taking some damage"); none if there's no such zone.
+// Never a zone of ghosts (autoscend's is_ghost_in_zone): a draining pet heals by the damage it deals, and a ghost
+// takes 1 a hit (user, 2026-11-29: "aboo peak with ghosts is useless for a regen pet, dont fight ghosts when hp
+// farming"). grimwiz's turn 872 there stalled 17 rounds for 10 HP.
 location autokol_hpFarmZone()
 {
 	location best = $location[none];
@@ -1579,6 +1582,7 @@ location autokol_hpFarmZone()
 	foreach loc in autokol_safeFarmZones()
 	{
 		if(!autokol_zoneOk(loc) || !autokol_monstersMiss(loc) || autokol_zoneHitsPerFight(loc) > 20) continue;
+		if(is_ghost_in_zone(loc)) continue;
 		float hp = autokol_hpFarmHp(loc);
 		if(hp < 0) continue;
 		if(hp > bestHp || (hp == bestHp && loc.to_string() < best.to_string()))
