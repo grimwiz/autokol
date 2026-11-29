@@ -881,8 +881,92 @@ void autokol_playWrapped(int level)
 // `autokol N` plays N adventures (user, 2026-11-26: "you should be able to log in and use 'autokol 10'"). Asking for
 // turns clears a stop from an earlier run today (the turn limit or no progress), as the driver does before its call.
 // Arguments as autoscend's main takes them, so a bare `autokol` asks for nothing.
+// `autokol ascend` (user, 2026-11-29: "use a command line argument to trigger it because we havent worked out when its
+// good to do automatically"): skills to perm in hand, Instant Karma discarded, then Valhalla: perms, the astral shirt,
+// the deli's food/drink/spleen pick, then the new class and moon. The picks come from properties until the design
+// (designs/autokol.md, Priorities) chooses them: autokol_ascendPerms (names, "|" between), autokol_ascendDeli,
+// autokol_ascendClass, autokol_ascendSign. Run again from Valhalla, it carries on there.
+// (not a visit to afterlife.php: outside Valhalla KoLmafia reports that as an error)
+boolean autokol_inValhalla()
+{
+	return to_string(my_class()) == "Astral Spirit";
+}
+
+void autokol_ascend()
+{
+	string[int] perms = split_string(get_property("autokol_ascendPerms"), "\\|");
+	item deli = get_property("autokol_ascendDeli").to_item();
+	class next = get_property("autokol_ascendClass").to_class();
+	string sign = get_property("autokol_ascendSign");
+	string[int] signs = {"", "Mongoose", "Wallaby", "Vole", "Platypus", "Opossum", "Marmot", "Wombat", "Blender", "Packrat"};
+	int signId = 0;
+	foreach i, s in signs if(s != "" && s.to_lower_case() == sign.to_lower_case()) signId = i;
+	if(get_property("autokol_ascendPerms") == "" || deli == $item[none] || next == $class[none] || signId == 0)
+	{
+		abort("autokol ascend: set autokol_ascendPerms, autokol_ascendDeli, autokol_ascendClass and autokol_ascendSign first.");
+	}
+
+	if(!autokol_inValhalla())
+	{
+		if(!get_property("kingLiberated").to_boolean()) abort("autokol ascend: the King isn't free yet.");
+		// things to perm: a perm pick of this class that isn't known yet is bought from the guild
+		foreach i, name in perms
+		{
+			skill sk = name.to_skill();
+			if(sk == $skill[none]) abort("autokol ascend: no skill called " + name + ".");
+			if(!have_skill(sk) && sk.class == my_class() && sk.level <= my_level() && sk.traincost > 0)
+			{
+				print("autokol ascend: buying " + sk + " from the guild for " + sk.traincost + " Meat, to perm it.", "blue");
+				visit_url("guild.php?action=buyskill&skillid=" + (sk.to_int() % 1000), true);
+			}
+			if(!have_skill(sk)) abort("autokol ascend: " + sk + " isn't known, so it can't be permed.");
+		}
+		// Instant Karma is worth 11 Karma discarded (never eaten: memory karma-priority)
+		int karma = item_amount($item[Instant Karma]);
+		for n from 1 to karma
+		{
+			visit_url("inventory.php?which=1&action=discard&pwd=" + my_hash() + "&whichitem=" + $item[Instant Karma].to_int() + "&ajax=1");
+		}
+		if(item_amount($item[Instant Karma]) > 0) abort("autokol ascend: the Instant Karma wasn't discarded.");
+		print("autokol ascend: discarded " + karma + " Instant Karma; banked Karma " + get_property("bankedKarma") + ". Jumping.", "blue");
+		string jump = visit_url("ascend.php?action=ascend&confirm=on&confirm2=on", true);
+		if(!autokol_inValhalla() && !jump.contains_text("afterlife.php")) abort("autokol ascend: the jump didn't reach Valhalla.");
+	}
+
+	visit_url("afterlife.php?action=pearlygates");
+	// perms and shopping once a Valhalla, so a rerun from Valhalla doesn't buy a second shirt or deli item
+	if(get_property("autokol_valhallaShopped") != get_property("knownAscensions"))
+	{
+		set_property("autokol_valhallaShopped", get_property("knownAscensions"));
+		foreach i, name in perms
+		{
+			skill sk = name.to_skill();
+			string page = visit_url("afterlife.php?action=scperm&whichskill=" + sk.to_int(), true);
+			print("autokol ascend: softcore perm " + sk + ": " + (page.contains_text("enough Karma") ? "not enough Karma" : "done")
+				+ " (banked Karma " + get_property("bankedKarma") + ")", "blue");
+		}
+		visit_url("afterlife.php?action=buyarmory&whichitem=" + $item[astral shirt].to_int(), true);
+		visit_url("afterlife.php?action=buydeli&whichitem=" + deli.to_int(), true);
+		print("autokol ascend: astral shirt and " + deli + " taken (banked Karma " + get_property("bankedKarma") + ").", "blue");
+	}
+
+	// keep the gender the reincarnation form already has checked
+	matcher g = create_matcher("name=\"?gender\"? value=\"?(\\d)\"? checked", visit_url("afterlife.php?place=reincarnate"));
+	if(!g.find()) abort("autokol ascend: couldn't read the gender from the reincarnation form; stopping in Valhalla.");
+	print("autokol ascend: reincarnating as a " + next + " under the " + signs[signId] + " sign, Standard, softcore.", "blue");
+	visit_url("afterlife.php?action=ascend&confirmascend=1&whichsign=" + signId + "&gender=" + g.group(1) + "&whichclass="
+		+ next.to_int() + "&whichpath=" + $path[Standard].id + "&asctype=2&nopetok=1&noskillsok=1&lamepathok=1&lamesignok=1&pwd", true);
+	if(autokol_inValhalla()) abort("autokol ascend: still in Valhalla after reincarnating; check the form by hand.");
+	print("autokol ascend: reincarnated: " + my_class() + ", " + my_sign() + ", " + my_path() + ".", "blue");
+}
+
 void main(string... input)
 {
+	if(count(input) > 0 && input[0] == "ascend")
+	{
+		autokol_ascend();
+		return;
+	}
 	int turns = count(input) > 0 ? input[0].to_int() : 0;
 	if(turns > 0)
 	{
