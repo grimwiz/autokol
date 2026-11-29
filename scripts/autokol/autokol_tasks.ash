@@ -864,51 +864,34 @@ string autokol_mergeTerms(string terms)
 //     40% initiative. On 2026-11-28 autogrim reached the pantry at 0% item drop.
 //   - A-Boo Peak: cold and spooky resistance, 5 each, for the clues' damage.
 //   - Mist-Shrouded Peak: 5 cold resistance for the Trapper's climb.
-//   - The Haunted Kitchen: 9 hot and 9 stench resistance, which autoscend waits for before it goes in.
-// The kit's terms in the order the quests come: the Kitchen, the Trapper, Twin Peak's tests in the lodge's order, then
-// A-Boo Peak. Each entry is "<zone>|<one term>".
-string[int] autokol_kitNeeds()
+// The kit's terms in the order the quests come: the Trapper, Twin Peak's tests in the lodge's order, then A-Boo Peak.
+// Not the Haunted Kitchen: its 9 hot and 9 stench only put it off, and autoscend goes in without them when nothing else
+// is left (autogrim did its 10 Kitchen turns at 0/0); a short attempt there is a shortfall need.
+// Each entry is "<zone>|<one term>". allPending lists every test as if no quest were done yet, as at the
+// start of an ascension (for tests/test_autokol_kit.ash).
+string[int] autokol_kitNeeds(boolean allPending)
 {
 	string[int] kit;
-	if(internalQuestStatus("questM20Necklace") == 0 && item_amount($item[Spookyraven billiards room key]) == 0)
-	{
-		kit[count(kit)] = "The Haunted Kitchen|10hot resistance 9max";
-		kit[count(kit)] = "The Haunted Kitchen|10stench resistance 9max";
-	}
-	if(my_level() >= 8 && internalQuestStatus("questL08Trapper") >= 0 && get_property("questL08Trapper") != "finished")
+	if(allPending || (my_level() >= 8 && internalQuestStatus("questL08Trapper") >= 0 && get_property("questL08Trapper") != "finished"))
 	{
 		kit[count(kit)] = "Mist-Shrouded Peak|10cold resistance 5max";
 	}
-	boolean highlands = my_level() >= 9 && internalQuestStatus("questL09Topping") >= 0 && get_property("questL09Topping") != "finished";
-	int tp = get_property("twinPeakProgress").to_int();
+	boolean highlands = allPending || (my_level() >= 9 && internalQuestStatus("questL09Topping") >= 0 && get_property("questL09Topping") != "finished");
+	int tp = allPending ? 0 : get_property("twinPeakProgress").to_int();
 	if(highlands && tp < 15)
 	{
 		foreach i, t in split_string(autokol_stuckTerms("Can't complete any task at the Great Overlook Lodge", tp), ",")
 		{
 			if(t != "") kit[count(kit)] = "Twin Peak|" + t;
 		}
+		if(allPending) kit[count(kit)] = "Twin Peak|" + autokol_stuckTerms("Can't complete any task at the Great Overlook Lodge", 7);
 	}
-	if(highlands && get_property("booPeakProgress").to_int() > 0)
+	if(highlands && (allPending || get_property("booPeakProgress").to_int() > 0))
 	{
 		kit[count(kit)] = "A-Boo Peak|10cold resistance 5max";
 		kit[count(kit)] = "A-Boo Peak|10spooky resistance 5max";
 	}
 	return kit;
-}
-
-// What the gear we have can give of a term's modifier, without this turn's buffs or the familiar (Twin Peak's item
-// drop test leaves the familiar out): a simulated maximize on that term alone.
-float autokol_gearReaches(string term)
-{
-	matcher m = create_matcher("^[0-9.]*\\s*(.+?)(?:\\s+[0-9]+max)?$", term);
-	if(!m.find()) return 0;
-	string kw = m.group(1);
-	string mod = kw == "item" ? "Item Drop" : kw == "meat" ? "Meat Drop" : kw == "initiative" ? "Initiative"
-		: kw.substring(0, 1).to_upper_case() + kw.substring(1).replace_string(" resistance", " Resistance");
-	maximize(kw, 0, 0, true);
-	float v = simValue(mod);
-	foreach eff in my_effects() v -= numeric_modifier(eff, mod);
-	return v - auto_famModifiers(mod);
 }
 
 int autokol_termCap(string term)
@@ -917,16 +900,42 @@ int autokol_termCap(string term)
 	return m.find() ? m.group(1).to_int() : 0;
 }
 
+// Whether the gate a kit entry is for would pass: what autoscend's own speculative provider for it says we can reach
+// with the gear we have and the buffs it can get, as its quest code tests (the lodge leaves the familiar's item drop
+// out). A gate an earlier ascension passed with buffs needs no more gear. The providers log "Checking if we can
+// provide", which autokol_shortfallTerms doesn't read.
+float autokol_kitReaches(string entry)
+{
+	location loc = entry.substring(0, entry.index_of("|")).to_location();
+	string term = entry.substring(entry.index_of("|") + 1);
+	matcher m = create_matcher("^[0-9.]*\\s*(.+?)(?:\\s+[0-9]+max)?$", term);
+	if(!m.find()) return 0;
+	string kw = m.group(1);
+	int cap = autokol_termCap(term);
+	if(kw == "item") return provideItem(cap, loc, true, true) - auto_famModifiers("Item Drop");
+	if(kw == "initiative") return provideInitiative(cap, loc, true, true);
+	if(kw == "meat") return provideMeat(cap, loc, true, true);
+	matcher el = create_matcher("^(hot|cold|spooky|stench|sleaze) resistance$", kw);
+	if(el.find())
+	{
+		element e = el.group(1).to_element();
+		int [element] goal;
+		goal[e] = cap;
+		return provideResistances(goal, loc, true, true, true)[e];
+	}
+	return 0;
+}
+
 // One stat at a time (user, 2026-11-29: "we cant ask for everything at once or you end up with nothing, get each stat
-// one at a time"): the first kit term our gear can't reach yet is the only one the upgrade check is given. Once owned
-// gear reaches its cap, the next one is. One simulated maximize a turn, more only when a term is met.
+// one at a time"): the first kit term whose gate wouldn't pass yet (autokol_kitReaches) is the only one the upgrade check
+// is given; once it would pass, the next one is. Run when the upgrade check is due, just before it.
 void autokol_noteKit()
 {
 	string pick = "";
-	foreach i, entry in autokol_kitNeeds()
+	foreach i, entry in autokol_kitNeeds(false)
 	{
 		string term = entry.substring(entry.index_of("|") + 1);
-		if(autokol_gearReaches(term) < autokol_termCap(term))
+		if(autokol_kitReaches(entry) < autokol_termCap(term))
 		{
 			pick = entry;
 			break;
@@ -937,7 +946,7 @@ void autokol_noteKit()
 	set_property("_autokol_kitTerms", terms);
 	if(terms == "") print("autokol: no quest ahead wants kit our gear can't give, so the upgrade check scores as autoscend wears.", "blue");
 	else print("autokol: the kit's next stat is " + terms + " for " + pick.substring(0, pick.index_of("|"))
-		+ " (our gear reaches " + autokol_gearReaches(terms).to_int() + "), so the upgrade check goes for that.", "blue");
+		+ " (our gear and buffs reach " + autokol_kitReaches(pick).to_int() + "), so the upgrade check goes for that.", "blue");
 }
 
 // Shortfalls (the same request): autoscend's providers log what a quest step asks for ("Trying to provide 900 item,

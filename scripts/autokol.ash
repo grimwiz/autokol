@@ -494,7 +494,6 @@ boolean autokol_betweenTurns()
 	autokol_turnsSinceQuestMoved();	// when a quest last moved, for autoscend's turn caps (autokol_noteQuestTurnCap)
 	if(last.found) autokol_noteStuck(autokol_thisTurnLog());	// a quest check that refused us for want of gear
 	if(last.found) autokol_noteShortfall(autokol_thisTurnLog());	// a quest step's provider left short
-	autokol_noteKit();		// the quest tests ahead, as needs before we get there
 	autokol_applyNeeds();	// before the upgrade check, which scores gear with the statement
 	autokol_safeFarmZones();	// rechecked every 10 turns and after a level, so the list follows our stats and gear
 	if(last.found)
@@ -546,6 +545,7 @@ boolean autokol_betweenTurns()
 	if(why != "")
 	{
 		print("autostart: running the upgrade check (" + why + ").", "blue");
+		autokol_noteKit();		// the quest test ahead our gear and buffs can't pass yet, for the check to go for
 		autokol_upgrade();
 		set_property("_autokol_checkDue", false);
 		set_property("_autokol_lastCheckTurn", my_turncount());
