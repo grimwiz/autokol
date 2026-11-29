@@ -491,6 +491,7 @@ void startDay()
 boolean autokol_betweenTurns()
 {
 	autokol_turn last = lastTurn();
+	autokol_turnsSinceQuestMoved();	// when a quest last moved, for autoscend's turn caps (autokol_noteQuestTurnCap)
 	if(last.found) autokol_noteStuck(autokol_thisTurnLog());	// a quest check that refused us for want of gear
 	autokol_applyNeeds();	// before the upgrade check, which scores gear with the statement
 	autokol_safeFarmZones();	// rechecked every 10 turns and after a level, so the list follows our stats and gear
@@ -849,7 +850,7 @@ void autokol_playWrapped(int level)
 			set_property("_autokol_inTurn", false);
 			print("autostart: autoscend stopped during a turn; its reason is in the CLI output just above.", "blue");
 			if(autokol_noteGaveUpFight() || autokol_noteAbortedTurn() || autokol_noteRestoreFailure()
-				|| autokol_noteGaveUpFreeFight())
+				|| autokol_noteGaveUpFreeFight() || autokol_noteQuestTurnCap())
 			{
 				set_property("_autokol_restart", true);		// an abort autokol works around: run again
 			}

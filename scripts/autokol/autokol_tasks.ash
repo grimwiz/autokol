@@ -886,6 +886,78 @@ boolean autokol_noteAbortedTurn()
 	return true;
 }
 
+// A fingerprint of quest progress: KoLmafia's quest steps and progress counters, as the fork's auto_questFingerprint
+// (b9a98516, "abort a zone only when stuck, not when slow"). A change means a quest moved.
+string autokol_questFingerprint()
+{
+	string fp = "";
+	foreach prop in $strings[
+		blackForestProgress, booPeakProgress, chasmBridgeProgress, controlRoomUnlock, currentExtremity,
+		cyrptAlcoveEvilness, cyrptCrannyEvilness, cyrptNicheEvilness, cyrptNookEvilness, cyrptTotalEvilness,
+		desertExploration, fratboysDefeated, gnasirProgress, hiddenApartmentProgress, hiddenBowlingAlleyProgress,
+		hiddenHospitalProgress, hiddenOfficeProgress, hiddenTavernUnlock, hippiesDefeated, lowerChamberUnlock,
+		manorDrawerCount, middleChamberUnlock, oilPeakProgress, palindomeDudesDefeated, pyramidPosition,
+		questG01Meatcar, questG02Whitecastle, questG03Ego, questG04Nemesis, questG05Dark, questG06Delivery,
+		questG07Myst, questG08Moxie, questG09Muscle, questL02Larva, questL03Rat, questL04Bat, questL05Goblin,
+		questL06Friar, questL07Cyrptic, questL08Trapper, questL09Topping, questL10Garbage, questL11Black,
+		questL11Business, questL11Curses, questL11Desert, questL11Doctor, questL11MacGuffin, questL11Manor,
+		questL11Palindome, questL11Pyramid, questL11Ron, questL11Shen, questL11Spare, questL11Worship,
+		questL12HippyFrat, questL12War, questL13Final, questL13Warehouse, questM01Untinker, questM02Artist,
+		questM03Bugbear, questM05Toot, questM06Gourd, questM07Hammer, questM08Baker, questM09Rocks, questM10Azazel,
+		questM11Postal, questM12Pirate, questM13Escape, questM14Bounty, questM15Lol, questM16Temple, questM17Babies,
+		questM18Swamp, questM19Hippy, questM20Necklace, questM21Dance, questM22Shirt, questM23Meatsmith, questM24Doc,
+		questM25Armorer, questM26Oracle, sidequestArenaCompleted, sidequestFarmCompleted, sidequestJunkyardCompleted,
+		sidequestLighthouseCompleted, sidequestNunsCompleted, sidequestOrchardCompleted, spookyravenRecipeUsed,
+		twinPeakProgress, warProgress, zeppelinProtestors]
+	{
+		fp += get_property(prop) + "|";
+	}
+	return fp;
+}
+
+// The turn a quest last moved (_autokol_questProgressTurn), kept before each turn by autokol_betweenTurns and again
+// when a turn stops, so that turn's own progress counts.
+int autokol_turnsSinceQuestMoved()
+{
+	string fp = autokol_questFingerprint();
+	if(fp != get_property("_autokol_questFingerprint") || get_property("_autokol_questProgressTurn") == "")
+	{
+		set_property("_autokol_questFingerprint", fp);
+		set_property("_autokol_questProgressTurn", my_turncount());
+	}
+	return my_turncount() - get_property("_autokol_questProgressTurn").to_int();
+}
+
+// autoscend's quest code has a few turn caps of its own, outside adventureFailureHandler (which autokol already
+// overrides): L11_palindome aborts after its turn once Inside the Palindome has had over 30 turns ("spent too many
+// turns in the Palindome"). It's a fuse against being stuck, but it fires while the quest is moving: on 2026-11-29
+// grimwiz's 32nd Palindome turn found the photograph of a dog, the last one it needed, and the day stopped there (user:
+// "teach it about quests progressing, its a known autoscend bug. work around it"). The abort's text never reaches the
+// session log, so the cap is told by its zone and turn count. Worked around (run again) while a quest has moved within
+// auto_stuckTurns turns (25, the fork's fuse); past that it's taken as stuck and the day stops. The Black Forest (30)
+// and Cobb's Knob Laboratory (20) caps abort before their turn, so a run again can't get past them, and they aren't
+// listed. The same stop at the same turn again isn't worked around.
+boolean autokol_noteQuestTurnCap()
+{
+	location loc = my_location();
+	boolean capped = loc == $location[Inside the Palindome] && loc.turns_spent > 30;
+	if(!capped) return false;
+	int since = autokol_turnsSinceQuestMoved();
+	int stuck = get_property("auto_stuckTurns") == "" ? 25 : get_property("auto_stuckTurns").to_int();
+	if(since >= stuck)
+	{
+		print("autokol: autoscend stopped for too many turns in " + loc + " (" + loc.turns_spent
+			+ "), and no quest has moved for " + since + " turns, so it's stuck.", "blue");
+		return false;
+	}
+	string key = my_turncount() + "@" + loc + "@turncap";
+	if(get_property("_autokol_lastAbort") == key) return false;
+	set_property("_autokol_lastAbort", key);
+	print("autokol: autoscend stopped for too many turns in " + loc + " (" + loc.turns_spent + "), but a quest moved "
+		+ (since == 0 ? "this turn" : since + " turns ago") + ", so it plays on.", "blue");
+	return true;
+}
+
 // HP a paid rest gives: the dwelling's (autoscend_restoration.txt) plus Bonus Resting HP.
 float autokol_restHp()
 {
