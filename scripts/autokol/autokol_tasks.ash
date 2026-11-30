@@ -3066,9 +3066,11 @@ boolean autokol_nemesisGetClowniness()
 	// make clown-skin gear (each 50) from what we hold, while each one raises what we could wear (user, 2026-11-30:
 	// "clown skin makes clowniness clothes, were they checked", then "try all five"). That day grimwiz spent 63 turns in
 	// the Fun House at 75 holding 6 clown skin, 6 noses and a hammer, with no pulls left. creatable_amount checks the
-	// parts, the hammer and the smithing skill each recipe needs.
+	// parts, the hammer and the smithing skill each recipe needs. Ordered to miss the Fun House's own drops (user: "minimise
+	// overlap with dropped items, such as hat"): its clowns drop a hat (fool's cap), pants and accessories (nose, shoes, bow
+	// tie), so shirt, off-hand and weapon first, then the belt (three accessory slots), the wig last.
 	int before = autokol_nemesisWearableClowniness();
-	foreach it in $items[clownskin belt, clown wig, clownskin harness, clownskin buckler, clown whip]
+	foreach it in $items[clownskin harness, clownskin buckler, clown whip, clownskin belt, clown wig]
 	{
 		if (it == $item[clownskin harness] && !hasTorso())
 		{
