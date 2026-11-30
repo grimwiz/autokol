@@ -1069,6 +1069,7 @@ string autokol_shortfallTerms(string turnLog)
 	return "";
 }
 
+int autokol_gateBuffTurns();
 void autokol_noteShortfall(string turnLog)
 {
 	string task = get_property("_autokol_lastTask");
@@ -1078,12 +1079,14 @@ void autokol_noteShortfall(string turnLog)
 	if(terms == "") return;
 	string[string] needs = autokol_lifeMap("autokol_zoneNeedTerms", "autokol_zoneNeeds", ":", false);
 	string key = loc.to_string();
-	// Item drop is a need only up to the zone's rarest quest drop being expected within 10 turns, the window a gate
-	// buff like the filthworms' stench gives (user, 2026-11-30: "its not a trap if the drop lands within the window of
-	// the gate buff, maybe 10 turns. doing it faster is a bonus but doing it slower is a deadly blocking trap").
-	// autoscend's goal is the drop's certainty (900 for a 10% gland, 567 for a 15% A-Boo clue): speed, not a gate.
+	// Item drop is a need only up to the zone's rarest quest drop being expected within the prerequisite buff's turns,
+	// such as the filthworms' stench (user, 2026-11-30: "its not a trap if the drop lands within the window of the gate
+	// buff ... doing it faster is a bonus but doing it slower is a deadly blocking trap", then "the number of turns
+	// depend on how long a preequisite buff lasts"). autoscend's goal is the drop's certainty (900 for a 10% gland, 567
+	// for a 15% A-Boo clue): speed, not a gate. Without such a buff there is no window to miss, so no need.
 	if(terms.starts_with("10item "))
 	{
+		int buffTurns = autokol_gateBuffTurns();
 		float rarest = 0;
 		foreach mob, rate in appearance_rates(loc, false)
 		{
@@ -1093,9 +1096,9 @@ void autokol_noteShortfall(string turnLog)
 				if(d.drop.quest && (d.type == "" || d.type == "c") && d.rate > 0 && (rarest == 0 || d.rate < rarest)) rarest = d.rate;
 			}
 		}
-		if(rarest > 0)
+		if(buffTurns == 0 || rarest > 0)
 		{
-			int window = ceil(100.0 * (100.0 / (10.0 * rarest) - 1.0));
+			int window = buffTurns == 0 ? 0 : ceil(100.0 * (100.0 / (buffTurns * rarest) - 1.0));
 			if(window <= 0)
 			{
 				if((needs contains key) && needs[key].starts_with(task + "@"))
@@ -1415,8 +1418,9 @@ float autokol_consumableRestores(item it, string what)
 }
 
 // Meat a turn of an effect costs from the cheapest item that gives it, at its NPC price or else the mall's last price;
-// 0 if nothing sold gives it. Built once a run (every item is looked at).
+// 0 if nothing sold gives it. Built once a run (every item is looked at), with the turns each quest item's effect lasts.
 float[effect] autokol_effectTurnCosts;
+int[effect] autokol_questEffectTurns;
 boolean autokol_effectTurnCostsBuilt = false;
 float autokol_effectTurnPrice(effect e)
 {
@@ -1428,6 +1432,7 @@ float autokol_effectTurnPrice(effect e)
 			if(gives == $effect[none]) continue;
 			float turns = numeric_modifier(it, "Effect Duration");
 			if(turns <= 0) continue;
+			if(it.quest) autokol_questEffectTurns[gives] = turns.to_int();
 			int price = npc_price(it);
 			if(price <= 0 && it.tradeable) price = historical_price(it);
 			if(price <= 0) continue;
@@ -1437,6 +1442,19 @@ float autokol_effectTurnPrice(effect e)
 		autokol_effectTurnCostsBuilt = true;
 	}
 	return (autokol_effectTurnCosts contains e) ? autokol_effectTurnCosts[e] : 0;
+}
+
+// How long the prerequisite buff we're in lasts: the shortest full duration of an active effect a quest item gives (the
+// filthworms' stench from a gland, 10), else 0 when no such buff is active.
+int autokol_gateBuffTurns()
+{
+	autokol_effectTurnPrice($effect[none]);		// builds autokol_questEffectTurns once
+	int turns = 0;
+	foreach e, n in autokol_questEffectTurns
+	{
+		if(have_effect(e) > 0 && (turns == 0 || n < turns)) turns = n;
+	}
+	return turns;
 }
 
 // What a food or drink gives beyond its adventures, in Meat (user, 2026-11-26: "improve the food/drink code to consider
