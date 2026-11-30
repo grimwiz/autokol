@@ -791,8 +791,47 @@ string autokol_stuckTerms(string line, int p)
 	return "";
 }
 
+// Twin Peak's pantry, unlocked for autoscend (user, 2026-11-30: "add that, light touch to unlock autoscend's path").
+// prepareForTwinPeak counts item drop plus food drop without the familiar, as worn when it checks, takes the friars'
+// food blessing (+30%) only from 20% up, and buys nothing. So after it refuses the lodge with the pantry still to do,
+// use the cheapest potion that brings us to 20% (50% when the blessing is gone) for its next try. On 2026-11-30
+// autogrim was at 5-10% with the blessing unused, and a lavender candy heart (+10% item) was 100 Meat in the mall.
+void autokol_unlockLodgePantry()
+{
+	int progress = get_property("twinPeakProgress").to_int();
+	if((progress & 2) != 0 || progress == 7) return;		// the pantry is done, or only the initiative test is left
+	boolean friars = friars_available() && !get_property("friarsBlessingReceived").to_boolean();
+	float target = friars ? 20 : 50;
+	float have = item_drop_modifier() + numeric_modifier("Food Drop") - auto_famModifiers("Item Drop");
+	if(have >= target) return;
+	item best = $item[none];
+	int bestPrice = 0;
+	foreach it in $items[]
+	{
+		effect e = effect_modifier(it, "Effect");
+		if(e == $effect[none] || item_type(it) != "potion" || have_effect(e) > 0) continue;
+		if(numeric_modifier(e, "Item Drop") + numeric_modifier(e, "Food Drop") < target - have || !auto_is_valid(it)) continue;
+		int price = item_amount(it) > 0 ? 0 : npc_price(it) > 0 ? npc_price(it) : can_interact() && it.tradeable ? historical_price(it) : 0;
+		if(price <= 0 && item_amount(it) == 0) continue;
+		if(best == $item[none] || price < bestPrice)
+		{
+			best = it;
+			bestPrice = price;
+		}
+	}
+	if(best == $item[none] || bestPrice > my_meat())
+	{
+		print("autokol: Twin Peak's pantry needs " + target.to_int() + "% item and food drop, we have " + have.to_int() + "%, and no potion in reach covers it.", "blue");
+		return;
+	}
+	print("autokol: Twin Peak's pantry needs " + target.to_int() + "% item and food drop for autoscend's next try, we have " + have.to_int() + "%, so using a " + best + " (" + bestPrice + " Meat).", "blue");
+	if(item_amount(best) == 0) buy(1, best);
+	if(item_amount(best) > 0) use(1, best);
+}
+
 void autokol_noteStuck(string turnLog)
 {
+	if(contains_text(turnLog, "Can't complete any task at the Great Overlook Lodge")) autokol_unlockLodgePantry();
 	string[string] zoneOf = {"Can't complete any task at the Great Overlook Lodge": "Twin Peak",
 		"Nevermind, that peak is too scary!": "A-Boo Peak"};
 	string[string] propOf = {"Twin Peak": "twinPeakProgress", "A-Boo Peak": "booPeakProgress"};
