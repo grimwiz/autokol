@@ -3063,6 +3063,19 @@ boolean autokol_nemesisGetClowniness()
 			pullXWhenHaveY(it, 1, 0);
 		}
 	}
+	// make clownskin belts (clown skin + big red clown nose, smithed: an accessory, 50) from what we hold, while each one
+	// raises what we could wear (user, 2026-11-30: "clown skin makes clowniness clothes, were they checked"). That day
+	// grimwiz spent 63 turns in the Fun House at 75 holding 6 clown skin, 6 noses and a hammer, with no pulls left.
+	int before = autokol_nemesisWearableClowniness();
+	while (before < 100 && creatable_amount($item[clownskin belt]) > 0 && create(1, $item[clownskin belt]))
+	{
+		int now = autokol_nemesisWearableClowniness();
+		if (now <= before)
+		{
+			break;
+		}
+		before = now;
+	}
 	return autokol_nemesisWearableClowniness() >= 100;
 }
 
