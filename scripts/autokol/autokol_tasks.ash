@@ -1078,6 +1078,36 @@ void autokol_noteShortfall(string turnLog)
 	if(terms == "") return;
 	string[string] needs = autokol_lifeMap("autokol_zoneNeedTerms", "autokol_zoneNeeds", ":", false);
 	string key = loc.to_string();
+	// Item drop is a need only up to the zone's rarest quest drop being expected within 10 turns, the window a gate
+	// buff like the filthworms' stench gives (user, 2026-11-30: "its not a trap if the drop lands within the window of
+	// the gate buff, maybe 10 turns. doing it faster is a bonus but doing it slower is a deadly blocking trap").
+	// autoscend's goal is the drop's certainty (900 for a 10% gland, 567 for a 15% A-Boo clue): speed, not a gate.
+	if(terms.starts_with("10item "))
+	{
+		float rarest = 0;
+		foreach mob, rate in appearance_rates(loc, false)
+		{
+			if(mob == $monster[none] || rate <= 0) continue;
+			foreach i, d in item_drops_array(mob)
+			{
+				if(d.drop.quest && (d.type == "" || d.type == "c") && d.rate > 0 && (rarest == 0 || d.rate < rarest)) rarest = d.rate;
+			}
+		}
+		if(rarest > 0)
+		{
+			int window = ceil(100.0 * (100.0 / (10.0 * rarest) - 1.0));
+			if(window <= 0)
+			{
+				if((needs contains key) && needs[key].starts_with(task + "@"))
+				{
+					remove needs[key];
+					autokol_saveLifeMap("autokol_zoneNeedTerms", needs);
+				}
+				return;
+			}
+			terms = "10item " + window + "max";
+		}
+	}
 	if((needs contains key) && !needs[key].starts_with(task + "@")) return;		// a kit or stuck need of its own
 	if(needs[key] == task + "@" + terms.replace_string(",", ";")) return;
 	autokol_addNeed(loc, task, terms, "autoscend's " + task + " was left short in " + loc);
