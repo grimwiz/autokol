@@ -436,6 +436,25 @@ string autokol_recipeMethod(item it)
 	return "";
 }
 
+// The adventures n crafts of an item take: smithing, and cooking and mixing without a chef or bartender in the box, an
+// adventure each (meatpasting and using take none). Free crafts come off the plan's total (autokol_planCost).
+int autokol_craftTurns(item it, int n)
+{
+	switch(autokol_recipeMethod(it))
+	{
+	case "SMITH":
+	case "WSMITH":
+	case "ASMITH": return n;
+	case "COOK": return get_property("hasChef").to_boolean() ? 0 : n;
+	case "MIX": return get_property("hasBartender").to_boolean() ? 0 : n;
+	}
+	return 0;
+}
+
+float autokol_pointMeat();
+float autokol_pullValue();
+float autokol_pullMinScore();
+
 // Meatpasting takes a meat paste (10 Meat) on top of its parts.
 boolean autokol_pasteRecipe(item it)
 {
@@ -452,6 +471,7 @@ record autokol_plan
 	int[item] farm;		// parts to farm
 	int[item] pull;		// parts to take from Hagnk's (in Ronin, a pull each)
 	boolean[item] tools;	// the hammer, oven or cocktail kit its recipes need and we lack, planned once as parts
+	int turns;			// crafting adventures, before free crafts (autokol_craftTurns)
 };
 
 void planPart(item it, int n, int depth, int[item] claimed, autokol_plan plan);
@@ -491,6 +511,7 @@ void planPart(item it, int n, int depth, int[item] claimed, autokol_plan plan)
 	if(count(parts) > 0 && depth < 8)		// down to what drops, sells or is held, however many steps (a cycle stops at 8)
 	{
 		if(autokol_pasteRecipe(it)) plan.meat += 10 * n;
+		plan.turns += autokol_craftTurns(it, n);
 		planTool(it, depth, claimed, plan);
 		foreach part, q in parts planPart(part, q * n, depth + 1, claimed, plan);
 		return;
@@ -505,6 +526,7 @@ autokol_plan planCraft(item it)
 	int[item] claimed;
 	int[item] parts = autokol_partsOf(it);
 	if(autokol_pasteRecipe(it)) plan.meat += 10;
+	plan.turns += autokol_craftTurns(it, 1);
 	planTool(it, 0, claimed, plan);
 	foreach part, q in parts planPart(part, q, 1, claimed, plan);
 	return plan;
@@ -1272,11 +1294,26 @@ boolean upgradePass(boolean act)
 				}
 				int pulls = pullsNeeded(plan);
 				string fromHagnks = count(plan.pull) == 0 ? "" : " and parts from Hagnk's" + (pulls > 0 ? " (" + pulls + " pulls)" : "");
+				// Its pulls and crafting turns are costs too (user, 2026-11-30: "each pull incurs a virtual 1000 meat cost,
+				// the 2nd pull to make one item should therefore count as expensive. was there a turn cost crafting too ?
+				// that counts as a cost - even if all the components are free"; then "allocate costs as discussed"): each
+				// pull at a direct pull's bar (autokol_pullMinScore, auto_pullValue over a point's Meat), each crafting
+				// adventure at a turn's value over a point's Meat. In the value-per-Meat tests they count as Meat. On
+				// 2026-11-30 grimwiz made a Bonerdagon necklace from 2 pulls priced at nothing.
+				int turns = max(0, plan.turns - free_crafts());
+				float turnMeat = turns * autokol_turnValue(my_meat());
+				float bar = pulls * autokol_pullMinScore() + (turns == 0 ? 0 : autokol_pointMeat() <= 0 ? 999999.0 : turnMeat / autokol_pointMeat());
+				int cost = plan.meat + pulls * autokol_pullValue() + turnMeat.to_int();
+				if(turns > 0) fromHagnks += " and " + turns + " crafting turn" + (turns == 1 ? "" : "s");
 				if(pulls > 0 && pulls > pulls_remaining())		// pulls_remaining() is -1 when unlimited
 				{
 					verdict = "makeable for " + plan.meat + " Meat" + fromHagnks + " - " + pulls_remaining() + " pulls left today";
 				}
-				else if(act && plan.meat <= my_meat() && !autokol_skillFirst(gain[it], plan.meat) && !autokol_valueHeld(gain[it], plan.meat))
+				else if(gain[it] < bar)
+				{
+					verdict = "makeable for " + plan.meat + " Meat" + fromHagnks + " - those need +" + to_string(bar, "%.1f") + " to be worth it";
+				}
+				else if(act && plan.meat <= my_meat() && !autokol_skillFirst(gain[it], cost) && !autokol_valueHeld(gain[it], cost))
 				{
 					print("autokol: making " + label + " for about " + plan.meat + " Meat of parts" + fromHagnks + ".", "blue");
 					if(makeCraft(it, plan)) return true;
@@ -1286,7 +1323,7 @@ boolean upgradePass(boolean act)
 				{
 					if(plan.meat > my_meat()) autokol_noteWaiting(gain[it], plan.meat);		// waiting for Meat
 					verdict = "makeable for " + plan.meat + " Meat" + fromHagnks
-						+ (plan.meat <= my_meat() && autokol_valueHeld(gain[it], plan.meat) ? " - waiting: an upgrade worth more per Meat comes first" : "");
+						+ (plan.meat <= my_meat() && autokol_valueHeld(gain[it], cost) ? " - waiting: an upgrade worth more per Meat comes first" : "");
 				}
 			}
 			else
@@ -2004,13 +2041,18 @@ float autokol_pointMeat()
 	return max(0, runTurns - my_turncount()) * 0.93 * baseMeat / 100.0;
 }
 
+float autokol_pullValue()
+{
+	return get_property("auto_pullValue") == "" ? 1000.0 : get_property("auto_pullValue").to_float();
+}
+
 float autokol_pullMinScore()
 {
 	if(get_property("auto_levelUpPullMinScore") != "")
 	{
 		return get_property("auto_levelUpPullMinScore").to_float();
 	}
-	float pullValue = get_property("auto_pullValue") == "" ? 1000.0 : get_property("auto_pullValue").to_float();
+	float pullValue = autokol_pullValue();
 	float perLevel = get_property("auto_pullMinScorePerLevel") == "" ? 2.0 : get_property("auto_pullMinScorePerLevel").to_float();
 	float pointMeat = autokol_pointMeat();
 	return pointMeat <= 0 ? 999999.0 : max(pullValue / pointMeat, perLevel * my_level());
