@@ -977,9 +977,59 @@ string[int] autokol_kitBlockers(boolean allPending)
 	return blockers;
 }
 
+// Twin Peak's pantry checks item drop only as the choice is taken, so potions held for autoscend's provideItem to use
+// there are enough (user, 2026-11-30: "buying to enter that gate is a good enough reason to overspend"). When gear can't
+// reach it, buy the cheapest set of provideItem's potions that covers the gap, past every Meat reserve. Out of Ronin
+// only (a Ronin mall buy costs a pull). On 2026-11-30 autogrim's gear reached 10 of 50 with 2,010 Meat and autoscend's
+// reserve at 2,000: a lavender candy heart, a Resolution: Be Happier and an eagle feather, +45% for 1,315 Meat.
+void autokol_buyGatePotions(int gap)
+{
+	if(!can_interact() || gap <= 0) return;
+	int[item] chosen;
+	int cost = 0;
+	float got = 0;
+	while(got < gap)
+	{
+		item best = $item[none];
+		float bestPer = 0;
+		foreach it in $items[Unusual Oil, five-fingered fern resin, Goblin Water, cuppa Serendipi tea, emergency glowstick,
+			eagle feather, Pumpkin Juice, Blue Grass, Resolution: Be Happier, Resolution: Be Luckier, lavender candy heart,
+			Gene Tonic: Dude]
+		{
+			effect e = effect_modifier(it, "Effect");
+			float pct = numeric_modifier(e, "Item Drop");
+			int price = mall_price(it);
+			if((chosen contains it) || pct <= 0 || price <= 0 || have_effect(e) > 0 || item_amount(it) > 0) continue;
+			if(best == $item[none] || price / pct < bestPer)
+			{
+				best = it;
+				bestPer = price / pct;
+			}
+		}
+		if(best == $item[none]) return;
+		chosen[best] = mall_price(best);
+		cost += chosen[best];
+		got += numeric_modifier(effect_modifier(best, "Effect"), "Item Drop");
+	}
+	string names = "";
+	foreach it in chosen { names += (names == "" ? "" : ", ") + it; }
+	if(cost > my_meat())
+	{
+		print("autokol: Twin Peak's item drop is " + gap + " short; " + names + " would cover it for " + cost + " Meat, which we don't have.", "blue");
+		return;
+	}
+	print("autokol: Twin Peak's item drop is " + gap + " short of gear, so buying " + names + " (+" + got.to_int() + "%, " + cost + " Meat) for autoscend to use at the lodge.", "blue");
+	foreach it, price in chosen { buy(1, it, price); }
+}
+
 void autokol_noteKit()
 {
 	string[int] blockers = autokol_kitBlockers(false);
+	foreach i, b in blockers
+	{
+		string[int] f = split_string(b, "\\|");
+		if(f[0] == "Twin Peak" && f[1].starts_with("10item ")) autokol_buyGatePotions(autokol_termCap(f[1]) - f[2].to_int());
+	}
 	string pick = "";
 	string list = "";
 	if(count(blockers) > 0)
