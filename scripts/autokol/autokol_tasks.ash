@@ -888,7 +888,11 @@ string autokol_mergeTerms(string terms)
 //     40% initiative. On 2026-11-28 autogrim reached the pantry at 0% item drop.
 //   - A-Boo Peak: cold and spooky resistance, 5 each, for the clues' damage.
 //   - Mist-Shrouded Peak: 5 cold resistance for the Trapper's climb.
-// The kit's terms in the order the quests come: the Trapper, Twin Peak's tests in the lodge's order, then A-Boo Peak.
+//   - The Feeding Chamber: +5% item drop from gear, from level 12 until the orchard is done (user, 2026-11-30:
+//     "prioritise a +5 item drop at the level where this quest opens if its not available in gear"). Each gland must
+//     drop before the last one's 10-turn stench runs out or the chain starts again; autogrim went through at +5%.
+// The kit's terms in the order the quests come: the Trapper, Twin Peak's tests in the lodge's order, A-Boo Peak, then
+// the orchard.
 // Not the Haunted Kitchen: its 9 hot and 9 stench only put it off, and autoscend goes in without them when nothing else
 // is left (autogrim did its 10 Kitchen turns at 0/0); a short attempt there is a shortfall need.
 // Each entry is "<zone>|<one term>". allPending lists every test as if no quest were done yet, as at the
@@ -914,6 +918,11 @@ string[int] autokol_kitNeeds(boolean allPending)
 	{
 		kit[count(kit)] = "A-Boo Peak|10cold resistance 5max";
 		kit[count(kit)] = "A-Boo Peak|10spooky resistance 5max";
+	}
+	if(allPending || (my_level() >= 12 && internalQuestStatus("questL12War") >= 0 && get_property("questL12War") != "finished"
+		&& get_property("sidequestOrchardCompleted") == "none"))
+	{
+		kit[count(kit)] = "The Feeding Chamber|10item 5max";
 	}
 	return kit;
 }
@@ -1069,7 +1078,6 @@ string autokol_shortfallTerms(string turnLog)
 	return "";
 }
 
-int autokol_gateBuffTurns();
 void autokol_noteShortfall(string turnLog)
 {
 	string task = get_property("_autokol_lastTask");
@@ -1079,23 +1087,17 @@ void autokol_noteShortfall(string turnLog)
 	if(terms == "") return;
 	string[string] needs = autokol_lifeMap("autokol_zoneNeedTerms", "autokol_zoneNeeds", ":", false);
 	string key = loc.to_string();
-	// Item drop is a need only inside a prerequisite buff's window, such as the filthworms' stench, and then only a hard
-	// minimum of +5% (user, 2026-11-30: "where this matters, in a deadly sense, is the gate. avoid perpetual trap, so a
-	// hard limit of minimum +5 drop worked this time with some leeway"; autogrim's orchard went through on 2026-11-30).
-	// autoscend's goal (900 for a 10% gland, 567 for a 15% A-Boo clue) is the drop's certainty in one fight: speed, not
-	// a gate. Without such a buff there is no window to miss, so no need.
+	// Item drop is never a need here: autoscend's goal (900 for a 10% gland, 567 for a 15% A-Boo clue) is the drop's
+	// certainty in one fight, speed rather than a gate. The one gate it matters for, the filthworms' stench windows, is
+	// in the kit (user, 2026-11-30: "leave out the complex code, the worms 5 shadows it all, we just need that one").
 	if(terms.starts_with("10item "))
 	{
-		if(autokol_gateBuffTurns() == 0)
+		if((needs contains key) && needs[key].starts_with(task + "@"))
 		{
-			if((needs contains key) && needs[key].starts_with(task + "@"))
-			{
-				remove needs[key];
-				autokol_saveLifeMap("autokol_zoneNeedTerms", needs);
-			}
-			return;
+			remove needs[key];
+			autokol_saveLifeMap("autokol_zoneNeedTerms", needs);
 		}
-		terms = "10item 5max";
+		return;
 	}
 	if((needs contains key) && !needs[key].starts_with(task + "@")) return;		// a kit or stuck need of its own
 	if(needs[key] == task + "@" + terms.replace_string(",", ";")) return;
@@ -1404,9 +1406,8 @@ float autokol_consumableRestores(item it, string what)
 }
 
 // Meat a turn of an effect costs from the cheapest item that gives it, at its NPC price or else the mall's last price;
-// 0 if nothing sold gives it. Built once a run (every item is looked at), with the turns each quest item's effect lasts.
+// 0 if nothing sold gives it. Built once a run (every item is looked at).
 float[effect] autokol_effectTurnCosts;
-int[effect] autokol_questEffectTurns;
 boolean autokol_effectTurnCostsBuilt = false;
 float autokol_effectTurnPrice(effect e)
 {
@@ -1418,7 +1419,6 @@ float autokol_effectTurnPrice(effect e)
 			if(gives == $effect[none]) continue;
 			float turns = numeric_modifier(it, "Effect Duration");
 			if(turns <= 0) continue;
-			if(it.quest) autokol_questEffectTurns[gives] = turns.to_int();
 			int price = npc_price(it);
 			if(price <= 0 && it.tradeable) price = historical_price(it);
 			if(price <= 0) continue;
@@ -1428,19 +1428,6 @@ float autokol_effectTurnPrice(effect e)
 		autokol_effectTurnCostsBuilt = true;
 	}
 	return (autokol_effectTurnCosts contains e) ? autokol_effectTurnCosts[e] : 0;
-}
-
-// How long the prerequisite buff we're in lasts: the shortest full duration of an active effect a quest item gives (the
-// filthworms' stench from a gland, 10), else 0 when no such buff is active.
-int autokol_gateBuffTurns()
-{
-	autokol_effectTurnPrice($effect[none]);		// builds autokol_questEffectTurns once
-	int turns = 0;
-	foreach e, n in autokol_questEffectTurns
-	{
-		if(have_effect(e) > 0 && (turns == 0 || n < turns)) turns = n;
-	}
-	return turns;
 }
 
 // What a food or drink gives beyond its adventures, in Meat (user, 2026-11-26: "improve the food/drink code to consider
