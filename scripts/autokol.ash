@@ -391,6 +391,30 @@ boolean autokol_noteRestoreFailure()
 	return true;
 }
 
+// autoscend's post-adventure script aborts when it can't remove Temporary Amnesia ("Could not remove temporary amnesia
+// and now I suckzor"), which the airship's Protagonist casts. uneffect uses a soft green echo eyedrop antidote held, and
+// doesn't pull one in Ronin: on 2026-11-30 grimwiz met the Protagonist before any Quiet Healer dropped one and the day
+// stopped at turn 289 with 2 pulls left and 569 in Hagnk's. So pull one (or buy one out of Ronin), use it, and play on
+// (user: "when it sees this abort, restart and pull the sgeea, use it and continue... if it wont pull ... work off the
+// turns"). Without one, play on anyway: each turn autoscend plays wears a turn of it off (5 at most), and each of those
+// aborts comes back here a turn later. The same turn twice ends the day, as for the other aborts.
+boolean autokol_noteAmnesia()
+{
+	if(have_effect($effect[Temporary Amnesia]) == 0) return false;
+	string key = my_turncount() + "@amnesia";
+	if(get_property("_autokol_lastAbort") == key) return false;
+	set_property("_autokol_lastAbort", key);
+	remove_property("_autokol_currentTask");
+	item sgeea = $item[soft green echo eyedrop antidote];
+	if(item_amount(sgeea) == 0 && storage_amount(sgeea) > 0 && (can_interact() || pulls_remaining() > 0)) take_storage(1, sgeea);
+	if(item_amount(sgeea) == 0 && can_interact()) buy(1, sgeea);
+	if(item_amount(sgeea) > 0) uneffect($effect[Temporary Amnesia]);
+	int left = have_effect($effect[Temporary Amnesia]);
+	print("autokol: autoscend stopped on Temporary Amnesia; " + (left == 0 ? "a " + sgeea + " removed it" : "no " + sgeea
+		+ " to be had, so playing on to wear off its " + left + " turns") + ".", "blue");
+	return true;
+}
+
 string dropsText(int[item] drops)
 {
 	string s = "";
@@ -851,7 +875,7 @@ void autokol_playWrapped(int level)
 		{
 			set_property("_autokol_inTurn", false);
 			print("autostart: autoscend stopped during a turn; its reason is in the CLI output just above.", "blue");
-			if(autokol_noteGaveUpFight() || autokol_noteAbortedTurn() || autokol_noteRestoreFailure()
+			if(autokol_noteGaveUpFight() || autokol_noteAbortedTurn() || autokol_noteRestoreFailure() || autokol_noteAmnesia()
 				|| autokol_noteGaveUpFreeFight() || autokol_noteQuestTurnCap())
 			{
 				set_property("_autokol_restart", true);		// an abort autokol works around: run again
