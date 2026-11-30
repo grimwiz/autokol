@@ -1079,11 +1079,14 @@ void autokol_noteShortfall(string turnLog)
 	if(terms == "") return;
 	string[string] needs = autokol_lifeMap("autokol_zoneNeedTerms", "autokol_zoneNeeds", ":", false);
 	string key = loc.to_string();
-	// Item drop is a need only up to the zone's rarest quest drop being expected within the prerequisite buff's turns,
-	// such as the filthworms' stench (user, 2026-11-30: "its not a trap if the drop lands within the window of the gate
-	// buff ... doing it faster is a bonus but doing it slower is a deadly blocking trap", then "the number of turns
-	// depend on how long a preequisite buff lasts"). autoscend's goal is the drop's certainty (900 for a 10% gland, 567
-	// for a 15% A-Boo clue): speed, not a gate. Without such a buff there is no window to miss, so no need.
+	// Item drop is a need only up to the zone's rarest quest drop landing within the prerequisite buff's turns, such as
+	// the filthworms' stench (user, 2026-11-30: "its not a trap if the drop lands within the window of the gate buff ...
+	// doing it faster is a bonus but doing it slower is a deadly blocking trap", then "the number of turns depend on how
+	// long a preequisite buff lasts", then "85% non drop, is 0.85^2 for 2 turns, 0.85^10 for 10 turns non drop. repeat 5
+	// stages, we need a 99% success to avoid the hole"): five such windows in a row all succeed 99% of the time, so one
+	// misses at most 1 - 0.99^(1/5) = 0.2%, and a turn's miss chance to the buff's turns must be no more than that. For a
+	// 10% gland in 10 turns that's a 46.3% drop, +363% item drop. autoscend's goal (900 for a 10% gland, 567 for a 15%
+	// A-Boo clue) is the drop's certainty in one fight. Without such a buff there is no window to miss, so no need.
 	if(terms.starts_with("10item "))
 	{
 		int buffTurns = autokol_gateBuffTurns();
@@ -1098,7 +1101,8 @@ void autokol_noteShortfall(string turnLog)
 		}
 		if(buffTurns == 0 || rarest > 0)
 		{
-			int window = buffTurns == 0 ? 0 : ceil(100.0 * (100.0 / (buffTurns * rarest) - 1.0));
+			float hit = 1.0 - (1.0 - 0.99 ** 0.2) ** (1.0 / buffTurns);		// the drop chance a fight needs
+			int window = buffTurns == 0 ? 0 : ceil(100.0 * (hit * 100.0 / rarest - 1.0));
 			if(window <= 0)
 			{
 				if((needs contains key) && needs[key].starts_with(task + "@"))
