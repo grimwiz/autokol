@@ -3402,8 +3402,8 @@ boolean autokol_speedrun()
 }
 
 // A speed run's own pulls, before anything else spends the day's pulls (user, 2026-12-01: "build the key lime pies and
-// bean pull for the speedrun option"). Pulled (bought into Hagnk's first when there are none) when needed, and eaten
-// when the stomach has room:
+// bean pull for the speedrun option"). Pulled (bought into Hagnk's first when there are none) when needed, and the pies
+// eaten (autokol_speedrunEat) once the level and the stomach allow (they need level 6):
 // - a hero key lime pie for each hero key the tower door still needs, counting fat loot tokens held as keys
 //   (autoscend's towerKeyCount, so a run that has done its Daily Dungeons buys none): eating one gives the key, and with all three
 //   autoscend never goes into the Daily Dungeon (towerKeyCount), where grimwiz's runs 104-111 each spent 33 turns, 11 a
@@ -3411,15 +3411,19 @@ boolean autokol_speedrun()
 //   each (December 2026). autoscend pulls them only where it can't change familiar (in_picky and the like).
 // - an enchanted bean until the beanstalk is planted, so autoscend never goes to the Beanbat Chamber for one (1-5
 //   turns a run, about 2.6).
-void autokol_speedrunPulls()
+item[item] autokol_heroPies()
 {
-	if(!autokol_speedrun() || in_hardcore() || get_property("kingLiberated").to_boolean() || pulls_remaining() == 0) return;
-	item[item] pies = {
+	return item[item] {
 		$item[Boris\'s Key] : $item[Boris\'s Key Lime Pie],
 		$item[Jarlsberg\'s Key] : $item[Jarlsberg\'s Key Lime Pie],
 		$item[Sneaky Pete\'s Key] : $item[Sneaky Pete\'s Key Lime Pie]
 	};
-	foreach key, pie in pies
+}
+
+void autokol_speedrunPulls()
+{
+	if(!autokol_speedrun() || in_hardcore() || get_property("kingLiberated").to_boolean() || pulls_remaining() == 0) return;
+	foreach key, pie in autokol_heroPies()
 	{
 		if(towerKeyCount(false) >= 3) break;
 		if(item_amount(key) > 0 || get_property("nsTowerDoorKeysUsed").contains_text(key.to_string()) || !auto_is_valid(pie)) continue;
@@ -3427,17 +3431,48 @@ void autokol_speedrunPulls()
 		{
 			pullXWhenHaveY(pie, 1, 0);	// none in Hagnk's: bought into it, then pulled
 		}
-		if(item_amount(pie) > 0 && fullness_left() >= pie.fullness)
-		{
-			print("autokol speedrun: eating " + pie + " for " + key + ", so no Daily Dungeon for it.", "blue");
-			autoEat(1, pie);
-		}
 	}
 	item bean = $item[enchanted bean];
 	if(internalQuestStatus("questL10Garbage") < 1 && available_amount(bean) == 0 && auto_is_valid(bean) && pulls_remaining() != 0)
 	{
 		if(pullXWhenHaveY(bean, 1, 0)) print("autokol speedrun: pulled an enchanted bean, so no Beanbat Chamber for one.", "blue");
 	}
+}
+
+// Between turns: a pulled pie is eaten once the level reaches its requirement and the stomach has room, if its key is
+// still needed (towerKeyCount below 3).
+void autokol_speedrunEat()
+{
+	if(!autokol_speedrun() || get_property("kingLiberated").to_boolean()) return;
+	foreach key, pie in autokol_heroPies()
+	{
+		if(towerKeyCount(false) >= 3) return;
+		if(item_amount(pie) == 0 || item_amount(key) > 0 || my_level() < pie.levelreq || fullness_left() < pie.fullness) continue;
+		print("autokol speedrun: eating " + pie + " for " + key + ", so no Daily Dungeon for it.", "blue");
+		autoEat(1, pie);
+	}
+}
+
+// The level each day of a run ended at, for the next speed run's diet (autokol_speedprep: a day's food is what that day
+// can eat). autokol_dayLevels = "<ascension>|<day 1 level>,<day 2 level>,...", raised as levels come.
+int autokol_dayLevel(int day)
+{
+	string[int] p = split_string(get_property("autokol_dayLevels"), "\\|");
+	if(count(p) < 2 || p[0].to_int() != my_ascensions()) return 0;
+	string[int] l = split_string(p[1], ",");
+	return (l contains (day - 1)) ? l[day - 1].to_int() : 0;
+}
+
+void autokol_recordDayLevel()
+{
+	if(get_property("kingLiberated").to_boolean() || my_daycount() < 1 || autokol_dayLevel(my_daycount()) >= my_level()) return;
+	string out = "";
+	for d from 1 to max(my_daycount(), 1)
+	{
+		int l = d == my_daycount() ? my_level() : autokol_dayLevel(d);
+		out += (d > 1 ? "," : "") + l;
+	}
+	set_property("autokol_dayLevels", my_ascensions() + "|" + out);
 }
 
 boolean autokol_wossnameOwned()

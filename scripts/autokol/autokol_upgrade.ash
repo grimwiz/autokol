@@ -2225,3 +2225,197 @@ void autokol_upgrade()
 	craftAndPlanUpgrades();
 	autokol_gearPull();		// after the upgrade check, so gear made or bought this check raises the bar
 }
+
+// ---- Speed-run preparation (`autokol speedprep`) ----
+// The tail of a run's last day, after the King, gets the next run ready to be a speed run (user, 2026-12-01: "if a run
+// finishes in 3.1 days, we can spend 0.9 day preparing for a fast run, then do the next one faster, 2.x, so each pair of
+// runs which currently take 7 days ... will now only take 6 days"). In order:
+//   1. Ship Trip Scrip by Shore vacations (3 turns and 500 Meat each), up to one for each day of the next run (each saves
+//      3 of its turns, and Ronin pulls one of an item a day): the island's dinghy and the desert's compass.
+//   2. `autosea farm` with the day's other turns: the sea's pearl zones (3 pearls), then Meat.
+//   3. With what that earned, and no more (user: "the speedprep must not be meat negative"): the hero key lime pies, an
+//      enchanted bean, and each run day's food and drink ("buy good consumables so that each day can eat and drink for
+//      max effect"), best turns saved per Meat first. Bought into inventory, they go to Hagnk's at the ascension, where
+//      the speed run pulls them (autokol_speedrunPulls) and autoscend's diet eats them.
+// Earnings are total Meat (on hand, closet and Hagnk's) and pearls (at autosell: the run sells them for Meat) since the
+// day's first speedprep (_autokol_speedprepStart).
+
+int AUTOKOL_SPEEDRUN_DAYS = 3;	// the speed run's target
+
+int autokol_totalMeat()
+{
+	return my_meat() + my_closet_meat() + my_storage_meat();
+}
+
+int autokol_heldAnywhere(item it)
+{
+	return item_amount(it) + closet_amount(it) + storage_amount(it) + equipped_amount(it);
+}
+
+int autokol_speedprepEarned()
+{
+	string[int] start = split_string(get_property("_autokol_speedprepStart"), ",");
+	item pearl = $item[unblemished pearl];
+	return autokol_totalMeat() - start[0].to_int() + (autokol_heldAnywhere(pearl) - start[1].to_int()) * autosell_price(pearl);
+}
+
+float autokol_averageAdventures(item it)
+{
+	string[int] r = split_string(it.adventures, "-");
+	if(count(r) == 2) return (r[0].to_float() + r[1].to_float()) / 2.0;
+	return it.adventures.to_float();
+}
+
+record autokol_prepBuy
+{
+	item it;
+	float turns;	// run turns one saves
+	int price;
+};
+
+// Each run day's food and drink: for each organ, the eligible items by extra adventures per point, best first, one of an
+// item a day (Ronin pulls one of each a day), up to the organ's size. Eligible: Standard, tradeable, a level the run had
+// reached by the end of that day (autokol_dayLevel; 1 when not recorded, until a run has recorded it), and worth more
+// than the cheapest fill (about 1 adventure a point: autokol's drop value) after its price and its pull. Day 1's
+// stomach leaves room for the pies.
+void autokol_planDiet(int[item] need, int pieFullness)
+{
+	float turnValue = autokol_turnValue(my_meat());
+	float pullValue = autokol_pullValue();
+	foreach organ in $strings[stomach, liver]
+	{
+		int size = organ == "stomach" ? fullness_limit() : inebriety_limit();
+		// this run's steel organ doesn't carry over
+		if(organ == "stomach" && have_skill($skill[Stomach of Steel])) size -= 5;
+		if(organ == "liver" && have_skill($skill[Liver of Steel])) size -= 5;
+		float[item] score;
+		boolean[item] pies;
+		foreach key, pie in autokol_heroPies() pies[pie] = true;	// bought for their keys (autokol_speedprep)
+		foreach it in $items[]
+		{
+			if(pies contains it) continue;
+			int fill = organ == "stomach" ? it.fullness : it.inebriety;
+			if(fill <= 0 || (organ == "stomach" && it.inebriety > 0) || !it.tradeable || it.quest || !is_unrestricted(it)) continue;
+			float extra = autokol_averageAdventures(it) - fill;
+			int price = historical_price(it);
+			if(extra <= fill || price <= 0) continue;	// under 2 adventures a point isn't worth a pull
+			float net = extra * turnValue - price - pullValue;
+			if(net > 0) score[it] = net / fill;
+		}
+		item[int] order;
+		foreach it in score order[count(order)] = it;
+		sort order by -score[value];
+		for day from 1 to AUTOKOL_SPEEDRUN_DAYS
+		{
+			int level = max(1, autokol_dayLevel(day));
+			int room = size - (organ == "stomach" && day == 1 ? pieFullness : 0);
+			foreach i, it in order
+			{
+				int fill = organ == "stomach" ? it.fullness : it.inebriety;
+				if(fill > room || it.levelreq > level) continue;
+				need[it] += 1;
+				room -= fill;
+			}
+		}
+	}
+}
+
+void autokol_speedprep()
+{
+	if(!get_property("kingLiberated").to_boolean())
+	{
+		print("autokol speedprep: the King isn't free yet; speedprep is for the rest of a run's last day.", "red");
+		return;
+	}
+	item pearl = $item[unblemished pearl];
+	if(get_property("_autokol_speedprepStart") == "")
+	{
+		set_property("_autokol_speedprepStart", autokol_totalMeat() + "," + autokol_heldAnywhere(pearl));
+	}
+
+	// 1. scrip
+	item scrip = $item[Shore Inc. Ship Trip Scrip];
+	location shore = $location[The Shore\, Inc. Travel Agency];
+	int wantScrip = AUTOKOL_SPEEDRUN_DAYS;
+	if(autokol_heldAnywhere(scrip) < wantScrip && can_adventure(shore))
+	{
+		string was = get_property("choiceAdventure793");
+		set_property("choiceAdventure793", my_primestat() == $stat[Muscle] ? 1 : my_primestat() == $stat[Mysticality] ? 2 : 3);
+		try
+		{
+			while(autokol_heldAnywhere(scrip) < wantScrip && my_adventures() >= 3 && my_meat() >= 500)
+			{
+				int before = autokol_heldAnywhere(scrip);
+				print("autokol speedprep: a Shore vacation for Ship Trip Scrip (" + before + " of " + wantScrip + ").", "blue");
+				if(!adv1(shore, -1, "") || autokol_heldAnywhere(scrip) <= before) break;
+			}
+		}
+		finally
+		{
+			set_property("choiceAdventure793", was);
+		}
+	}
+
+	// 2. pearls, then Meat
+	if(my_adventures() > 0)
+	{
+		cli_execute("autosea farm");
+	}
+
+	// 3. the shopping, within what was earned
+	autokol_prepBuy[int] buys;
+	void add(item it, float turns)
+	{
+		autokol_prepBuy b;
+		b.it = it;
+		b.turns = turns;
+		b.price = historical_price(it);
+		buys[count(buys)] = b;
+	}
+	int pieFullness = 0;
+	foreach key, pie in autokol_heroPies()
+	{
+		if(!is_unrestricted(pie)) continue;
+		pieFullness += pie.fullness;
+		// the Daily Dungeon's 11 turns a key, and the adventures it gives over a cheap fill
+		if(autokol_heldAnywhere(pie) == 0) add(pie, 11 + autokol_averageAdventures(pie) - pie.fullness);
+	}
+	item bean = $item[enchanted bean];
+	if(autokol_heldAnywhere(bean) == 0 && is_unrestricted(bean)) add(bean, 2);	// the Beanbat Chamber
+	int[item] need;
+	autokol_planDiet(need, pieFullness);
+	foreach it, n in need
+	{
+		for k from 1 to n - autokol_heldAnywhere(it)
+		{
+			add(it, autokol_averageAdventures(it) - (it.fullness + it.inebriety));
+		}
+	}
+	sort buys by -(value.turns / max(1, value.price));
+	int spent = 0;
+	foreach i, b in buys
+	{
+		int earned = autokol_speedprepEarned();
+		int price = mall_price(b.it);
+		if(price <= 0 || price > earned || price > b.turns * autokol_turnValue(my_meat())) continue;
+		if(buy(1, b.it, price) > 0)
+		{
+			spent += price;
+			print("autokol speedprep: bought " + b.it + " for " + price + " (" + to_string(b.turns, "%.1f") + " run turns saved; "
+				+ (earned - price) + " Meat earned today still unspent).", "blue");
+		}
+	}
+
+	// the Meat-pull items for each run day (autokol_pullItemForMeat), from what Hagnk's holds
+	int keep = get_property("auto_pullForMeatKeep") == "" ? 3 : get_property("auto_pullForMeatKeep").to_int();
+	int minSell = get_property("auto_pullForMeatMin") == "" ? 4000 : get_property("auto_pullForMeatMin").to_int();
+	int meatPulls = 0;
+	foreach it, n in get_storage()
+	{
+		if(autosell_price(it) >= minSell && !it.quest && n > keep) meatPulls += min(AUTOKOL_SPEEDRUN_DAYS, n - keep);
+	}
+	print("autokol speedprep: done. Earned " + (autokol_speedprepEarned() + spent) + " Meat (pearls at autosell), spent "
+		+ spent + "; scrip held " + autokol_heldAnywhere(scrip) + " of " + wantScrip + "; Meat-pull items in Hagnk's for "
+		+ meatPulls + " pulls" + (meatPulls < AUTOKOL_SPEEDRUN_DAYS ? ", short of one a day for " + AUTOKOL_SPEEDRUN_DAYS + " days" : "")
+		+ ". Next: autokol ascend, then autokol speedrun.", "blue");
+}
