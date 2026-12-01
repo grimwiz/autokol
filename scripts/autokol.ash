@@ -995,7 +995,8 @@ void autokol_ascend()
 
 // `autokol speedrun [N]` marks this ascension as a speed run (autokol_speedrun), then plays as `autokol [N]` does. It's
 // taken only before the run's first adventure; the mark holds for the run's later days, so the daily `autokol` carries
-// on with it.
+// on with it. `autokol speedrun --force [N]` marks a run already under way, to try a few turns of it (user, 2026-12-01:
+// "allow some turns to be played to see what it would do").
 void main(string... input)
 {
 	if(count(input) > 0 && input[0] == "ascend")
@@ -1007,16 +1008,17 @@ void main(string... input)
 	{
 		// only at the start of a run (user, 2026-12-01: "it's pointless burning meat to go fast if we've already gone
 		// slow"): before its first adventure; a run already marked carries on
-		if(!autokol_speedrun() && (get_property("kingLiberated").to_boolean() || my_daycount() > 1 || my_turncount() > 0))
+		boolean force = count(input) > 1 && input[1] == "--force";
+		if(!force && !autokol_speedrun() && (get_property("kingLiberated").to_boolean() || my_daycount() > 1 || my_turncount() > 0))
 		{
 			print("autokol: a speed run has to start at the start of a run, and this one is " + (get_property("kingLiberated").to_boolean()
-				? "over" : "on day " + my_daycount() + ", turn " + my_turncount()) + ". Use plain autokol.", "red");
+				? "over" : "on day " + my_daycount() + ", turn " + my_turncount()) + ". Use plain autokol, or autokol speedrun --force to try it.", "red");
 			return;
 		}
 		set_property("autokol_speedrun", my_ascensions());
 		print("autokol: ascension " + my_ascensions() + " is a speed run.", "blue");
 		string[int] rest;
-		foreach i, a in input if(i > 0) rest[count(rest)] = a;
+		foreach i, a in input if(i > (force ? 1 : 0)) rest[count(rest)] = a;
 		input = rest;
 	}
 	int turns = count(input) > 0 ? input[0].to_int() : 0;

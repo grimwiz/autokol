@@ -3404,7 +3404,8 @@ boolean autokol_speedrun()
 // A speed run's own pulls, before anything else spends the day's pulls (user, 2026-12-01: "build the key lime pies and
 // bean pull for the speedrun option"). Pulled (bought into Hagnk's first when there are none) when needed, and eaten
 // when the stomach has room:
-// - a hero key lime pie for each hero key the tower door still needs: eating one gives the key, and with all three
+// - a hero key lime pie for each hero key the tower door still needs, counting fat loot tokens held as keys
+//   (autoscend's towerKeyCount, so a run that has done its Daily Dungeons buys none): eating one gives the key, and with all three
 //   autoscend never goes into the Daily Dungeon (towerKeyCount), where grimwiz's runs 104-111 each spent 33 turns, 11 a
 //   day for 3 days, for the fat loot tokens. Each is also good food: 4 fullness for 14-16 adventures. About 6,500 Meat
 //   each (December 2026). autoscend pulls them only where it can't change familiar (in_picky and the like).
@@ -3420,6 +3421,7 @@ void autokol_speedrunPulls()
 	};
 	foreach key, pie in pies
 	{
+		if(towerKeyCount(false) >= 3) break;
 		if(item_amount(key) > 0 || get_property("nsTowerDoorKeysUsed").contains_text(key.to_string()) || !auto_is_valid(pie)) continue;
 		if(item_amount(pie) == 0 && pulls_remaining() != 0 && autokol_pullableToday(pie) + (storage_amount(pie) == 0 ? 1 : 0) > 0)
 		{
