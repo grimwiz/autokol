@@ -3402,8 +3402,8 @@ boolean autokol_speedrun()
 }
 
 // A speed run's own pulls, before anything else spends the day's pulls (user, 2026-12-01: "build the key lime pies and
-// bean pull for the speedrun option"). Pulled (bought into Hagnk's first when there are none) when needed, and the pies
-// eaten (autokol_speedrunEat) once the level and the stomach allow (they need level 6):
+// bean pull for the speedrun option"). Pulled (bought into Hagnk's first when there are none) when needed; autoscend's
+// diet eats the pies when it can (level 6), with its own bonus for the key each saves:
 // - a hero key lime pie for each hero key the tower door still needs, counting fat loot tokens held as keys
 //   (autoscend's towerKeyCount, so a run that has done its Daily Dungeons buys none): eating one gives the key, and with all three
 //   autoscend never goes into the Daily Dungeon (towerKeyCount), where grimwiz's runs 104-111 each spent 33 turns, 11 a
@@ -3436,20 +3436,6 @@ void autokol_speedrunPulls()
 	if(internalQuestStatus("questL10Garbage") < 1 && available_amount(bean) == 0 && auto_is_valid(bean) && pulls_remaining() != 0)
 	{
 		if(pullXWhenHaveY(bean, 1, 0)) print("autokol speedrun: pulled an enchanted bean, so no Beanbat Chamber for one.", "blue");
-	}
-}
-
-// Between turns: a pulled pie is eaten once the level reaches its requirement and the stomach has room, if its key is
-// still needed (towerKeyCount below 3).
-void autokol_speedrunEat()
-{
-	if(!autokol_speedrun() || get_property("kingLiberated").to_boolean()) return;
-	foreach key, pie in autokol_heroPies()
-	{
-		if(towerKeyCount(false) >= 3) return;
-		if(item_amount(pie) == 0 || item_amount(key) > 0 || my_level() < pie.levelreq || fullness_left() < pie.fullness) continue;
-		print("autokol speedrun: eating " + pie + " for " + key + ", so no Daily Dungeon for it.", "blue");
-		autoEat(1, pie);
 	}
 }
 
