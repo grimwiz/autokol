@@ -2718,7 +2718,9 @@ float autokol_lowHpFightCost(location loc, int hp)
 // there now and it could be fought with impunity at full HP (autokol_lowHpFightCost): it has fights, no boss, every
 // monster dies to one hit (or two, with an HP-restoring familiar that out-heals them) and none of their hits could drop us. Quest zones count like any other. Clan dungeons count
 // too, unless autokol_excludeClanDungeons is true (user, 2026-11-23: "you must not exclude clan dungeons unless a variable
-// is set to exclude them"), for an account the clan's rules keep out of them. Whether a zone is safe at our HP now,
+// is set to exclude them"), for an account the clan's rules keep out of them. The Slime Tube never counts: its fights
+// coat you in slime, a debuff that hits harder every fight, anywhere (user, 2026-12-01: "leave farming the slime tube
+// out of the farm zone, as it's got a debuff, the others should be OK"). Whether a zone is safe at our HP now,
 // passes autokol's gates, and pays, is decided when it's used.
 //   _autokol_farmZones = "<turn>:<level>|zone|zone|..."
 boolean[location] autokol_safeFarmZones()
@@ -2739,7 +2741,8 @@ boolean[location] autokol_safeFarmZones()
 	boolean noClan = get_property("autokol_excludeClanDungeons").to_boolean();
 	foreach loc in $locations[]
 	{
-		if(!can_adventure(loc) || (noClan && (loc.zone == "Clan Basement" || loc.parent == "Clan Basement"))) continue;
+		if(!can_adventure(loc) || loc == $location[The Slime Tube]
+			|| (noClan && (loc.zone == "Clan Basement" || loc.parent == "Clan Basement"))) continue;
 		if(autokol_lowHpFightCost(loc, my_maxhp()) < 0) continue;
 		zones[loc] = true;
 		out += loc + "|";
