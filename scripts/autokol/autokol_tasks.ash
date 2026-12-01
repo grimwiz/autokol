@@ -3545,12 +3545,16 @@ string autokol_wossnameTask(string task)
 }
 
 // The island by the junk junk from the Old Landfill (vanilla's LX_hippyBoatman: the hippy boatman's quest, turns in the
-// landfill), not the Shore (user, 2026-11-26: "i prefer junkyard to spending 1500 on shore trips": autogrim's dinghy
-// took three 500-Meat trips). The Shore only if the landfill can't be done yet (it wants 25 in our main stat).
+// landfill) or the Shore (three trips, 3 turns and 500 Meat each). User, 2026-11-26: "i prefer junkyard to spending 1500
+// on shore trips" (autogrim); 2026-12-01: "choose junkyard when total owned meat < 100k, or if powerlevelling looks
+// likely, buy otherwise" (grimwiz spent 17 landfill turns with millions in Hagnk's). Powerlevelling looks likely when
+// autoscend has already levelled at this level or we're under the war's level 12: the landfill's fights give stats.
+// The Shore also when the landfill can't be done yet (it wants 25 in our main stat).
 boolean autokol_islandAccess()
 {
 	if(get_property("lastIslandUnlock").to_int() == my_ascensions()) return false;
-	if(LX_hippyBoatman()) return true;
+	boolean landfill = my_meat() + my_storage_meat() + my_closet_meat() < 100000 || isAboutToPowerlevel() || my_level() < 12;
+	if(landfill && LX_hippyBoatman()) return true;
 	return LX_islandAccess();
 }
 
