@@ -36,6 +36,8 @@ void main()
 	{
 		set_property("auto_disableFamiliarChanging", true);
 	}
+	// a zone's ML cap (autokol_cutZoneMl), before autoscend's pre-adventure script sets ML; none in the tower
+	autokol_applyZoneMlCap(autokol_inTower() ? $location[none] : my_location());
 	if(!autokol_inTower())	// the tower is autoscend's: its gear, familiar and healing (autokol_inTower)
 	{
 		autokol_addZoneRegen(my_location());

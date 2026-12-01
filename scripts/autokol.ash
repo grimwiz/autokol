@@ -352,7 +352,10 @@ boolean autokol_noteGaveUpFight()
 	set_property("_autokol_lastAbort", key);
 	remove_property("_autokol_currentTask");
 	if(task != "") autokol_noteTaskZone(task, loc);
-	autokol_raiseStatFloor(loc, "autoscend gave up a fight there (\"Could not handle monster\"), which counts as a loss", 0);
+	if(!autokol_cutZoneMl(loc, "autoscend gave up a fight there (\"Could not handle monster\"), which counts as a loss", true, false))
+	{
+		autokol_raiseStatFloor(loc, "autoscend gave up a fight there (\"Could not handle monster\"), which counts as a loss", 0);
+	}
 	return true;
 }
 
@@ -1069,6 +1072,7 @@ void main(string... input)
 	}
 	finally
 	{
+		autokol_restoreMlLimit();	// a zone's ML cap is for its own turns (autokol_applyZoneMlCap), not overnight
 		// still set: autokol_play didn't finish, so an abort or a script error ended it
 		if(get_property("_autokol_playing").to_boolean())
 		{

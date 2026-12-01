@@ -112,6 +112,7 @@ string[string] autokol_lifeMap(string prop, string oldProp, string oldSep, boole
 }
 
 int autokol_gateHitStat();
+boolean autokol_cutZoneMl(location loc, string why, boolean death, boolean restSet);
 
 string[string] autokol_hitFloorMap()
 {
@@ -139,6 +140,7 @@ void autokol_noteHitFloor(location loc, monster mob, int dealt, string result)
 	int defence = monster_defense(mob);
 	int hit = autokol_gateHitStat();
 	if(hit >= defence || defence <= autokol_hitFloor(loc)) return;
+	if(autokol_cutZoneMl(loc, "did no damage to " + mob + ": our hit stat " + hit + " is below its defence " + defence, false, false)) return;
 	string[string] floors = autokol_hitFloorMap();
 	floors[loc.to_string()] = defence.to_string();
 	autokol_saveLifeMap("autokol_zoneHitFloors", floors);
@@ -247,6 +249,7 @@ int autokol_zoneEntries(string property, location loc)
 void autokol_noteLostFight(location loc, string result, int seen)
 {
 	if(loc == $location[none] || result != "lost") return;
+	if(autokol_cutZoneMl(loc, "we lost a fight there", true, false)) return;
 	autokol_raiseStatFloor(loc, "we lost a fight there", seen);
 }
 
@@ -477,6 +480,101 @@ int autokol_zoneDeaths(location loc)
 	return found;
 }
 
+// ---- A zone's ML cut before its gate (user, 2026-12-01) ----
+// "if a zone is gated by mob dodge/death or other ml related issue, should we try reducing ml in that zone to make it
+// easier rather than gating... each death maybe drop ml by 10 and increase 1 every 5 [turns], and if its still too hard
+// at ml 0 then gate it by stat". ML adds 1:1 to a monster's attack and defence, so it is what makes a zone kill us or
+// dodge us, and cutting it there costs no turns where a stat gate costs the zone. A lost fight, a no-damage fight against
+// a defence over our hit stat, autoscend giving up a fight, or 5 rests for HP charged to the zone each cap that zone's ML
+// 10 under the ML we had (or under its cap, if lower); the cap rises 1 every 5 turns from then. Only when the ML there is
+// already 0 or less does the stat gate go up as before. Per ascension, by zone name (autokol_lifeMap):
+// autokol_zoneMlCuts = "<ascension>|<zone name>=<cap>@<turn cut>@<deaths taken by cuts>@<rest sets taken by cuts>|...".
+string[int] autokol_zoneMlCut(location loc)
+{
+	string[string] m = autokol_lifeMapFrom(get_property("autokol_zoneMlCuts"));
+	string[int] none = {0: "", 1: "0", 2: "0", 3: "0"};
+	if(loc == $location[none] || !(m contains loc.to_string())) return none;
+	string[int] p = split_string(m[loc.to_string()], "@");
+	return count(p) == 4 ? p : none;
+}
+
+// The zone's ML cap now, or -1 for none.
+int autokol_zoneMlCap(location loc)
+{
+	string[int] p = autokol_zoneMlCut(loc);
+	if(p[0] == "") return -1;
+	return p[0].to_int() + max(0, my_turncount() - p[1].to_int()) / 5;
+}
+
+// What ML gear adds, the rest (effects, the MCD, passives) being what a cap has to cut without the maximizer.
+int autokol_gearMl()
+{
+	int ml = 0;
+	foreach sl in $slots[hat, back, shirt, weapon, off-hand, pants, acc1, acc2, acc3, familiar]
+	{
+		ml += numeric_modifier(equipped_item(sl), "Monster Level").to_int();
+	}
+	return ml;
+}
+
+// True if the zone's ML was cut, so the stat gate stays where it is. death and restSet say which count it takes off the
+// gate (autokol_statNeededFor).
+boolean autokol_cutZoneMl(location loc, string why, boolean death, boolean restSet)
+{
+	if(loc == $location[none]) return false;
+	int cap = autokol_zoneMlCap(loc);
+	int was = cap >= 0 ? min(cap, monster_level_adjustment()) : monster_level_adjustment();
+	if(was <= 0) return false;
+	string[int] p = autokol_zoneMlCut(loc);
+	int to = max(0, was - 10);
+	string[string] m = autokol_lifeMapFrom(get_property("autokol_zoneMlCuts"));
+	m[loc.to_string()] = to + "@" + my_turncount() + "@" + (p[2].to_int() + (death ? 1 : 0)) + "@" + (p[3].to_int() + (restSet ? 1 : 0));
+	autokol_saveLifeMap("autokol_zoneMlCuts", m);
+	print("autokol: " + why + ", so " + loc + "'s ML is capped at " + to + " (from " + was + "), rising 1 every 5 turns,"
+		+ " before its stat gate goes up.", "red");
+	return true;
+}
+
+// Called by autokol_pre_adv.ash for the zone being entered ($location[none] in the tower, autoscend's). autoscend's
+// limit (auto_MLSafetyLimit: vanilla's own setting, the fork's per-zone safe ML, which auto_MLDynamicMax caps) is set to
+// the cap for the turn, and what they were is kept in autokol_mlCapSaved and put back in a zone without one. A paid ML
+// buff the cap doesn't leave room for is shrugged: the cap comes from trouble there (user, 2026-11-24: "if a mp buff is
+// active then leave it active unless there is a death").
+void autokol_restoreMlLimit()
+{
+	string saved = get_property("autokol_mlCapSaved");
+	if(saved == "") return;
+	string[int] p = split_string(saved, "#");
+	set_property("auto_MLSafetyLimit", count(p) > 0 ? p[0] : "");
+	set_property("auto_MLDynamicMax", count(p) > 1 ? p[1] : "");
+	remove_property("autokol_mlCapSaved");
+}
+
+void autokol_applyZoneMlCap(location loc)
+{
+	int cap = autokol_zoneMlCap(loc);
+	if(cap < 0)
+	{
+		autokol_restoreMlLimit();
+		return;
+	}
+	if(get_property("autokol_mlCapSaved") == "")
+	{
+		set_property("autokol_mlCapSaved", get_property("auto_MLSafetyLimit") + "#" + get_property("auto_MLDynamicMax"));
+	}
+	string[int] p = split_string(get_property("autokol_mlCapSaved"), "#");
+	int limit = (p[0] == "" || p[0].to_int() < 0) ? cap : min(cap, p[0].to_int());
+	set_property("auto_MLSafetyLimit", limit);
+	int dynMax = (count(p) < 2 || p[1] == "") ? 150 : p[1].to_int();
+	set_property("auto_MLDynamicMax", min(cap, dynMax));
+	foreach e in $effects[Ur-Kel\'s Aria of Annoyance, Drescher\'s Annoying Noise, Pride of the Puffin]
+	{
+		if(have_effect(e) == 0 || monster_level_adjustment() - autokol_gearMl() <= limit) continue;
+		if(e != $effect[Ur-Kel\'s Aria of Annoyance] && item_amount($item[soft green echo eyedrop antidote]) <= 5) continue;
+		uneffect(e);
+	}
+}
+
 // Rests that cost a turn, charged to the zone of the adventure they came before (user, 2026-11-21: one point of the
 // zone's bar per 5). autokol counts them from its turn reports, per ascension, by zone name (autokol_lifeMap):
 // autokol_zoneRestCounts = "<ascension>|<zone name>=<count>|...".
@@ -499,7 +597,8 @@ void autokol_noteRests(location loc, int rests, int seen)
 	int before = (m contains key) ? m[key].to_int() : 0;
 	m[key] = to_string(before + rests);
 	autokol_saveLifeMap("autokol_zoneRestCounts", m);
-	if((before + rests) / 5 > before / 5)
+	if((before + rests) / 5 > before / 5
+		&& !autokol_cutZoneMl(loc, (before + rests) + " rests for HP charged to it", false, true))
 	{
 		autokol_raiseStatFloor(loc, (before + rests) + " rests for HP charged to it", seen);
 	}
@@ -613,11 +712,13 @@ void autokol_raiseStatFloor(location loc, string why, int seen)
 
 // The main stat a zone wants before autokol sends us in: KoL's recommendation, plus one for every death there this life
 // (user, 2026-11-20), plus one for every 5 rests charged to it (user, 2026-11-21), and never
-// less than its raised floor (autokol_raiseStatFloor), which is what normally decides.
+// less than its raised floor (autokol_raiseStatFloor), which is what normally decides. Deaths and rest sets that cut the
+// zone's ML instead (autokol_cutZoneMl) don't count.
 int autokol_statNeededFor(location loc)
 {
-	return max(autokol_zoneStatFloor(loc),
-		loc.recommended_stat + autokol_zoneDeaths(loc) + autokol_zoneRests(loc) / 5);
+	string[int] cut = autokol_zoneMlCut(loc);
+	return max(autokol_zoneStatFloor(loc), loc.recommended_stat + max(0, autokol_zoneDeaths(loc) - cut[2].to_int())
+		+ max(0, autokol_zoneRests(loc) / 5 - cut[3].to_int()));
 }
 
 boolean autokol_statsTooLowFor(location loc)
