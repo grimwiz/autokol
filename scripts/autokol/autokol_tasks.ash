@@ -3393,6 +3393,51 @@ boolean autokol_fromHagnks(item it)
 	return pullXWhenHaveY(it, 1, 0) && item_amount(it) > 0;
 }
 
+// ---- Speed runs (`autokol speedrun`) ----
+// A run the player marked as a speed run (autokol_speedrun = the ascension it was marked in; `autokol speedrun` sets it
+// for this one, and it holds for the rest of its days).
+boolean autokol_speedrun()
+{
+	return my_ascensions() > 0 && get_property("autokol_speedrun").to_int() == my_ascensions();
+}
+
+// A speed run's own pulls, before anything else spends the day's pulls (user, 2026-12-01: "build the key lime pies and
+// bean pull for the speedrun option"). Pulled (bought into Hagnk's first when there are none) when needed, and eaten
+// when the stomach has room:
+// - a hero key lime pie for each hero key the tower door still needs: eating one gives the key, and with all three
+//   autoscend never goes into the Daily Dungeon (towerKeyCount), where grimwiz's runs 104-111 each spent 33 turns, 11 a
+//   day for 3 days, for the fat loot tokens. Each is also good food: 4 fullness for 14-16 adventures. About 6,500 Meat
+//   each (December 2026). autoscend pulls them only where it can't change familiar (in_picky and the like).
+// - an enchanted bean until the beanstalk is planted, so autoscend never goes to the Beanbat Chamber for one (1-5
+//   turns a run, about 2.6).
+void autokol_speedrunPulls()
+{
+	if(!autokol_speedrun() || in_hardcore() || get_property("kingLiberated").to_boolean() || pulls_remaining() == 0) return;
+	item[item] pies = {
+		$item[Boris\'s Key] : $item[Boris\'s Key Lime Pie],
+		$item[Jarlsberg\'s Key] : $item[Jarlsberg\'s Key Lime Pie],
+		$item[Sneaky Pete\'s Key] : $item[Sneaky Pete\'s Key Lime Pie]
+	};
+	foreach key, pie in pies
+	{
+		if(item_amount(key) > 0 || get_property("nsTowerDoorKeysUsed").contains_text(key.to_string()) || !auto_is_valid(pie)) continue;
+		if(item_amount(pie) == 0 && pulls_remaining() != 0 && autokol_pullableToday(pie) + (storage_amount(pie) == 0 ? 1 : 0) > 0)
+		{
+			pullXWhenHaveY(pie, 1, 0);	// none in Hagnk's: bought into it, then pulled
+		}
+		if(item_amount(pie) > 0 && fullness_left() >= pie.fullness)
+		{
+			print("autokol speedrun: eating " + pie + " for " + key + ", so no Daily Dungeon for it.", "blue");
+			autoEat(1, pie);
+		}
+	}
+	item bean = $item[enchanted bean];
+	if(internalQuestStatus("questL10Garbage") < 1 && available_amount(bean) == 0 && auto_is_valid(bean) && pulls_remaining() != 0)
+	{
+		if(pullXWhenHaveY(bean, 1, 0)) print("autokol speedrun: pulled an enchanted bean, so no Beanbat Chamber for one.", "blue");
+	}
+}
+
 boolean autokol_wossnameOwned()
 {
 	item w = $item[Order of the Silver Wossname];
