@@ -2274,8 +2274,8 @@ record autokol_prepBuy
 };
 
 // Each run day's food and drink: for each organ, the eligible items by extra adventures per point, best first, one of an
-// item a day (Ronin pulls one of each a day), up to the organ's size. Eligible: Standard, tradeable, a level the run had
-// reached by the end of that day (autokol_dayLevel; 1 when not recorded, until a run has recorded it), and worth more
+// item a day (Ronin pulls one of each a day), up to the organ's size. Eligible: Standard, tradeable, no higher than the
+// level at that day's first meal (autokol_dayLevel), and worth more
 // than the cheapest fill (about 1 adventure a point: autokol's drop value) after its price and its pull. Day 1's
 // stomach leaves room for the pies.
 void autokol_planDiet(int[item] need, int pieFullness)
@@ -2307,7 +2307,7 @@ void autokol_planDiet(int[item] need, int pieFullness)
 		sort order by -score[value];
 		for day from 1 to AUTOKOL_SPEEDRUN_DAYS
 		{
-			int level = max(1, autokol_dayLevel(day));
+			int level = autokol_dayLevel(day);
 			int room = size - (organ == "stomach" && day == 1 ? pieFullness : 0);
 			foreach i, it in order
 			{

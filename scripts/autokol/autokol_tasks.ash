@@ -3439,24 +3439,38 @@ void autokol_speedrunPulls()
 	}
 }
 
-// The level each day of a run ended at, for the next speed run's diet (autokol_speedprep: a day's food is what that day
-// can eat). autokol_dayLevels = "<ascension>|<day 1 level>,<day 2 level>,...", raised as levels come.
+// The level at each run day's first food or drink, for the next speed run's diet (autokol_speedprep: a day's food has to
+// be eatable then; user, 2026-12-01: "the key thing to know for the first food is what level does it reach by turn
+// 39-ish"). autokol_dayLevels = "<ascension>|<day 1 level>,<day 2 level>,...". Until a run has recorded its own, the
+// lowest of grimwiz's runs 104-111: the first meal at turns 26-30 at level 4 on day 1, then level 8-9 and 10-11.
 int autokol_dayLevel(int day)
 {
+	int[int] fallback = {1: 4, 2: 8, 3: 10};
 	string[int] p = split_string(get_property("autokol_dayLevels"), "\\|");
-	if(count(p) < 2 || p[0].to_int() != my_ascensions()) return 0;
+	if(count(p) >= 2 && p[0].to_int() == my_ascensions())
+	{
+		string[int] l = split_string(p[1], ",");
+		if((l contains (day - 1)) && l[day - 1].to_int() > 0) return l[day - 1].to_int();
+	}
+	return (fallback contains day) ? fallback[day] : 10;
+}
+
+boolean autokol_dayLevelRecorded(int day)
+{
+	string[int] p = split_string(get_property("autokol_dayLevels"), "\\|");
+	if(count(p) < 2 || p[0].to_int() != my_ascensions()) return false;
 	string[int] l = split_string(p[1], ",");
-	return (l contains (day - 1)) ? l[day - 1].to_int() : 0;
+	return (l contains (day - 1)) && l[day - 1].to_int() > 0;
 }
 
 void autokol_recordDayLevel()
 {
-	if(get_property("kingLiberated").to_boolean() || my_daycount() < 1 || autokol_dayLevel(my_daycount()) >= my_level()) return;
+	int day = my_daycount();
+	if(get_property("kingLiberated").to_boolean() || day < 1 || my_fullness() + my_inebriety() == 0 || autokol_dayLevelRecorded(day)) return;
 	string out = "";
-	for d from 1 to max(my_daycount(), 1)
+	for d from 1 to day
 	{
-		int l = d == my_daycount() ? my_level() : autokol_dayLevel(d);
-		out += (d > 1 ? "," : "") + l;
+		out += (d > 1 ? "," : "") + (d == day ? my_level() : autokol_dayLevelRecorded(d) ? autokol_dayLevel(d) : 0);
 	}
 	set_property("autokol_dayLevels", my_ascensions() + "|" + out);
 }

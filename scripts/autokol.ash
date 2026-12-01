@@ -523,7 +523,7 @@ boolean autokol_betweenTurns()
 	if(last.found) autokol_noteShortfall(autokol_thisTurnLog());	// a quest step's provider left short
 	autokol_applyNeeds();	// before the upgrade check, which scores gear with the statement
 	autokol_safeFarmZones();	// rechecked every 10 turns and after a level, so the list follows our stats and gear
-	autokol_recordDayLevel();	// each run day's level, for autokol_speedprep's diet
+	autokol_recordDayLevel();	// the level at each run day's first meal, for autokol_speedprep's diet
 	if(last.found)
 	{
 		reportTurn(last);
