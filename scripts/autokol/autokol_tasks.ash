@@ -3439,6 +3439,14 @@ void autokol_speedrunPulls()
 	}
 }
 
+// Whether a property holding an ascension number marks this life: only when it's set. An unset one reads as 0, which is
+// a first life's my_ascensions(), so on autogrim's first life (0 ascensions) autokol_wossnameGaveUp read as "given up
+// this life" from the start and the Wossname route never ran (found 2026-12-02, after its war ended the usual way).
+boolean autokol_thisLife(string prop)
+{
+	return get_property(prop) != "" && get_property(prop).to_int() == my_ascensions();
+}
+
 boolean autokol_wossnameOwned()
 {
 	item w = $item[Order of the Silver Wossname];
@@ -3467,7 +3475,7 @@ void autokol_wossnameGiveUp(string why)
 boolean autokol_wossnameOn()
 {
 	if(autokol_inTower() || autokol_wossnameOwned()) return false;
-	if(get_property("autokol_wossnameGaveUp").to_int() == my_ascensions()) return false;
+	if(autokol_thisLife("autokol_wossnameGaveUp")) return false;
 	// paths whose war autoscend plays its own way (Low Key Summer's task calls the sidequests directly, past the gate),
 	// and Sneaky Pete's rocket launcher (+3 kills a fight breaks the sums)
 	if(in_koe() || in_pokefam() || in_lowkeysummer() || get_property("peteMotorbikeCowling") == "Rocket Launcher") return false;
@@ -3996,8 +4004,7 @@ void autokol_bartenderHandle()
 // in Hagnk's.
 void autokol_replaceBartender()
 {
-	if(!can_interact() || get_property("auto_bartenderUsed").to_int() != my_ascensions()
-		|| get_property("auto_bartenderReplaced").to_int() == my_ascensions())
+	if(!can_interact() || !autokol_thisLife("auto_bartenderUsed") || autokol_thisLife("auto_bartenderReplaced"))
 	{
 		return;
 	}
@@ -4032,7 +4039,7 @@ record autokol_shopItem
 void autokol_buyShoppingList()
 {
 	if(!can_interact() || get_property("auto_shoppingListBuy") == "false"
-		|| get_property("auto_shoppingListBought").to_int() == my_ascensions())
+		|| autokol_thisLife("auto_shoppingListBought"))
 	{
 		return;
 	}
