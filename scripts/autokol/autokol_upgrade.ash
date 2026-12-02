@@ -1858,6 +1858,9 @@ float autokol_skillGain(skill sk, float[string] w)
 {
 	if(sk.combat)
 	{
+		// not for the spellcasting classes: a Pastamancer or Sauceror fights bosses with its spells, so Weapon of the
+		// Pastalord isn't needed (user, 2026-12-02: "not needed by anyone who can use it because they'd cast spells")
+		if(sk.class.primestat == $stat[Mysticality]) return 0;
 		if(count(autokol_combatSkills) == 0) file_to_map("autokol/autokol_combat_skills.txt", autokol_combatSkills);
 		return (autokol_combatSkills contains sk.to_string().to_lower_case()) ? 250.0 : 0;
 	}
