@@ -1186,6 +1186,24 @@ boolean autokol_worthGetting(item it)
 	return !gettableNow || (autokol_wouldWear contains it);
 }
 
+// Whether buying n of a part beats farming it in zone z, where a turn gives it with chance (the upgrade pass's rule):
+// farming costs the turns the drop takes, times the Meat and experience a turn there gives up against where we'd
+// otherwise go (ref, autokol_fallbackZone), and buying wins only when it fits the budget and farming costs more than bias
+// times its price (autokol_farmBias). A part the budget can't cover yet is farmed, since farming is then the only way
+// forward (user, 2026-11-19). autokol_lastFarmTurns and autokol_lastFarmCost are left for the caller's log line.
+float autokol_lastFarmTurns;
+float autokol_lastFarmCost;
+boolean autokol_buyBeatsFarm(item p, int n, location z, float chance, int price, int budget, location ref, float bias)
+{
+	float refMeat = ref == $location[none] ? 0.0 : autokol_zoneMeatPerTurn(ref);
+	float refExp = ref == $location[none] ? 0.0 : autokol_zoneExpScore(ref);
+	autokol_lastFarmTurns = n / max(chance, 0.0001);
+	float lostMeat = max(0.0, refMeat - autokol_zoneMeatPerTurn(z));
+	float lostExp = refExp > 0 ? max(0.0, 1.0 - autokol_zoneExpScore(z) / refExp) : 0.0;
+	autokol_lastFarmCost = autokol_lastFarmTurns * (lostMeat + 50.0 * lostExp);
+	return price > 0 && price * n <= budget && autokol_lastFarmCost > bias * price * n;
+}
+
 boolean upgradePass(boolean act)
 {
 	autokol_budget = my_meat();
@@ -1402,17 +1420,11 @@ boolean upgradePass(boolean act)
 					string ncPick = autokol_lastNcPick;
 					if(z != $location[none] && is_tradeable(p))
 					{
-						float turns = n / max(autokol_lastDropChance, 0.0001);
-						float lostMeat = max(0.0, refMeat - autokol_zoneMeatPerTurn(z));
-						float lostExp = refExp > 0 ? max(0.0, 1.0 - autokol_zoneExpScore(z) / refExp) : 0.0;
-						float farmCost = turns * (lostMeat + 50.0 * lostExp);
 						int price = mall_price(p);
-						// Buying only beats farming when we can actually buy: a part the budget can't cover yet is farmed,
-						// since farming is then the only way forward (user, 2026-11-19).
-						if(price > 0 && price * n <= budget && farmCost > bias * price * n)
+						if(autokol_buyBeatsFarm(p, n, z, autokol_lastDropChance, price, budget, ref, bias))
 						{
-							farms += (farms == "" ? "" : ", ") + p + " (buying: " + round(turns) + " turns in " + z + " would cost ~"
-								+ round(farmCost) + ", over " + bias + "x its mall price " + price + ")";
+							farms += (farms == "" ? "" : ", ") + p + " (buying: " + round(autokol_lastFarmTurns) + " turns in " + z
+								+ " would cost ~" + round(autokol_lastFarmCost) + ", over " + bias + "x its mall price " + price + ")";
 							mallParts[p] = n;
 							mallMeat += price * n;
 							mallUnits += n;
@@ -1852,6 +1864,85 @@ boolean autokol_farmWarOutfit(string side)
 	if(autokol_statsTooLowFor(camp)) return false;
 	print("autokol: farming the " + disguise + " in " + camp + ", to wear for the war outfit.", "blue");
 	return autoAdv(1, camp);
+}
+
+// An item a quest needs, got the way the upgrade pass gets a wanted craft (user, 2026-12-02: "farming one item and then
+// when it drops the 2nd can be bought cheap, and we will have more meat by then. essentially making this item just like
+// we craft something we want"): planned down its recipes (planCraft: held, Hagnk's, NPCs, then what drops or the mall),
+// each missing part farmed in its best zone or bought by the pass's rule (autokol_buyBeatsFarm, weighed again each turn
+// as parts arrive), and made once what's left to buy fits the Meat past autoscend's reserve. True when it made the item
+// or spent a turn on it. On 2026-12-02 autogrim (out of Ronin) couldn't afford a wet stew at 5,999 with 480 Meat, so
+// autoscend went on without the wet stunt nut stew and aborted in the Palindome; a bird rib (2,495) and lion oil
+// (2,400) make it.
+boolean autokol_getCrafted(item it, string what)
+{
+	if(available_amount(it) > 0) return false;
+	autokol_plan plan = planCraft(it);
+	if(!plan.ok)
+	{
+		print("autokol: the " + what + " takes a part we keep or can't get, so autoscend is left to it.", "red");
+		return false;
+	}
+	int budget = my_meat() - meatReserve();
+	float itemBonus = 1.0 + numeric_modifier("Item Drop") / 100.0;
+	location ref = autokol_fallbackZone();
+	float bias = autokol_farmBias();
+	int[item] mallParts;
+	int mallMeat = 0;
+	location zone = $location[none];
+	item part = $item[none];
+	float chance = 0;
+	string pick = "";
+	string farms = "";
+	foreach p, n in plan.farm
+	{
+		location z = bestDropZone(p, itemBonus);
+		float c = autokol_lastDropChance;
+		string nc = autokol_lastNcPick;
+		int price = (can_interact() || !in_hardcore()) && is_tradeable(p) ? mall_price(p) : 0;
+		if(z == $location[none] || autokol_buyBeatsFarm(p, n, z, c, price, budget - mallMeat - plan.meat, ref, bias))
+		{
+			if(price <= 0)
+			{
+				print("autokol: nothing we can reach drops " + p + " for the " + what + " and nothing sells it.", "red");
+				return false;
+			}
+			mallParts[p] = n;
+			mallMeat += price * n;
+			continue;
+		}
+		farms += (farms == "" ? "" : ", ") + p + " in " + z;
+		if(c > chance) { zone = z; part = p; chance = c; pick = nc; }
+	}
+	string buys = "";
+	foreach p, n in mallParts buys += (buys == "" ? "" : ", ") + n + " " + p;
+	if(part == $item[none])
+	{
+		if(plan.meat + mallMeat <= budget)
+		{
+			print("autokol: making the " + what + (buys == "" ? "" : ", buying " + buys) + " for " + (plan.meat + mallMeat) + " Meat.", "blue");
+			foreach p, n in mallParts buy(n, p, max(mall_price(p) * 6 / 5, mall_price(p) + 10));
+			if(makeCraft(it, plan)) return true;
+			print("autokol: couldn't make the " + what + ".", "red");
+			return false;
+		}
+		zone = autokol_meatZone() != $location[none] ? autokol_meatZone() : autokol_fallbackZone();
+		print("autokol: the " + what + " needs " + buys + " for " + (plan.meat + mallMeat) + " Meat and we can spend " + budget
+			+ ", so farming Meat in " + zone + " until it can be bought.", "blue");
+		return autokol_fallbackAdventure(zone);
+	}
+	set_property("auto_farmZone", zone);
+	set_property("auto_farmItem", part);
+	set_property("auto_ncPick", pick);
+	print("autokol: the " + what + ": farming " + farms + (buys == "" ? "" : "; then buying " + buys) + ". " + part + " in "
+		+ zone + " now (about 1 turn in " + round(1 / max(chance, 0.0001)) + ").", "blue");
+	return autokol_fallbackAdventure(zone);
+}
+
+// Mr. Alarm's wet stunt nut stew, for the Mega Gem (autokol_palindomeTask routes L11_palindome here while it's missing).
+boolean autokol_palindomeStew()
+{
+	return autokol_getCrafted($item[wet stunt nut stew], "wet stunt nut stew for Mr. Alarm's Mega Gem");
 }
 
 // The war outfit for autoscend's side, before autoscend's L12_getOutfit buys or pulls it (autokol_getSet); farmed

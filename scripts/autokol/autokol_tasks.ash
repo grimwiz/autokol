@@ -3728,6 +3728,18 @@ string autokol_islandTask(string task)
 	return task;
 }
 
+// The Palindome's wet stunt nut stew (user, 2026-12-02, choosing the quest state as the signal): from step 3, with no
+// Mega Gem and no stew held, out of Ronin, L11_palindome goes to autokol_palindomeStew (autokol_upgrade.ash: the stew
+// crafted like a wanted upgrade). autoscend buys a wet stew outright or goes without, and without one aborts ("We have
+// made too much progress in the Palindome"). In Ronin autoscend pulls it; in hardcore it farms Whitey's Grove itself.
+string autokol_palindomeTask(string task)
+{
+	if(task != "L11_palindome" || !can_interact()) return task;
+	int step = internalQuestStatus("questL11Palindome");
+	if(step < 3 || step >= 9999 || possessEquipment($item[Mega Gem]) || available_amount($item[wet stunt nut stew]) > 0) return task;
+	return "autokol_palindomeStew";
+}
+
 // L12_islandWar with autokol's gate on each sidequest and its own Battlefield.
 boolean autokol_wossnameIslandWar()
 {
@@ -3825,6 +3837,7 @@ boolean autokol_processTasks()
 		}
 		string run = tower ? task_function : autokol_wossnameTask(task_function);	// the Wossname's war (above)
 		if(run == task_function && !tower) run = autokol_islandTask(run);		// the island by the Old Landfill
+		if(run == task_function && !tower) run = autokol_palindomeTask(run);	// Mr. Alarm's stew, crafted
 		if(run == "")
 		{
 			continue;
