@@ -1120,7 +1120,9 @@ void main(string... input)
 		autokol_emptyStorageWhenFree();
 		autokol_outOfRoninTasks();
 		int nemesis = internalQuestStatus("questG04Nemesis");
-		if(isGuildClass() && nemesis >= 0 && nemesis < 9999 && autokol_nemesisWorthIt())	// only for a Regalia tattoo still missing
+		// switched off by autokol_nemesisAfterKing=false (user, 2026-12-02: "remove the tatoo check, just have it gated by
+		// variable"); unset, it runs as before. The in-run part is auto_nemesisInRun's.
+		if(isGuildClass() && nemesis >= 0 && nemesis < 9999 && get_property("autokol_nemesisAfterKing") != "false")
 		{
 			autokol_emptyStorageWhenFree();
 			if(get_property("autostart_stopAfterTurns").to_int() > 0)

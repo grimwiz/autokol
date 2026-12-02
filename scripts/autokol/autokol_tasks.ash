@@ -3085,40 +3085,9 @@ boolean autokol_sideQuestHandInsTask()
 // Nemesis in the cave starts the four assassins, who then turn up as wandering monsters (as your unbuffed
 // mainstat reaches 45, 60, 75 and 90) while the run carries on. The last one drops the volcano map, so by
 // the time the King is freed only the volcano island is left for aftercore (and its Instant Karma).
-// Whether this class's Nemesis still gives something (user, 2026-12-02: "are the nemesis quests worth it for just 11
-// karma ... you cant check the weapon because its a quest item, you can choose based upon tattoo"): its Legendary
-// Regalia's outfit tattoo, otherimages/sigils/revclassN.gif with N the class number (1 Seal Clubber .. 6 Accordion
-// Thief), isn't on the tattoo page yet. Once it is, the Nemesis gives only an Instant Karma (11 Karma) for about 130
-// turns (run 111: 81 in the run, 51 after the King), so it's skipped. Tattoos are kept for good, so the owned ones are
-// recorded (autokol_regaliaTattoos, class numbers) and the page is read at most once a day for a class not yet there.
-boolean autokol_nemesisWorthIt()
-{
-	int id = my_class().to_int();
-	if(id < 1 || id > 6) return false;
-	string owned = "," + get_property("autokol_regaliaTattoos") + ",";
-	if(owned.contains_text("," + id + ",")) return false;
-	if(!get_property("_autokol_tattoosRead").to_boolean())
-	{
-		set_property("_autokol_tattoosRead", true);
-		string page = visit_url("account_tattoos.php");
-		string found = "";
-		for c from 1 to 6
-		{
-			if(page.contains_text("sigils/revclass" + c + ".gif")) found += (found == "" ? "" : ",") + c;
-		}
-		if(found != "") set_property("autokol_regaliaTattoos", found);
-		if(("," + found + ",").contains_text("," + id + ","))
-		{
-			print("autokol: the " + my_class() + " Regalia tattoo is already ours, so the Nemesis (11 Karma for ~130 turns) is skipped.", "blue");
-			return false;
-		}
-	}
-	return true;
-}
-
 boolean autokol_nemesisInRun()
 {
-	return get_property("auto_nemesisInRun").to_boolean() && isGuildClass() && autokol_nemesisWorthIt();
+	return get_property("auto_nemesisInRun").to_boolean() && isGuildClass();
 }
 
 void autokol_nemesisVisitGuild()
