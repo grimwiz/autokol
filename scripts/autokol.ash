@@ -958,7 +958,11 @@ void autokol_playWrapped(int level)
 // good to do automatically"): skills to perm in hand, Instant Karma discarded, then Valhalla: perms, the astral shirt,
 // the deli's food/drink/spleen pick, then the new class and moon. The picks come from properties until the design
 // (designs/autokol.md, Priorities) chooses them: autokol_ascendPerms (names, "|" between), autokol_ascendDeli,
-// autokol_ascendClass, autokol_ascendSign. Run again from Valhalla, it carries on there.
+// autokol_ascendClass, autokol_ascendSign. Run again from Valhalla, it carries on there. Hardcore (user, 2026-12-02: "I
+// think I'll try my first hardcore, I'll perm saucestorm and coccoon"): autokol_ascendPermType=hardcore perms them
+// hardcore (afterlife.php action=hcperm; a skill already softcore-permed costs the 100 Karma difference), and
+// autokol_ascendType=hardcore reincarnates into a hardcore run (its asctype read from the reincarnation form). Both
+// default to softcore.
 // (not a visit to afterlife.php: outside Valhalla KoLmafia reports that as an error). Logged in again in Valhalla,
 // KoLmafia still reports the old class, so the jump is recorded (autokol_valhallaAt, the ascension number).
 boolean autokol_inValhalla()
@@ -1016,8 +1020,9 @@ void autokol_ascend()
 		foreach i, name in perms
 		{
 			skill sk = name.to_skill();
-			string page = visit_url("afterlife.php?action=scperm&whichskill=" + sk.to_int(), true);
-			print("autokol ascend: softcore perm " + sk + ": " + (page.contains_text("enough Karma") ? "not enough Karma" : "done")
+			boolean hc = get_property("autokol_ascendPermType").to_lower_case() == "hardcore";
+			string page = visit_url("afterlife.php?action=" + (hc ? "hcperm" : "scperm") + "&whichskill=" + sk.to_int(), true);
+			print("autokol ascend: " + (hc ? "hardcore" : "softcore") + " perm " + sk + ": " + (page.contains_text("enough Karma") ? "not enough Karma" : "done")
 				+ " (banked Karma " + get_property("bankedKarma") + ")", "blue");
 		}
 		visit_url("afterlife.php?action=buyarmory&whichitem=" + $item[astral shirt].to_int(), true);
@@ -1030,9 +1035,26 @@ void autokol_ascend()
 	int at = form.index_of("name=gender");
 	matcher g = create_matcher("<option selected value=\"?(\\d)", at < 0 ? "" : form.substring(at, form.index_of("</select>", at)));
 	if(!g.find()) abort("autokol ascend: couldn't read the gender from the reincarnation form; stopping in Valhalla.");
-	print("autokol ascend: reincarnating as a " + next + " under the " + signs[signId] + " sign, Standard, softcore.", "blue");
+	// the ascension type: Normal (softcore) is asctype 2; hardcore's value is read from the form's own asctype choices
+	boolean hardcore = get_property("autokol_ascendType").to_lower_case() == "hardcore";
+	string asctype = "2";
+	if(hardcore)
+	{
+		asctype = "";
+		matcher input = create_matcher("(?is)<input[^>]*asctype[^>]*>", form);
+		while(input.find() && asctype == "")
+		{
+			matcher v = create_matcher("value=\"?(\\d+)", input.group(0));
+			int nextInput = form.index_of("<input", input.end());
+			string label = form.substring(input.end(), nextInput < 0 ? min(length(form), input.end() + 300) : nextInput);
+			if(v.find() && label.to_lower_case().contains_text("hardcore")) asctype = v.group(1);
+		}
+		if(asctype == "") abort("autokol ascend: couldn't find Hardcore on the reincarnation form; stopping in Valhalla.");
+	}
+	print("autokol ascend: reincarnating as a " + next + " under the " + signs[signId] + " sign, Standard, "
+		+ (hardcore ? "hardcore" : "softcore") + ".", "blue");
 	visit_url("afterlife.php?action=ascend&confirmascend=1&whichsign=" + signId + "&gender=" + g.group(1) + "&whichclass="
-		+ next.to_int() + "&whichpath=" + $path[Standard].id + "&asctype=2&nopetok=1&noskillsok=1&lamepathok=1&lamesignok=1&pwd", true);
+		+ next.to_int() + "&whichpath=" + $path[Standard].id + "&asctype=" + asctype + "&nopetok=1&noskillsok=1&lamepathok=1&lamesignok=1&pwd", true);
 	if(my_class() != next) abort("autokol ascend: still in Valhalla after reincarnating (class " + my_class() + "); check the form by hand.");
 	remove_property("autokol_valhallaAt");
 	print("autokol ascend: reincarnated: " + my_class() + ", " + my_sign() + ", " + my_path() + ".", "blue");
