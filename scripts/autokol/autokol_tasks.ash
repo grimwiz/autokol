@@ -4084,6 +4084,28 @@ void autokol_buyShoppingList()
 	}
 }
 
+// The Skeleton of Crimbo Past's knucklebones into its shop's food and drink (user, 2026-12-02: "with 2k stock we should
+// fill up the inventory"): 5 each for a prize turkey (2 fullness, epic, 10-12 adventures, Tryptofan +100% Meat) or a
+// Smoking Pope (2 drunkenness, epic, 10-12 adventures, Ordained +50% item). autoscend buys one at a time for the buff
+// (auto_providers.ash), from the knucklebones the run itself earns; the stock in Hagnk's (grimwiz: 2,116 on
+// 2026-12-02) is stuck there in Ronin, where a pull takes one item and one knucklebone is worth nothing. Out of Ronin
+// (after the King, once Hagnk's is emptied) every 5 held become a turkey or a Pope, half each, kept for aftercore and,
+// in Hagnk's after the ascension, as pulls worth 10-12 adventures each.
+void autokol_knucklebonesToDiet()
+{
+	if(!can_interact() || !have_familiar($familiar[Skeleton of Crimbo Past])) return;
+	int bones = item_amount($item[knucklebone]);
+	if(bones < 10) return;
+	int turkeys = bones / 10;
+	int popes = (bones - 5 * turkeys) / 5;
+	int t0 = item_amount($item[prize turkey]);
+	int p0 = item_amount($item[Smoking Pope]);
+	if(turkeys > 0) buy($coinmaster[Skeleton of Crimbo Past], turkeys, $item[prize turkey]);
+	if(popes > 0) buy($coinmaster[Skeleton of Crimbo Past], popes, $item[Smoking Pope]);
+	print("autokol: " + bones + " knucklebones into " + (item_amount($item[prize turkey]) - t0) + " prize turkeys and "
+		+ (item_amount($item[Smoking Pope]) - p0) + " Smoking Popes.", "blue");
+}
+
 void autokol_outOfRoninTasks()
 {
 	if(!can_interact())
@@ -4092,6 +4114,7 @@ void autokol_outOfRoninTasks()
 	}
 	autokol_replaceBartender();
 	autokol_buyShoppingList();
+	autokol_knucklebonesToDiet();
 }
 
 // KoLmafia reads the still's uses from its page once a login and records 0 when the page doesn't say (run 102's day 2
