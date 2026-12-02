@@ -2260,9 +2260,9 @@ int autokol_speedprepEarned()
 }
 
 // Stat food counts as powerlevelling (user, 2026-12-02: "what about stat food, it counts as powerlevelling"): the
-// main-stat substats an item gives, as the run turns they'd take to earn. A turn gave about 17 main-stat substats at
-// levels 1-8, 22 at 9-11 and 30 from 12 in grimwiz's runs 104-111 (all turns). The main stat is the next run's class
-// (autokol_ascendClass) when set.
+// main-stat substats an item gives, as the run turns they'd take to earn. A turn gave 17.5 substats of the class's main
+// stat at levels 1-8, 23.2 at 9-11 and 31.1 from 12: the average of grimwiz's runs 104-111 (all turns; Seal Clubber,
+// Turtle Tamer, Pastamancer and Accordion Thief). The main stat is the next run's class (autokol_ascendClass) when set.
 float autokol_statTurns(item it, int level)
 {
 	class next = get_property("autokol_ascendClass").to_class();
@@ -2270,7 +2270,7 @@ float autokol_statTurns(item it, int level)
 	string gain = main == $stat[Muscle] ? it.muscle : main == $stat[Mysticality] ? it.mysticality : it.moxie;
 	string[int] r = split_string(gain, "-");
 	float subs = count(r) == 2 ? (r[0].to_float() + r[1].to_float()) / 2.0 : gain.to_float();
-	return max(0.0, subs) / (level <= 8 ? 17.0 : level <= 11 ? 22.0 : 30.0);
+	return max(0.0, subs) / (level <= 8 ? 17.5 : level <= 11 ? 23.2 : 31.1);
 }
 
 // The turns a consumable gives a speed run at a level: its adventures (autoscend's expectedAdventuresFrom) and its stats.
