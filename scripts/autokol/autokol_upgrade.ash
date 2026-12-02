@@ -247,16 +247,21 @@ int autokol_keepFor(item it, int n, int[int] named, int[item] keepList, int[int]
 }
 
 // Items whose only purpose is to be sold (user, 2026-12-02: "Items whose only purpose is to be sold should not have a
-// store of them kept whilst meat is less than 100k"): no use at all (KoLmafia's use type none, so not food, gear, a
-// potion or a combat item), not a quest item or gift, worth Meat to autosell, not useful (autokol_useful_items.txt: an
-// ingredient of anything, or a use), not named by a script (autokol_named_items.txt), not on the keep list and not
-// wanted by an open side quest. After autogrim won the war on 2026-12-02 it held a solid gold bowling ball (5,000) and
-// 2 commemorative war steins (1,000 each, bought with the last quarters) on 278 Meat.
+// store of them kept whilst meat is less than 100k"): the wiki says so (autokol_sell_only.txt, by sell_only.py: no Uses
+// section, not a currency, no use in its notes; user: "Use the wiki to see if something has a use. Scripts are no use
+// for that"), and nothing has changed since: no use (KoLmafia's use type none, so not food, gear, a potion or a combat
+// item), not a quest item or gift, worth Meat to autosell, not useful (autokol_useful_items.txt: an ingredient of
+// anything, or a use), not on the keep list and not wanted by an open side quest. After autogrim won the war on
+// 2026-12-02 it held a solid gold bowling ball (5,000) and 2 commemorative war steins (1,000 each, bought with the last
+// quarters) on 278 Meat.
+boolean[string] autokol_sellOnlyList;		// lower case (autokol_sell_only.txt)
+
 boolean autokol_sellOnly(item it, int[int] named, int[item] keepList, int[int] useful)
 {
-	return item_type(it) == "" && !it.combat && !it.quest && !it.gift && autosell_price(it) > 0
-		&& !(useful contains it.to_int()) && !(named contains it.to_int()) && !(keepList contains it)
-		&& autokol_sideQuestNeed(it) == 0;
+	if(count(autokol_sellOnlyList) == 0) file_to_map("autokol/autokol_sell_only.txt", autokol_sellOnlyList);
+	return (autokol_sellOnlyList contains it.to_string().to_lower_case())
+		&& item_type(it) == "" && !it.combat && !it.quest && !it.gift && autosell_price(it) > 0
+		&& !(useful contains it.to_int()) && !(keepList contains it) && autokol_sideQuestNeed(it) == 0;
 }
 
 // Every one held is autosold, not only what dropped (as for meat stacks), while all our Meat (on hand, closet and

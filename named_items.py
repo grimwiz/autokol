@@ -8,15 +8,7 @@ quest or other use needs at once (user, 2026-11-23: "check all quests, not just 
 autokol_named_items.txt: one "item id<TAB>count" line per item, the count at least 3 (the usual keep for a useful item),
 for ASH's file_to_map into an int[int].
 
-autoscend's scripts for other challenge paths (autoscend/paths/<path>.ash, all but auto_path_util.ash) are skipped:
-autokol plays Standard and unrestricted runs, and an item only such a path names has no purpose here (user,
-2026-12-02: items whose only purpose is to be sold aren't kept while Meat is under 100k; the solid gold bowling ball
-was kept because kingdom_of_exploathing.ash names it).
-
 Usage: named_items.py <output file> <KoLmafia items.txt> <scripts dir> [more scripts dirs...]
-  as run on 2026-12-02: <fork RELEASE/scripts> <autokol scripts> and the git checkouts of autosea, autoslime, autohobo,
-  autodread and nemesis (KoLmafia/git/grimwiz-<name>), so what those scripts use (sand dollars for autosea's maps) is
-  named too; third-party scripts (ocd-cleanup, philter) are not scanned.
 """
 import html
 import re
@@ -65,8 +57,6 @@ def main():
     counts = {}
     for scripts in dirs:
         for f in scripts.rglob("*.ash"):
-            if f.parent.name == "paths" and f.parent.parent.name == "autoscend" and f.name != "auto_path_util.ash":
-                continue    # another challenge path's own script: autokol plays Standard and unrestricted runs
             text = f.read_text(encoding="utf-8", errors="replace")
             for m in re.finditer(r"\$items?\[((?:[^\]\\]|\\.)*)\]", text):
                 names.update(split_unescaped_commas(m.group(1)))
