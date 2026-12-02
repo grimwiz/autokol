@@ -1,7 +1,0 @@
-cleave	true
-fry	true
-grill	true
-lunging thrust-smack	true
-pop wheelie	true
-slice	true
-weapon of the pastalord	true

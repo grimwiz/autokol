@@ -1828,13 +1828,8 @@ boolean autokol_warOutfitTask()
 //   - a passive skill: its modifiers under autoscend's baseline statement, as gear is scored (gearScore).
 //   - a buff: its effect's modifiers at half that, as they cost MP, and only one whose effect autoscend asks for
 //     (autokol_cast_buffs.txt): the rest are never cast.
-//   - a boss attack autoscend's combat fights with (its attackMajor only) but its auto_buySkills never buys
-//     (autokol_combat_skills.txt, by combat_skills.py): counted as +250 like the healing skills. Only those, not every
-//     skill autoscend can use (user, 2026-12-02: "not all useable skills are necessary"). A Seal Clubber gets Lunge Smack from autoscend but
-//     never Lunging Thrust-Smack, its boss attack, so autogrim lost to The Big Wisniewski four times on 2026-12-02 with
-//     plain attacks and then Lunge Smack (user: "if it still fails then do #1").
-//   - other combat skills are left to autoscend's own list, as are passives with no modifiers to score (Double-Fisted
-//     Skull Smashing, Super-Advanced Meatsmithing): "less clear", so not bought here.
+//   - combat skills are left to autoscend's own list, as are passives with no modifiers to score (Double-Fisted Skull
+//     Smashing, Super-Advanced Meatsmithing): "less clear", so not bought here.
 // Meat on hand is read again after each purchase.
 float autokol_skillValue(skill sk, string mod)
 {
@@ -1852,18 +1847,10 @@ float autokol_skillValue(skill sk, string mod)
 }
 
 boolean[string] autokol_castBuffs;		// effects autoscend asks for, lower case (autokol_cast_buffs.txt)
-boolean[string] autokol_combatSkills;	// attacks autoscend fights with but doesn't buy, lower case (autokol_combat_skills.txt)
 
 float autokol_skillGain(skill sk, float[string] w)
 {
-	if(sk.combat)
-	{
-		// not for the spellcasting classes: a Pastamancer or Sauceror fights bosses with its spells, so Weapon of the
-		// Pastalord isn't needed (user, 2026-12-02: "not needed by anyone who can use it because they'd cast spells")
-		if(sk.class.primestat == $stat[Mysticality]) return 0;
-		if(count(autokol_combatSkills) == 0) file_to_map("autokol/autokol_combat_skills.txt", autokol_combatSkills);
-		return (autokol_combatSkills contains sk.to_string().to_lower_case()) ? 250.0 : 0;
-	}
+	if(sk.combat) return 0;
 	// the guild's HP-for-MP skills, as KoLmafia's restores list has them
 	if($skills[Tongue of the Walrus, Lasagna Bandages, Cannelloni Cocoon, Disco Nap] contains sk) return 250.0;
 	if(!sk.passive && to_effect(sk) == $effect[none]) return 0;
