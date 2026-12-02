@@ -776,6 +776,20 @@ void autokol_noteRefusal(string task, location loc)
 		floor > autokol_gateStatNow() + 1 ? "its recommendation in disguise" : "one over ours, without buffs");
 }
 
+// The fork's Billiards pool drinks wait for The Ode to Booze, which costs 50 MP (billiardsOdeReady: it equips for max MP
+// and casts when the task comes up). When even that can't reach the cost, it declines the task with
+// _auto_billiardsWaitsForOde at the turn, and the delay is autokol's gate (user, 2026-12-02: "if we need to delay then
+// bump the gate"): the Billiards Room becomes the task's zone and its floor goes up (one over our main stat, at most 5
+// over what it wanted), so the task waits until we've levelled, and with that our MP grown. grimwiz's run 112 drank
+// the 10 at level 5 on 30 max MP without Ode and lost 10 adventures.
+void autokol_billiardsWaitsForOde(string task)
+{
+	location loc = $location[The Haunted Billiards Room];
+	remove_property("_auto_billiardsWaitsForOde");
+	autokol_noteTaskZone(task, loc);
+	autokol_raiseStatFloor(loc, "the pool drinks wait for The Ode to Booze (" + my_maxmp() + " max MP, even in gear for MP)", 0);
+}
+
 // An adventure autokol chose, marked for the choice script and the fork's failure handler.
 // No turn limit here: autostart turns off autoscend's 50-turns-in-a-zone abort for the session (autokol_play).
 boolean autokol_fallbackAdventure(location loc, string combat)
@@ -3866,6 +3880,10 @@ boolean autokol_processTasks()
 		else if(autokol_refusedHere(turns, encounter))
 		{
 			autokol_noteRefusal(task_function, my_location());
+		}
+		else if(get_property("_auto_billiardsWaitsForOde") == turns.to_string())
+		{
+			autokol_billiardsWaitsForOde(task_function);
 		}
 		autokol_noteNeedProgress(task_function, my_turncount() > turns, result);
 		if(result)
