@@ -2234,7 +2234,8 @@ void autokol_upgrade()
 //      3 of its turns, and Ronin pulls one of an item a day): the island's dinghy and the desert's compass.
 //   2. `autosea farm` with the day's other turns: the sea's pearl zones (3 pearls), then Meat.
 //   3. With what that earned, and no more (user: "the speedprep must not be meat negative"): the hero key lime pies, an
-//      enchanted bean, and food and drink stocked by level (autokol_planDiet), best turns saved per Meat first. Bought into inventory, they go to Hagnk's at the ascension, where
+//      enchanted bean, and food and drink stocked for the levels they're eaten at (autokol_planDiet), best turns
+//      saved per Meat first. Bought into inventory, they go to Hagnk's at the ascension, where
 //      the speed run pulls them (autokol_speedrunPulls) and autoscend's diet eats them.
 // Earnings are total Meat (on hand, closet and Hagnk's) and pearls (at autosell: the run sells them for Meat) since the
 // day's first speedprep (_autokol_speedprepStart).
@@ -2272,29 +2273,39 @@ record autokol_prepBuy
 	int price;
 };
 
-// Food and drink stocked by level requirement, kept in Hagnk's until a run's level reaches them (user, 2026-12-02:
-// "store food for each level and it will sit in hagnk until needed, so the preparation should have maybe 1 x 2 foods of
-// each lvl 4-8, then 2 x 3 foods 9, 10, then 2 x 8 foods of each up to 13"; Ronin pulls one of an item a day, so the
-// stock is different items). For each level: that many different items, copies each, the best first. Drinks the same:
-// autoscend drinks first (3-4 at turn 26-27 on day 1 of grimwiz's runs 109-111, level 4) and ends each day with a
-// nightcap, the best held then. Best is the extra adventures over the cheapest fill (about 1 a point: autokol's drop
-// value) at a turn's value, less the price and the pull, per point; Standard and tradeable only. The hero pies are
-// bought for their keys.
+// Food and drink stocked for the levels they're eaten at, kept in Hagnk's until a run reaches them (user, 2026-12-02:
+// "store food for each level and it will sit in hagnk until needed", then "what i provided was a guess, model it").
+// The model, from grimwiz's runs 104-111, days 1-3: organ points eaten or drunk at each level, on average a run
+// (stomach about 40, liver about 68; autoscend drinks first each day and ends with a nightcap). Each level's points are
+// filled with the best items eatable by then, carrying over what a level couldn't fill. Ronin pulls one of an item a
+// day, and the levels fall into days (day 1 levels 4-8, day 2 9-10, day 3 11 and up), so an item is used once a day's
+// band; copies come from its use in other bands. Best is the extra adventures over the cheapest fill (about 1 a point:
+// autokol's drop value) at a turn's value, less the price and the pull, per point; Standard and tradeable only. The hero
+// pies, bought for their keys, take their stomach first from the level they can be eaten.
 void autokol_planDiet(int[item] need)
 {
-	int[int] kinds = {4: 2, 5: 2, 6: 2, 7: 2, 8: 2, 9: 3, 10: 3, 11: 8, 12: 8, 13: 8};
-	int[int] copies = {4: 1, 5: 1, 6: 1, 7: 1, 8: 1, 9: 2, 10: 2, 11: 2, 12: 2, 13: 2};
+	int[int] food = {4: 1, 6: 5, 7: 6, 9: 8, 10: 7, 11: 10, 12: 3};
+	int[int] drink = {4: 5, 5: 4, 7: 2, 8: 12, 9: 6, 10: 17, 11: 15, 12: 7};
 	float turnValue = autokol_turnValue(my_meat());
 	float pullValue = autokol_pullValue();
 	boolean[item] pies;
-	foreach key, pie in autokol_heroPies() pies[pie] = true;
+	int pieFill = 0;
+	int pieLevel = 1;
+	foreach key, pie in autokol_heroPies()
+	{
+		pies[pie] = true;
+		if(!is_unrestricted(pie)) continue;
+		pieFill += pie.fullness;
+		pieLevel = max(pieLevel, pie.levelreq);
+	}
 	foreach organ in $strings[stomach, liver]
 	{
+		int[int] demand = organ == "stomach" ? food : drink;
 		float[item] score;
 		foreach it in $items[]
 		{
 			int fill = organ == "stomach" ? it.fullness : it.inebriety;
-			if(fill <= 0 || (organ == "stomach" && it.inebriety > 0) || !(kinds contains it.levelreq) || (pies contains it)
+			if(fill <= 0 || (organ == "stomach" && it.inebriety > 0) || it.levelreq > 13 || (pies contains it)
 				|| !it.tradeable || it.quest || !is_unrestricted(it)) continue;
 			float extra = autokol_averageAdventures(it) - fill;
 			int price = historical_price(it);
@@ -2305,12 +2316,27 @@ void autokol_planDiet(int[item] need)
 		item[int] order;
 		foreach it in score order[count(order)] = it;
 		sort order by -score[value];
-		int[int] taken;
-		foreach i, it in order
+		int room = 0;
+		int pieLeft = organ == "stomach" ? pieFill : 0;
+		boolean[item] today;
+		for level from 1 to 13
 		{
-			if(taken[it.levelreq] >= kinds[it.levelreq]) continue;
-			taken[it.levelreq] += 1;
-			need[it] = copies[it.levelreq];
+			if(level == 9 || level == 11) clear(today);	// a new day's pulls
+			room += demand[level];
+			if(level >= pieLevel && pieLeft > 0)
+			{
+				int take = min(room, pieLeft);
+				room -= take;
+				pieLeft -= take;
+			}
+			foreach i, it in order
+			{
+				int fill = organ == "stomach" ? it.fullness : it.inebriety;
+				if(it.levelreq > level || (today contains it) || fill > room) continue;
+				today[it] = true;
+				need[it] += 1;
+				room -= fill;
+			}
 		}
 	}
 }
