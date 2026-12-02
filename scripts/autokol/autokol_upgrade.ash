@@ -2259,11 +2259,31 @@ int autokol_speedprepEarned()
 	return autokol_totalMeat() - start[0].to_int() + (autokol_heldAnywhere(pearl) - start[1].to_int()) * autosell_price(pearl);
 }
 
+// Stat food counts as powerlevelling (user, 2026-12-02: "what about stat food, it counts as powerlevelling"): the
+// main-stat substats an item gives, as the run turns they'd take to earn. A turn gave about 17 main-stat substats at
+// levels 1-8, 22 at 9-11 and 30 from 12 in grimwiz's runs 104-111 (all turns). The main stat is the next run's class
+// (autokol_ascendClass) when set.
+float autokol_statTurns(item it, int level)
+{
+	class next = get_property("autokol_ascendClass").to_class();
+	stat main = next != $class[none] ? next.primestat : my_primestat();
+	string gain = main == $stat[Muscle] ? it.muscle : main == $stat[Mysticality] ? it.mysticality : it.moxie;
+	string[int] r = split_string(gain, "-");
+	float subs = count(r) == 2 ? (r[0].to_float() + r[1].to_float()) / 2.0 : gain.to_float();
+	return max(0.0, subs) / (level <= 8 ? 17.0 : level <= 11 ? 22.0 : 30.0);
+}
+
+// The turns a consumable gives a speed run at a level: its adventures (autoscend's expectedAdventuresFrom) and its stats.
+float autokol_speedTurns(item it, int level)
+{
+	return expectedAdventuresFrom(it) + autokol_statTurns(it, level);
+}
+
 // The food, drink and spleen items a speed run will want, chosen the way autoscend's diet chooses (user, 2026-12-02:
 // "pretend that you're a level with 5k to spend, not use logs that are for a different situation", then "priced at
 // 500/turn recovered rather than a fixed 5000"): at each level, the items it could have then (auto_is_valid, the level
-// requirement, under level 13 as its canChew, under its consumable price limit and 500 Meat an adventure they give),
-// valued by its expectedAdventuresFrom and picked by its knapsack for that
+// requirement, under level 13 as its canChew, under its consumable price limit and 500 Meat a turn they give), valued
+// by its expectedAdventuresFrom plus their stats as turns (autokol_speedTurns) and picked by its knapsack for that
 // level's organ points. The points come from grimwiz's runs 104-111, days 1-3: what was eaten and drunk at each level
 // (stomach about 40, liver about 68 a run; autoscend drinks first each day, and ends with a nightcap), with a full
 // spleen at each day's start; what a level can't fill carries over. Ronin pulls one of an item a day and the levels
@@ -2297,8 +2317,7 @@ item[int] autokol_planDiet()
 			if(size <= 0 || it.fullness + it.inebriety + it.spleen != size || it.levelreq >= 13 || (pies contains it)
 				|| !it.tradeable || !auto_is_valid(it)) continue;
 			int price = historical_price(it);
-			float adv = expectedAdventuresFrom(it);
-			if(price <= 0 || price >= limit || adv <= 0 || price > adv * perTurn) continue;
+			if(price <= 0 || price >= limit) continue;
 			sizeOf[it] = size;
 		}
 		int room = 0;
@@ -2320,11 +2339,13 @@ item[int] autokol_planDiet()
 			float[int] value;
 			foreach it, size in sizeOf
 			{
-				if(it.levelreq > level || size > room || (today contains it)) continue;
+				float turns = autokol_speedTurns(it, level);
+				if(it.levelreq > level || size > room || (today contains it) || turns <= 0
+					|| historical_price(it) > turns * perTurn) continue;
 				int n = count(cand);
 				cand[n] = it;
 				weight[n] = size;
-				value[n] = expectedAdventuresFrom(it);
+				value[n] = turns;
 			}
 			if(count(cand) == 0) continue;
 			foreach i in knapsack(room, count(cand), weight, value)
@@ -2400,12 +2421,13 @@ void autokol_speedprep()
 		if(autokol_heldAnywhere(it) >= wanted[it] || !it.tradeable) continue;
 		int earned = autokol_speedprepEarned();
 		int price = mall_price(it);
-		// today's mall price, by the plan's rule: under autoscend's limit and 500 Meat an adventure the item gives. A pie is
+		// today's mall price, by the plan's rule: under autoscend's limit and 500 Meat a turn the item gives (at the lowest
+		// level it could be eaten, where its stats count most). A pie is
 		// bought for its key (user, 2026-12-02: "the pies pass for entirely different reasons than their food value"): the
 		// Daily Dungeon's 11 turns a key in grimwiz's runs 104-111, at 500 Meat a turn, plus what it gives as food.
 		boolean pie = false;
 		foreach key, p in autokol_heroPies() if(p == it) pie = true;
-		float turns = pie ? 11 + expectedAdventuresFrom(it) : expectedAdventuresFrom(it);
+		float turns = pie ? 11 + expectedAdventuresFrom(it) : autokol_speedTurns(it, max(it.levelreq, 4));
 		if(price <= 0 || price > earned || (it.fullness + it.inebriety + it.spleen > 0
 			&& ((!pie && price >= limit) || price > turns * 500))) continue;
 		if(buy(1, it, price) > 0)
