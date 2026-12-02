@@ -2400,9 +2400,14 @@ void autokol_speedprep()
 		if(autokol_heldAnywhere(it) >= wanted[it] || !it.tradeable) continue;
 		int earned = autokol_speedprepEarned();
 		int price = mall_price(it);
-		// today's mall price, by the plan's rule: under autoscend's limit and 500 Meat an adventure the item gives
+		// today's mall price, by the plan's rule: under autoscend's limit and 500 Meat an adventure the item gives. A pie is
+		// bought for its key (user, 2026-12-02: "the pies pass for entirely different reasons than their food value"): the
+		// Daily Dungeon's 11 turns a key in grimwiz's runs 104-111, at 500 Meat a turn, plus what it gives as food.
+		boolean pie = false;
+		foreach key, p in autokol_heroPies() if(p == it) pie = true;
+		float turns = pie ? 11 + expectedAdventuresFrom(it) : expectedAdventuresFrom(it);
 		if(price <= 0 || price > earned || (it.fullness + it.inebriety + it.spleen > 0
-			&& (price >= limit || price > expectedAdventuresFrom(it) * 500))) continue;
+			&& ((!pie && price >= limit) || price > turns * 500))) continue;
 		if(buy(1, it, price) > 0)
 		{
 			spent += price;
