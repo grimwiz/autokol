@@ -246,8 +246,36 @@ int autokol_keepFor(item it, int n, int[int] named, int[item] keepList, int[int]
 	return keep;
 }
 
+// Items whose only purpose is to be sold (user, 2026-12-02: "Items whose only purpose is to be sold should not have a
+// store of them kept whilst meat is less than 100k"): no use at all (KoLmafia's use type none, so not food, gear, a
+// potion or a combat item), not a quest item or gift, worth Meat to autosell, not useful (autokol_useful_items.txt: an
+// ingredient of anything, or a use), not named by a script (autokol_named_items.txt), not on the keep list and not
+// wanted by an open side quest. After autogrim won the war on 2026-12-02 it held a solid gold bowling ball (5,000) and
+// 2 commemorative war steins (1,000 each, bought with the last quarters) on 278 Meat.
+boolean autokol_sellOnly(item it, int[int] named, int[item] keepList, int[int] useful)
+{
+	return item_type(it) == "" && !it.combat && !it.quest && !it.gift && autosell_price(it) > 0
+		&& !(useful contains it.to_int()) && !(named contains it.to_int()) && !(keepList contains it)
+		&& autokol_sideQuestNeed(it) == 0;
+}
+
+// Every one held is autosold, not only what dropped (as for meat stacks), while all our Meat (on hand, closet and
+// Hagnk's) is under 100,000. Autosold, not queued for the mall: queued is kept.
+void autokol_sellSellOnly(int[int] named, int[item] keepList, int[int] useful)
+{
+	foreach it, held in get_inventory()
+	{
+		if(held <= 0 || !autokol_sellOnly(it, named, keepList, useful)) continue;
+		int before = item_amount(it);
+		autosell(held, it);
+		int sold = before - item_amount(it);
+		if(sold > 0) print("autokol: autosold " + sold + " " + it + " for " + (sold * autosell_price(it)) + " Meat: its only use is to be sold, and we have under 100,000 Meat.", "blue");
+	}
+}
+
 // Sells what just dropped (user, 2026-11-19: only what drops, so a player's own stock is never touched): of each item in
 // `dropped`, at most the copies that dropped, after the keep rules. What the mall pays better for is queued instead.
+// Items whose only use is to be sold are the exception: all of them, under 100,000 Meat (autokol_sellSellOnly).
 void sellDrops(int[item] dropped)
 {
 	// Meat stacks are Meat, however they came: every one held is sold each turn, not only those that just dropped (user,
@@ -260,7 +288,8 @@ void sellDrops(int[item] dropped)
 			print("autokol: autosold " + held + " " + it + " for " + (held * autosell_price(it)) + " Meat.", "blue");
 		}
 	}
-	if(count(dropped) == 0) return;
+	boolean sellOnlyDue = my_meat() + my_closet_meat() + my_storage_meat() < 100000;
+	if(count(dropped) == 0 && !sellOnlyDue) return;
 	int[int] named;		// items the scripts use, and how many to keep (named_items.py)
 	file_to_map("autokol/autokol_named_items.txt", named);
 	if(count(named) == 0)
@@ -277,6 +306,8 @@ void sellDrops(int[item] dropped)
 		print("autokol: autokol_useful_items.txt is missing or empty, so nothing is sold.", "red");
 		return;
 	}
+	if(sellOnlyDue) autokol_sellSellOnly(named, keepList, useful);
+	if(count(dropped) == 0) return;
 	// Listing needs our own store (level 9, 50,000 Meat on the wiki). Until it's bought, mall items stay queued: kept in
 	// inventory, never autosold.
 	boolean ownsStore = ownsStore();
