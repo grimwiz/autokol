@@ -180,6 +180,7 @@ autokol_turn parseTurn(string section)
 	boolean adventure = false;	// from "[N] location" to the post-adventure script
 	boolean crafting = false;	// the next item acquired was made, not dropped
 	boolean escaped = false;	// the fight's last round line so far is our runaway ("casts RETURN!")
+	boolean beatenUp = false;	// autoscend said we were beaten up, after the turn's adventure began
 	int lastHitRound = -1;		// the last round we damaged the monster in
 	boolean[int] restTurns;		// the rests' turn numbers: a free rest shares the next turn's
 	int mus = 0;
@@ -224,6 +225,14 @@ autokol_turn parseTurn(string section)
 			t.loc = adv.group(2);
 			adventure = true;
 			continue;
+		}
+		// KoLmafia logs no "You acquire an effect: Beaten Up" for a lost fight; autoscend's post-adventure script and
+		// restore say it, after the fight's lines ("Ouch, you got beaten up." from its restore, "I got beaten up" from
+		// its post-adventure check). Only once the turn's adventure has begun: a Beaten Up carried in from an earlier
+		// turn is dealt with before it.
+		if(t.turn > 0 && (line.contains_text("Ouch, you got beaten up") || line.contains_text("I got beaten up")))
+		{
+			beatenUp = true;
 		}
 		if(!adventure) continue;
 		if(line.contains_text("Running auto_post_adv")) { adventure = false; continue; }
@@ -293,10 +302,13 @@ autokol_turn parseTurn(string section)
 	// worked also just stops, straight after it; one that failed is followed by the monster's next hit. A fight an item
 	// ends also just stops, so only Beaten Up makes it a loss (user, 2026-11-27, after grimwiz's short writ of habeas
 	// corpus ended a pygmy witch lawyer fight in round 1 on turn 483, which read as a loss and raised the Hidden Office
-	// Building's floor to 206): anything else with no win is "ended".
+	// Building's floor to 206): anything else with no win is "ended". KoLmafia never logs Beaten Up being gained, so
+	// from 2026-11-27 no loss was seen until autoscend's own beaten-up lines were read as well (user, 2026-12-02, after
+	// autogrim lost to the Big Wisniewski twice, both read as "ended", and the gate never rose: "add that route to
+	// raising the gate").
 	if(t.rounds > 0 && t.result == "")
 	{
-		if(contains_text(", " + t.effects + ",", ", Beaten Up,")) t.result = "lost";
+		if(beatenUp || contains_text(", " + t.effects + ",", ", Beaten Up,")) t.result = "lost";
 		else t.result = escaped ? "ran away" : "ended";
 	}
 	foreach n in restTurns
@@ -513,6 +525,36 @@ void startDay()
 	set_property("_autokol_dayStarted", true);
 }
 
+// The zone a lost fight is charged to (user, 2026-12-02: "be sure you know which zone led to the death as it may not be
+// obvious"). The session log names the place, and KoLmafia's to_location matches loosely: autogrim's war boss is logged
+// at "Frat House", which it reads as The Orcish Frat House, a zone the war never goes to. So only exact names count:
+// - a zone's own name;
+// - a zone's name with a part in brackets ("The Daily Dungeon (Room 5)", "The Typical Tavern Cellar (row 1, col 2)");
+// - an item's name (a lynyrd snare, a dolphin whistle) is a fight the item started, not a zone's: none;
+// - any other place ("Frat House", "Infernal Seal Ritual") isn't a zone, so the death goes to the zone the task that
+//   played the turn is recorded at, the one the gate holds it by (autokol_taskAllowed): for the war boss, L12_islandWar's
+//   Battlefield. The task is the one autoscend stopped in on that turn (_autokol_abortedTask, "<turn>|<task>"), else
+//   _autokol_lastTask, set when a task that played a turn returns.
+location autokol_deathZone(string place, int turn)
+{
+	location loc = place.to_location();
+	if(loc != $location[none] && loc.to_string() == place) return loc;
+	matcher room = create_matcher("^(.+) \\([^()]*\\)$", place);
+	if(room.find())
+	{
+		loc = room.group(1).to_location();
+		if(loc != $location[none] && loc.to_string() == room.group(1)) return loc;
+	}
+	if(place.to_item() != $item[none] && place.to_item().to_string() == place) return $location[none];
+	string[int] aborted = split_string(get_property("_autokol_abortedTask"), "\\|");
+	string task = (count(aborted) == 2 && aborted[0].to_int() == turn) ? aborted[1] : get_property("_autokol_lastTask");
+	loc = autokol_taskZone(task);
+	print("autokol: \"" + place + "\" isn't a zone, so the lost fight there goes to "
+		+ (loc == $location[none] ? "no zone: " + (task == "" ? "no task played the turn" : task + " has no zone on record")
+		: loc + ", where " + task + " is recorded") + ".", "blue");
+	return loc;
+}
+
 // autokol's work before each turn of autoscend's loop: report the last turn and sell what it dropped, run the upgrade
 // check when it's due, and stop at the turn limit or when autoscend keeps making no adventure. False stops the day.
 boolean autokol_betweenTurns()
@@ -539,7 +581,7 @@ boolean autokol_betweenTurns()
 		else if(last.result != "")
 		{
 			if(!tower) autokol_noteHitFloor(last.loc.to_location(), last.encounter.to_monster(), last.dealt, last.result);
-			if(!tower) autokol_noteLostFight(last.loc.to_location(), last.result, last.mainstat);
+			if(!tower && last.result == "lost") autokol_noteLostFight(autokol_deathZone(last.loc, last.turn), last.result, last.mainstat);
 			autokol_noteAttackRounds(last.roundAction, last.roundDealt, last.rounds, last.result, last.weapon.to_item(),
 				last.hitStat - last.defence, last.monster.to_monster(), last.defence > 0 && last.hitStat > 0);
 			if(!tower) autokol_noteFreeFight(last.loc.to_location(), last.result, last.rounds, last.taken - last.healed);
@@ -879,6 +921,9 @@ void autokol_playWrapped(int level)
 		{
 			set_property("_autokol_inTurn", false);
 			print("autostart: autoscend stopped during a turn; its reason is in the CLI output just above.", "blue");
+			// the task autoscend stopped in, for the turn's report (autokol_deathZone): the handlers below clear
+			// _autokol_currentTask, and _autokol_lastTask is set only when a task returns
+			set_property("_autokol_abortedTask", my_turncount() + "|" + get_property("_autokol_currentTask"));
 			if(autokol_noteGaveUpFight() || autokol_noteAbortedTurn() || autokol_noteRestoreFailure() || autokol_noteAmnesia()
 				|| autokol_noteGaveUpFreeFight() || autokol_noteQuestTurnCap())
 			{
