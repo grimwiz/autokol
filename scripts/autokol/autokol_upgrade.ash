@@ -209,8 +209,20 @@ boolean autokol_madeIntoWanted(item it)
 	return autokol_madeIntoWanted(it.to_int(), 0, seen);
 }
 
+boolean autokol_sellOnly(item it, int[int] named, int[item] keepList, int[int] useful);
+
+// Items whose only purpose is to be sold are kept only once all our Meat (on hand, closet and Hagnk's) reaches 100,000
+// (user, 2026-12-02): below it their keep is 0.
+boolean autokol_sellOnlyDue()
+{
+	return my_meat() + my_closet_meat() + my_storage_meat() < 100000;
+}
+
 int autokol_keepFor(item it, int n, int[int] named, int[item] keepList, int[int] useful)
 {
+	// keep 0, conditionally: an item whose only purpose is to be sold, while we're under 100,000 Meat (user, 2026-12-02:
+	// "Set the retained number for all items to be sold to zero or a magic tag to indicate a conditional")
+	if(autokol_sellOnlyDue() && autokol_sellOnly(it, named, keepList, useful)) return 0;
 	if($items[meat stack, dense meat stack] contains it) return 0;
 	int keep = 1;
 	boolean isUseful = useful contains it.to_int();
@@ -271,8 +283,10 @@ void autokol_sellSellOnly(int[int] named, int[item] keepList, int[int] useful)
 	foreach it, held in get_inventory()
 	{
 		if(held <= 0 || !autokol_sellOnly(it, named, keepList, useful)) continue;
+		int spare = held - autokol_keepFor(it, held, named, keepList, useful);
+		if(spare <= 0) continue;
 		int before = item_amount(it);
-		autosell(held, it);
+		autosell(spare, it);
 		int sold = before - item_amount(it);
 		if(sold > 0) print("autokol: autosold " + sold + " " + it + " for " + (sold * autosell_price(it)) + " Meat: its only use is to be sold, and we have under 100,000 Meat.", "blue");
 	}
@@ -293,7 +307,7 @@ void sellDrops(int[item] dropped)
 			print("autokol: autosold " + held + " " + it + " for " + (held * autosell_price(it)) + " Meat.", "blue");
 		}
 	}
-	boolean sellOnlyDue = my_meat() + my_closet_meat() + my_storage_meat() < 100000;
+	boolean sellOnlyDue = autokol_sellOnlyDue();
 	if(count(dropped) == 0 && !sellOnlyDue) return;
 	int[int] named;		// items the scripts use, and how many to keep (named_items.py)
 	file_to_map("autokol/autokol_named_items.txt", named);
