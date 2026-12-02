@@ -1120,9 +1120,9 @@ void main(string... input)
 		autokol_emptyStorageWhenFree();
 		autokol_outOfRoninTasks();
 		int nemesis = internalQuestStatus("questG04Nemesis");
-		// switched off by autokol_nemesisAfterKing=false (user, 2026-12-02: "remove the tatoo check, just have it gated by
-		// variable"); unset, it runs as before. The in-run part is auto_nemesisInRun's.
-		if(isGuildClass() && nemesis >= 0 && nemesis < 9999 && get_property("autokol_nemesisAfterKing") != "false")
+		// one setting for the whole Nemesis, in the run and after the King (user, 2026-12-02: "remove the tatoo check, just
+		// have it gated by variable", "one variable only"): auto_nemesisInRun (autokol_nemesisInRun)
+		if(nemesis >= 0 && nemesis < 9999 && autokol_nemesisInRun())
 		{
 			autokol_emptyStorageWhenFree();
 			if(get_property("autostart_stopAfterTurns").to_int() > 0)
