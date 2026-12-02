@@ -1120,7 +1120,7 @@ void main(string... input)
 		autokol_emptyStorageWhenFree();
 		autokol_outOfRoninTasks();
 		int nemesis = internalQuestStatus("questG04Nemesis");
-		if(isGuildClass() && nemesis >= 0 && nemesis < 9999)
+		if(isGuildClass() && nemesis >= 0 && nemesis < 9999 && autokol_nemesisWorthIt())	// only for a Regalia tattoo still missing
 		{
 			autokol_emptyStorageWhenFree();
 			if(get_property("autostart_stopAfterTurns").to_int() > 0)
