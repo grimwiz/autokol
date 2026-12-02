@@ -2234,8 +2234,7 @@ void autokol_upgrade()
 //      3 of its turns, and Ronin pulls one of an item a day): the island's dinghy and the desert's compass.
 //   2. `autosea farm` with the day's other turns: the sea's pearl zones (3 pearls), then Meat.
 //   3. With what that earned, and no more (user: "the speedprep must not be meat negative"): the hero key lime pies, an
-//      enchanted bean, and each run day's food and drink ("buy good consumables so that each day can eat and drink for
-//      max effect"), best turns saved per Meat first. Bought into inventory, they go to Hagnk's at the ascension, where
+//      enchanted bean, and food and drink stocked by level (autokol_planDiet), best turns saved per Meat first. Bought into inventory, they go to Hagnk's at the ascension, where
 //      the speed run pulls them (autokol_speedrunPulls) and autoscend's diet eats them.
 // Earnings are total Meat (on hand, closet and Hagnk's) and pearls (at autosell: the run sells them for Meat) since the
 // day's first speedprep (_autokol_speedprepStart).
@@ -2273,29 +2272,30 @@ record autokol_prepBuy
 	int price;
 };
 
-// Each run day's food and drink: for each organ, the eligible items by extra adventures per point, best first, one of an
-// item a day (Ronin pulls one of each a day), up to the organ's size. Eligible: Standard, tradeable, no higher than the
-// level at that day's first meal (autokol_dayLevel), and worth more
-// than the cheapest fill (about 1 adventure a point: autokol's drop value) after its price and its pull. Day 1's
-// stomach leaves room for the pies.
-void autokol_planDiet(int[item] need, int pieFullness)
+// Food and drink stocked by level requirement, kept in Hagnk's until a run's level reaches them (user, 2026-12-02:
+// "store food for each level and it will sit in hagnk until needed, so the preparation should have maybe 1 x 2 foods of
+// each lvl 4-8, then 2 x 3 foods 9, 10, then 2 x 8 foods of each up to 13"; Ronin pulls one of an item a day, so the
+// stock is different items). For each level: that many different items, copies each, the best first. Drinks the same:
+// autoscend drinks first (3-4 at turn 26-27 on day 1 of grimwiz's runs 109-111, level 4) and ends each day with a
+// nightcap, the best held then. Best is the extra adventures over the cheapest fill (about 1 a point: autokol's drop
+// value) at a turn's value, less the price and the pull, per point; Standard and tradeable only. The hero pies are
+// bought for their keys.
+void autokol_planDiet(int[item] need)
 {
+	int[int] kinds = {4: 2, 5: 2, 6: 2, 7: 2, 8: 2, 9: 3, 10: 3, 11: 8, 12: 8, 13: 8};
+	int[int] copies = {4: 1, 5: 1, 6: 1, 7: 1, 8: 1, 9: 2, 10: 2, 11: 2, 12: 2, 13: 2};
 	float turnValue = autokol_turnValue(my_meat());
 	float pullValue = autokol_pullValue();
+	boolean[item] pies;
+	foreach key, pie in autokol_heroPies() pies[pie] = true;
 	foreach organ in $strings[stomach, liver]
 	{
-		int size = organ == "stomach" ? fullness_limit() : inebriety_limit();
-		// this run's steel organ doesn't carry over
-		if(organ == "stomach" && have_skill($skill[Stomach of Steel])) size -= 5;
-		if(organ == "liver" && have_skill($skill[Liver of Steel])) size -= 5;
 		float[item] score;
-		boolean[item] pies;
-		foreach key, pie in autokol_heroPies() pies[pie] = true;	// bought for their keys (autokol_speedprep)
 		foreach it in $items[]
 		{
-			if(pies contains it) continue;
 			int fill = organ == "stomach" ? it.fullness : it.inebriety;
-			if(fill <= 0 || (organ == "stomach" && it.inebriety > 0) || !it.tradeable || it.quest || !is_unrestricted(it)) continue;
+			if(fill <= 0 || (organ == "stomach" && it.inebriety > 0) || !(kinds contains it.levelreq) || (pies contains it)
+				|| !it.tradeable || it.quest || !is_unrestricted(it)) continue;
 			float extra = autokol_averageAdventures(it) - fill;
 			int price = historical_price(it);
 			if(extra <= fill || price <= 0) continue;	// under 2 adventures a point isn't worth a pull
@@ -2305,17 +2305,12 @@ void autokol_planDiet(int[item] need, int pieFullness)
 		item[int] order;
 		foreach it in score order[count(order)] = it;
 		sort order by -score[value];
-		for day from 1 to AUTOKOL_SPEEDRUN_DAYS
+		int[int] taken;
+		foreach i, it in order
 		{
-			int level = autokol_dayLevel(day);
-			int room = size - (organ == "stomach" && day == 1 ? pieFullness : 0);
-			foreach i, it in order
-			{
-				int fill = organ == "stomach" ? it.fullness : it.inebriety;
-				if(fill > room || it.levelreq > level) continue;
-				need[it] += 1;
-				room -= fill;
-			}
+			if(taken[it.levelreq] >= kinds[it.levelreq]) continue;
+			taken[it.levelreq] += 1;
+			need[it] = copies[it.levelreq];
 		}
 	}
 }
@@ -2372,18 +2367,16 @@ void autokol_speedprep()
 		b.price = historical_price(it);
 		buys[count(buys)] = b;
 	}
-	int pieFullness = 0;
 	foreach key, pie in autokol_heroPies()
 	{
 		if(!is_unrestricted(pie)) continue;
-		pieFullness += pie.fullness;
 		// the Daily Dungeon's 11 turns a key, and the adventures it gives over a cheap fill
 		if(autokol_heldAnywhere(pie) == 0) add(pie, 11 + autokol_averageAdventures(pie) - pie.fullness);
 	}
 	item bean = $item[enchanted bean];
 	if(autokol_heldAnywhere(bean) == 0 && is_unrestricted(bean)) add(bean, 2);	// the Beanbat Chamber
 	int[item] need;
-	autokol_planDiet(need, pieFullness);
+	autokol_planDiet(need);
 	foreach it, n in need
 	{
 		for k from 1 to n - autokol_heldAnywhere(it)
