@@ -1787,9 +1787,24 @@ boolean autokol_sideQuestHandIns()
 // (autokol_fallbackAdventure). If nothing passes, the easiest of them, or the Noob Cave.
 boolean[location] autokol_safeFarmZones();
 
+// During an upgrade check (craftAndPlanUpgrades turns autokol_zoneCacheOn on) each zone is asked once, not once per
+// candidate (user, 2026-12-03: "Remove the repeated check"): with 25 candidates autogrim's check made 21 passes over every
+// zone, each zone_isAvailable call logging a line, and one check took minutes. The answers are dropped if a turn passes.
+boolean autokol_zoneCacheOn;
+boolean[location] autokol_zoneOpenSeen;
+int autokol_zoneCacheTurn = -1;
+
 boolean autokol_zoneOpen(location loc)
 {
-	return loc != $location[none] && can_adventure(loc) && zone_isAvailable(loc);
+	if(loc == $location[none]) return false;
+	if(!autokol_zoneCacheOn) return can_adventure(loc) && zone_isAvailable(loc);
+	if(autokol_zoneCacheTurn != my_turncount())
+	{
+		clear(autokol_zoneOpenSeen);
+		autokol_zoneCacheTurn = my_turncount();
+	}
+	if(!(autokol_zoneOpenSeen contains loc)) autokol_zoneOpenSeen[loc] = can_adventure(loc) && zone_isAvailable(loc);
+	return autokol_zoneOpenSeen[loc];
 }
 
 // A zone autokol may send us to: open, and we can fight there.

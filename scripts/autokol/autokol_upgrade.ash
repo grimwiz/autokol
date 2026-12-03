@@ -2141,6 +2141,8 @@ void craftAndPlanUpgrades()
 	remove_property("auto_farmFirst");
 	loadRecipes();
 	autokol_dropTableBuilt = false;
+	clear(autokol_zoneOpenSeen);
+	autokol_zoneCacheOn = true;		// each zone asked once this check (autokol_zoneOpen)
 	loadNcRewards();
 	loadStores();
 	planDwelling();
@@ -2157,6 +2159,7 @@ void craftAndPlanUpgrades()
 	autokol_buyGuildSkills(autokol_weights);
 	upgradePass(false);
 	set_property("_autokol_bestRate", autokol_waitingRate);		// the bar for the next check (autokol_bestRate)
+	autokol_zoneCacheOn = false;
 }
 
 // Items to use as soon as we have them (user, 2026-11-19): containers and Meat items that nothing holds back. A
