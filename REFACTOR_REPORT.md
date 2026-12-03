@@ -62,11 +62,9 @@ Decisions needed:
 - (c) Hammer and kit bought as a craft's tool only (`planTool` already plans them).
 - (d) Whether "3 gear + 5 skills + 1 pull a check" becomes one count.
 - (e) Which score decides a Hagnk's pull.
-- (f) **The 50,000 store reserve.** `buyPermanent` keeps 50,000 Meat for our own mall store (your rule, 2026-11-19:
-  the store's price is kept from the start so buffs don't delay it). No code buys the store ("isn't automated
-  yet"), so on an account without one the reserve never ends. While under 50k it blocks every buff purchase and
-  makes the fallback farm Meat instead of experience (`autokol_shortOfMeat`). Either the purchase gets written or
-  the reserve needs an end.
+- (f) **The 50,000 store reserve. Done 2026-12-03:** `buyStore` buys the store from level 9, out of Ronin, with
+  50,000 Meat on hand, by sending the store page's own form. Not yet seen live: the page's form is read, not known,
+  and a page without it is quoted in the log.
 
 ### D2. Getting HP is five mechanisms — ~100 lines
 Buying restores, resting, farming, stalling and buying with farmed Meat each have rules: the 75% line, to-full after
@@ -152,12 +150,12 @@ records which upstream revision `autokol_doTasks` matches.
 1. **Abort guard alternates.** All six abort handlers share one `_autokol_lastAbort` slot with different keys. When
    two match the same stop (a gave-up fight in a zone; restore failure with amnesia), they overwrite each other's
    key, so "same abort, same turn ends the day" never fires and the gate is bumped each time round.
-2. **`_auto_lowHpZone` means two things.** `autokol_farmFirstTask` sets it to skip the heal on an item-farming turn,
-   but `autokol_addZoneRegen` reads it as "HP-farming turn" and adds regen gear and the ML cap.
+2. **`_auto_lowHpZone` means two things.** Fixed 2026-12-03: `autokol_farmTurn(zone, goal, skipHeal, combat)` is the
+   one farming turn; the goal ("hp" or "item") decides the gear and familiar, `_auto_lowHpZone` only skips the heal.
 3. **Ghost stop shadows other stops.** `autokol_noteAbortedTurn` checks only that we stand in a ghost zone, so a
    restore failure there is taken as the ghost stop.
-4. **A-Boo Peak's two term lists** (D7).
-5. **The store reserve** (D1 f).
+4. **A-Boo Peak's two term lists** (D7). Fixed 2026-12-03: the kit's copy is gone; `autokol_stuckTerms` has the one.
+5. **The store reserve** (D1 f). Fixed 2026-12-03.
 
 ## 6. Safe merges not yet done (~200 lines)
 - One `autokol_noteTurn(t)`; the session log read once a turn instead of three times (~20).

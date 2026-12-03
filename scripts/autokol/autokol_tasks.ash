@@ -264,9 +264,15 @@ int autokol_missMlLimit(location loc)
 	return mox - 10 - top;
 }
 
+// Whether this turn in loc is a farming turn for goal ("hp" or "item"), as autokol_farmTurn marked it.
+boolean autokol_farmingFor(location loc, string goal)
+{
+	return get_property("_autokol_farmGoal") == goal + "@" + loc + "@" + my_turncount();
+}
+
 void autokol_addZoneRegen(location loc)
 {
-	if(get_property("_auto_lowHpZone") == loc + "@" + my_turncount())
+	if(autokol_farmingFor(loc, "hp"))
 	{
 		int limit = autokol_missMlLimit(loc);
 		addToMaximize(autokol_hpFarmTerms + (limit > 0 ? ",ml " + limit + "max" : ",-1ml"));
@@ -297,7 +303,7 @@ void autokol_dropIdleHp(location loc)
 {
 	// not on an HP-farming turn: max HP is what it farms toward, and taking it out dropped grimwiz's max HP from 532 to
 	// 354 on 2026-11-28, under the HP it was farming at (autokol_hpFarmTarget)
-	if(!autokol_hpIdle(loc) || get_property("_auto_lowHpZone") == loc + "@" + my_turncount())
+	if(!autokol_hpIdle(loc) || autokol_farmingFor(loc, "hp"))
 	{
 		return;
 	}
@@ -323,7 +329,7 @@ void autokol_dropIdleHp(location loc)
 }
 
 // On every HP-farming turn, a familiar that restores HP, where its heal is part of the turn's value (autokol_lowHpTask,
-// _autokol_hpPetTurn), and only then: low HP off a farming turn is an empty set (user, 2026-11-28: "when is there 'low
+// autokol_farmTurn's "hp" mark), and only then: low HP off a farming turn is an empty set (user, 2026-11-28: "when is there 'low
 // hp but not farming', that should be an empty set"), as a turn under 75% either farms HP or is healed to 75% before
 // the fight (autokol_healToThreshold). The old trigger below half HP (2026-11-23) ran before that heal, so it picked a
 // pet for HP that was about to be restored. autoscend's "regen" list is tried first, in its order and with its conditions, then any other
@@ -372,8 +378,7 @@ familiar autokol_hpFamiliar()
 
 void autokol_lowHpFamiliar()
 {
-	boolean farmTurn = get_property("_autokol_hpPetTurn") == my_turncount() + "@" + my_location();
-	if(!farmTurn || get_property("_auto_thisLoopHandleFamiliar").to_boolean())
+	if(!autokol_farmingFor(my_location(), "hp") || get_property("_auto_thisLoopHandleFamiliar").to_boolean())
 	{
 		return;
 	}
@@ -702,6 +707,21 @@ boolean autokol_fallbackAdventure(location loc)
 	return autokol_fallbackAdventure(loc, "");
 }
 
+// One farming turn, for HP or for an item (user, 2026-12-03: "farming for hp vs items can have a similar path but the
+// zones and maximiser and exit strategies will have their sub-paths"). The shared path is here: the turn is marked with
+// its goal and played as a fallback adventure, without healing first when skipHeal says so (_auto_lowHpZone, which
+// the fork's pre-adventure script and autokol_healToThreshold honour). The goal's own parts stay with the goal: the
+// zone and when to stop are the caller's (autokol_lowHpDecide for "hp", the upgrade check's farm target for "item"),
+// and the gear and familiar are the pre-adventure script's (autokol_addZoneRegen, autokol_dropIdleHp,
+// autokol_lowHpFamiliar), which only an "hp" turn gets. Before this, _auto_lowHpZone was the mark for both, so by the
+// code an item turn that skipped the heal also got the HP turn's regen gear and ML cap.
+boolean autokol_farmTurn(location zone, string goal, boolean skipHeal, string combat)
+{
+	set_property("_autokol_farmGoal", goal + "@" + zone + "@" + my_turncount());
+	if(skipHeal) set_property("_auto_lowHpZone", zone + "@" + my_turncount());
+	return autokol_fallbackAdventure(zone, combat);
+}
+
 // ---- Needs: what a bump showed we're short of (user, 2026-11-22) ----
 // When we're bumped for lacking something the maximizer can supply, its terms are kept for the zone and added to
 // autoscend's baseline statement (auto_maximize_baseline) until the zone is done. autoscend then wears it, and autokol's
@@ -938,13 +958,14 @@ string autokol_mergeTerms(string terms)
 // what it wears in those zones. In the baseline they'd be worn everywhere, resistance over Muscle at level 3.
 //   - Twin Peak: the lodge's tests (autokol_stuckTerms): +50% item drop not from the familiar, 4 stench resistance,
 //     40% initiative. On 2026-11-28 autogrim reached the pantry at 0% item drop.
-//   - A-Boo Peak: cold and spooky resistance, 5 each, for the clues' damage.
 //   - Mist-Shrouded Peak: 5 cold resistance for the Trapper's climb.
 //   - The Feeding Chamber: +5% item drop from gear, from level 12 until the orchard is done (user, 2026-11-30:
 //     "prioritise a +5 item drop at the level where this quest opens if its not available in gear"). Each gland must
 //     drop before the last one's 10-turn stench runs out or the chain starts again; autogrim went through at +5%.
-// The kit's terms in the order the quests come: the Trapper, Twin Peak's tests in the lodge's order, A-Boo Peak, then
-// the orchard.
+// The kit's terms in the order the quests come: the Trapper, Twin Peak's tests in the lodge's order, then the orchard.
+// Not A-Boo Peak (user, 2026-12-03: "remove the duplicate a-boo requirements"): the kit had cold and spooky resistance
+// at 5 each, but autoscend's test there is a clue's damage against our HP, with no resistance that passes it. Its one
+// list is autokol_stuckTerms' (resistance without a cap, and HP), from the first refusal, which costs no turn.
 // Not the Haunted Kitchen: its 9 hot and 9 stench only put it off, and autoscend goes in without them when nothing else
 // is left (autogrim did its 10 Kitchen turns at 0/0); a short attempt there is a shortfall need.
 // Each entry is "<zone>|<one term>". allPending lists every test as if no quest were done yet, as at the
@@ -965,11 +986,6 @@ string[int] autokol_kitNeeds(boolean allPending)
 			if(t != "") kit[count(kit)] = "Twin Peak|" + t;
 		}
 		if(allPending) kit[count(kit)] = "Twin Peak|" + autokol_stuckTerms("Can't complete any task at the Great Overlook Lodge", 7);
-	}
-	if(highlands && (allPending || get_property("booPeakProgress").to_int() > 0))
-	{
-		kit[count(kit)] = "A-Boo Peak|10cold resistance 5max";
-		kit[count(kit)] = "A-Boo Peak|10spooky resistance 5max";
 	}
 	if(allPending || (my_level() >= 12 && internalQuestStatus("questL12War") >= 0 && get_property("questL12War") != "finished"
 		&& get_property("sidequestOrchardCompleted") == "none"))
@@ -2813,8 +2829,6 @@ boolean autokol_lowHpTask()
 	}
 	autokol_lowHpPick = $location[none];
 	print(autokol_lowHpNote, "blue");
-	set_property("_auto_lowHpZone", best + "@" + my_turncount());
-	if(autokol_hpFamiliar() != $familiar[none]) set_property("_autokol_hpPetTurn", my_turncount() + "@" + best);
 	// The Meat this stretch of HP farming has made buys restores as it comes in (user, 2026-11-26: "the meat gained whilst
 	// farming hp into hp whilst the farming happens (ensuring no over-healing)"; "measure against meat gained since
 	// starting to hp farm - it may take multiple turns to make as much money as one restore item"). _autokol_hpFarmBase
@@ -2833,7 +2847,7 @@ boolean autokol_lowHpTask()
 	string combat = autokol_hpFamiliar() != $familiar[none] && autokol_getStallItem() != $item[none] ? "autokol_stallCombat" : "";
 	try
 	{
-		done = autokol_fallbackAdventure(best, combat);
+		done = autokol_farmTurn(best, "hp", true, combat);
 	}
 	finally
 	{
@@ -2864,8 +2878,7 @@ boolean autokol_farmFirstTask()
 		if(mob != $monster[none] && rate > 0 && expected_damage(mob) * 3 > my_hp()) safe = false;
 	}
 	print("autokol: farming " + want + " in " + zone + " before the quests" + (safe ? ", without healing first" : "") + ".", "blue");
-	if(safe) set_property("_auto_lowHpZone", zone + "@" + my_turncount());
-	return autokol_fallbackAdventure(zone);
+	return autokol_farmTurn(zone, "item", safe, "");
 }
 
 // Hagnk's emptied as soon as Ronin ends (autokol_emptyStorageWhenFree): no turn, so the loop goes on.

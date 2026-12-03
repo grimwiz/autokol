@@ -89,6 +89,16 @@ void main()
 	check("Twin Peak at 4 wants item drop and stench (" + autokol_stuckTerms(lodge, 4) + ")", autokol_stuckTerms(lodge, 4) == "10item 50max,10stench resistance 4max");
 	check("Twin Peak at 5 wants item drop (" + autokol_stuckTerms(lodge, 5) + ")", autokol_stuckTerms(lodge, 5) == "10item 50max");
 	check("Twin Peak at 7 wants initiative (" + autokol_stuckTerms(lodge, 7) + ")", autokol_stuckTerms(lodge, 7) == "10initiative 40max");
+	// the form reader (the whisker sale, the store purchase): the form that mentions the text, its inputs, a filled one
+	string formPage = "<form action=other.php><input type=hidden name=a value=1>Sell a thing</form>"
+		+ "<form action=\"managestore.php\" method=post><input type=hidden name=action value=\"buystore\"><input type=hidden name=pwd value=abc>"
+		+ "Buy a store for 50,000 Meat<input type=text name=qty value=\"\"></form>";
+	string[string] formFill;
+	check("the form naming the price (" + autokol_formUrl(formPage, "50,000", "x.php", formFill) + ")",
+		autokol_formUrl(formPage, "50,000", "x.php", formFill) == "managestore.php?action=buystore&pwd=abc&qty=");
+	formFill["qty"] = "3";
+	check("a filled input", autokol_formUrl(formPage, "50,000", "x.php", formFill) == "managestore.php?action=buystore&pwd=abc&qty=3");
+	check("no such form", autokol_formUrl(formPage, "whisker", "x.php", formFill) == "");
 	check("A-Boo Peak wants cold, spooky and HP", autokol_stuckTerms("Nevermind, that peak is too scary!", 90) == "10cold resistance,10spooky resistance,1hp");
 	check("other lines want nothing", autokol_stuckTerms("Twin Peak", 0) == "");
 	// shortfalls (user, 2026-11-29): a provider's goal left short is a need

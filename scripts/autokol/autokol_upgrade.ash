@@ -16,10 +16,61 @@ import <autokol/autokol_tasks.ash>
 // The list: the tenderizing hammer for meatsmithing, and our mall store. The Meatsmith's kits and recipes join it with
 // the crafting planner.
 // Whether this account has its own mall store: anything listed in it says so, for any account (an empty store reads as
-// none, which only means the store's price is still kept). autokol_ownsStore = true says so by hand.
+// none). autokol_ownsStore = true says so by hand, and buyStore sets it when it buys one.
 boolean ownsStore()
 {
 	return get_property("autokol_ownsStore").to_boolean() || count(get_shop()) > 0;
+}
+
+// A page's form as a request: the first form whose text mentions `mention`, as its action with every named input's
+// value. fill gives a value to the inputs it names (in lower case). "" when the page has no such form. For the pages KoLmafia has no
+// command for (the Artist's whisker sale, buying a mall store).
+string autokol_formUrl(string page, string mention, string fallbackAction, string[string] fill)
+{
+	matcher form = create_matcher("(?s)<form([^>]*)>(.*?)</form>", page);
+	while(form.find())
+	{
+		if(!form.group(2).to_lower_case().contains_text(mention.to_lower_case())) continue;
+		matcher act = create_matcher("action=\"?([^\" >]+)", form.group(1));
+		string url = act.find() ? act.group(1) : fallbackAction;
+		matcher field = create_matcher("<input[^>]*name=\"?([^\" >]+)\"?[^>]*value=\"?([^\" >]*)\"?", form.group(2));
+		while(field.find())
+		{
+			string name = field.group(1);
+			string value = (fill contains name.to_lower_case()) ? fill[name.to_lower_case()] : field.group(2);
+			url += (url.contains_text("?") ? "&" : "?") + name + "=" + value;
+		}
+		return url;
+	}
+	return "";
+}
+
+// Our own mall store (user, 2026-12-03: "add mall buying"; KoL wiki, Mall of Loathing: from level 9, 50,000 Meat, not
+// in Ronin or Hardcore). KoLmafia has no command for it, so the store page's own form is sent: the one that names the
+// price. A page without that form is quoted, not guessed at (an empty store we already own reads as none to ownsStore,
+// and its page isn't known here: autokol_ownsStore = true settles that by hand). True when the purchase went through.
+boolean buyStore()
+{
+	string page = visit_url("managestore.php");
+	string[string] asIs;
+	string url = autokol_formUrl(page, "50,000", "managestore.php", asIs);
+	if(url == "")
+	{
+		string text = create_matcher("\\s+", create_matcher("(?s)<script.*?</script>|<[^>]*>", page).replace_all(" ")).replace_all(" ");
+		print("autokol: the mall's store page has no form naming the store's 50,000 Meat, so no store is bought and the Meat stays kept. It says: "
+			+ text.substring(0, min(300, length(text))), "red");
+		return false;
+	}
+	int before = my_meat();
+	print("autokol: buying our own mall store (50,000 Meat), a permanent purchase.", "blue");
+	visit_url(url);
+	if(before - my_meat() < 50000)
+	{
+		print("autokol: the store purchase didn't take (" + url.replace_string(my_hash(), "") + "); the 50,000 Meat stays kept.", "red");
+		return false;
+	}
+	set_property("autokol_ownsStore", true);
+	return true;
 }
 
 void buyPermanent()
@@ -50,8 +101,8 @@ void buyPermanent()
 	}
 	// Our own mall store (level 9, 50,000 Meat on the wiki): the queued mall items only turn into Meat once we have it,
 	// and every temporary buff before then delays it (user, 2026-11-19). So its price is kept from the start, not only
-	// from level 9. Buying it isn't automated yet; that comes before a new account reaches level 9.
-	if(!ownsStore())
+	// from level 9, and it's bought as soon as the game sells it to us and the Meat is there (buyStore).
+	if(!ownsStore() && !(my_level() >= 9 && can_interact() && my_meat() >= 50000 && buyStore()))
 	{
 		reserve = max(reserve, 50000);
 	}
@@ -2142,24 +2193,13 @@ void sellWhiskers(int whiskers)
 		return;
 	}
 	string page = visit_url("place.php?whichplace=town_wrong&action=" + link.group(1));
-	matcher form = create_matcher("(?s)<form([^>]*)>(.*?)</form>", page);
-	while(form.find())
+	// the form's quantity field takes the count; a form without one would sell every whisker
+	string[string] fill;
+	foreach name in $strings[quantity, howmany, qty, amount] fill[name] = whiskers;
+	string url = autokol_formUrl(page, "whisker", "place.php", fill);
+	if(url != "")
 	{
-		if(!form.group(2).to_lower_case().contains_text("whisker")) continue;
-		matcher act = create_matcher("action=\"?([^\" >]+)", form.group(1));
-		string url = act.find() ? act.group(1) : "place.php";
-		matcher field = create_matcher("<input[^>]*name=\"?([^\" >]+)\"?[^>]*value=\"?([^\" >]*)\"?", form.group(2));
-		boolean hasQuantity = false;
-		while(field.find())
-		{
-			string value = field.group(2);
-			if($strings[quantity, howmany, qty, amount] contains field.group(1).to_lower_case())
-			{
-				value = whiskers;
-				hasQuantity = true;
-			}
-			url += (url.contains_text("?") ? "&" : "?") + field.group(1) + "=" + value;
-		}
+		boolean hasQuantity = create_matcher("(?i)[?&](quantity|howmany|qty|amount)=", url).find();
 		if(!hasQuantity && item_amount($item[rat whisker]) > whiskers)
 		{
 			print("autokol: the Artist's form sells every whisker, not just the " + whiskers + " that dropped, so none are sold.", "blue");
