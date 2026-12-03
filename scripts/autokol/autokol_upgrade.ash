@@ -570,18 +570,24 @@ void planPart(item it, int n, int depth, int[item] claimed, autokol_plan plan)
 	plan.farm[it] += n;		// not held, no NPC sells it, no recipe: farm it if something we can reach drops it
 }
 
-autokol_plan planCraft(item it)
+autokol_plan planCraft(item it, int n)
 {
 	autokol_plan plan;
 	plan.ok = true;
 	int[item] claimed;
 	int[item] parts = autokol_partsOf(it);
-	if(autokol_pasteRecipe(it)) plan.meat += 10;
-	plan.turns += autokol_craftTurns(it, 1);
+	if(autokol_pasteRecipe(it)) plan.meat += 10 * n;
+	plan.turns += autokol_craftTurns(it, n);
 	planTool(it, 0, claimed, plan);
-	foreach part, q in parts planPart(part, q, 1, claimed, plan);
+	foreach part, q in parts planPart(part, q * n, 1, claimed, plan);
 	return plan;
 }
+
+autokol_plan planCraft(item it)
+{
+	return planCraft(it, 1);
+}
+
 
 string trimSpaces(string s)
 {
@@ -1190,18 +1196,322 @@ boolean autokol_worthGetting(item it)
 // farming costs the turns the drop takes, times the Meat and experience a turn there gives up against where we'd
 // otherwise go (ref, autokol_fallbackZone), and buying wins only when it fits the budget and farming costs more than bias
 // times its price (autokol_farmBias). A part the budget can't cover yet is farmed, since farming is then the only way
-// forward (user, 2026-11-19). autokol_lastFarmTurns and autokol_lastFarmCost are left for the caller's log line.
-float autokol_lastFarmTurns;
-float autokol_lastFarmCost;
+// forward (user, 2026-11-19).
 boolean autokol_buyBeatsFarm(item p, int n, location z, float chance, int price, int budget, location ref, float bias)
 {
 	float refMeat = ref == $location[none] ? 0.0 : autokol_zoneMeatPerTurn(ref);
 	float refExp = ref == $location[none] ? 0.0 : autokol_zoneExpScore(ref);
-	autokol_lastFarmTurns = n / max(chance, 0.0001);
+	float farmTurns = n / max(chance, 0.0001);
 	float lostMeat = max(0.0, refMeat - autokol_zoneMeatPerTurn(z));
 	float lostExp = refExp > 0 ? max(0.0, 1.0 - autokol_zoneExpScore(z) / refExp) : 0.0;
-	autokol_lastFarmCost = autokol_lastFarmTurns * (lostMeat + 50.0 * lostExp);
-	return price > 0 && price * n <= budget && autokol_lastFarmCost > bias * price * n;
+	float farmCost = farmTurns * (lostMeat + 50.0 * lostExp);
+	return price > 0 && price * n <= budget && farmCost > bias * price * n;
+}
+
+// ---- Getting an item (user, 2026-12-03: "make a consistent 'get something' function. it can buy, craft, farm or
+// acquire in various ways, and if its made of components they can too. its treating things differently and duplicating
+// code that is poisonous"; "farming gives stats and often meat, that needs including in the weighting") ----
+// One planner (autokol_planGet) and one way of carrying it out (autokol_doGet, autokol_get) for everything that gets an
+// item: the gear upgrades (upgradePass), the dwelling (planDwelling), a quest's set (autokol_getSet) and a quest's
+// crafted item (autokol_getCrafted). They differ only in the budget they pass. For n of an item:
+//   1. held, then the closet, then Hagnk's (in Ronin a pull each, one of each item a day: autokol_pullableToday).
+//   2. bought whole: an NPC store, else the mall (out of Ronin outright; in Ronin into Hagnk's and pulled, a pull each
+//      and paid with Hagnk's Meat; never in hardcore). Where something we reach drops it, buying must also beat farming.
+//   3. made from its parts (planCraft, every step down, each part the same way): a part some zone drops is farmed unless
+//      buying it beats farming; one nothing drops is bought.
+//   4. farmed: the item itself, or the parts a craft still farms, whichever takes fewer turns.
+// Buying beats farming by autokol_buyBeatsFarm: farming costs the turns the drop takes times what a turn there gives up
+// against the fallback zone (its Meat and experience), and that counts autokol_farmBias() times the price (3 under 9k
+// Meat), since a farm turn brings stats and Meat too. What can be had now within the budget is had now, the cheapest
+// (Meat, plus pulls at autokol_pullValue and crafting turns at a turn's value) first. Re-planned every check, so farming
+// stops as soon as buying wins and the Meat is there. On 2026-12-03 autogrim farmed a Tuesday's ruby (mall 400) at 1 turn
+// in 64 ahead of the quests, because dropped gear was only ever farmed, and autoscend bought ~22k of item-drop potions
+// for the Oasis.
+record autokol_route
+{
+	boolean ok;				// some way exists, now or by farming
+	string how;				// "held", "closet", "Hagnk's", "NPC", "mall", "made", "farm", "Meat" (farm Meat until it fits)
+	boolean now;			// can be had now, within the budget
+	int meat;				// Meat it costs: the whole price, or the plan's Meat plus its mall parts
+	int waitMeat;			// farming: what buying it would take, when buying wins once the Meat is there
+	float cost;				// that, plus pulls and crafting turns as Meat, to compare routes by
+	int pulls;				// pulls it takes (Ronin)
+	int turns;				// crafting adventures, before free crafts
+	autokol_plan plan;		// how == "made"
+	int[item] mallParts;	// a craft's parts from the mall (into Hagnk's and pulled in Ronin)
+	location zone;			// farming: where
+	item part;				// farming: what (the item itself or a part)
+	string pick;			// farming: its non-combat steps
+	float farmTurns;		// farming: the turns everything still farmed takes
+	string farms;			// farming: what's farmed, for the log
+	string why;				// why it can't be had now, or at all
+};
+
+// The mall's price for one of an item, when the mall can supply us (out of Ronin, or into Hagnk's in Ronin; not hardcore).
+int autokol_mallPrice(item it)
+{
+	if(!is_tradeable(it) || (in_hardcore() && !can_interact())) return 0;
+	return max(0, mall_price(it));
+}
+
+// Why Ronin stops the mall units and Hagnk's pulls a route takes today, or "": Hagnk's gives one of each item a day, and
+// each takes a pull, paid with Hagnk's Meat.
+string autokol_roninBlocks(item it, int n, autokol_route r)
+{
+	if(!inRonin()) return "";
+	int units = 0;
+	int mallMeat = 0;
+	foreach p, q in r.mallParts
+	{
+		if(q > 1 || pulledToday(p)) return "it needs " + q + " " + p + " through Hagnk's, which gives one of each item a day in Ronin";
+		units += q;
+		mallMeat += autokol_mallPrice(p) * q;
+	}
+	if(r.how == "mall")
+	{
+		if(n > 1 || pulledToday(it)) return "Hagnk's gives one of each item a day in Ronin";
+		mallMeat += r.meat;
+	}
+	if(r.pulls > pulls_remaining()) return "it needs " + r.pulls + " pulls and " + pulls_remaining() + " are left today";
+	if(mallMeat > my_storage_meat()) return "the mall part costs " + mallMeat + " Meat and Hagnk's has " + my_storage_meat();
+	return "";
+}
+
+float autokol_routeCost(autokol_route r)
+{
+	return r.meat + r.pulls * autokol_pullValue() + max(0, r.turns - free_crafts()) * autokol_turnValue(my_meat());
+}
+
+autokol_route autokol_planGet(item it, int n, int budget)
+{
+	autokol_route r;
+	r.ok = true;
+	int need = n - item_amount(it);
+	if(need <= 0) { r.how = "held"; r.now = true; return r; }
+	if(closet_amount(it) >= need) { r.how = "closet"; r.now = true; return r; }
+	if(autokol_pullableToday(it) >= need && (!inRonin() || pulls_remaining() >= need))
+	{
+		r.how = "Hagnk's"; r.now = true; r.pulls = inRonin() ? need : 0; r.cost = autokol_routeCost(r);
+		return r;
+	}
+	float itemBonus = 1.0 + numeric_modifier("Item Drop") / 100.0;
+	location ref = autokol_fallbackZone();
+	float bias = autokol_farmBias();
+	autokol_route best;			// the cheapest route we can take now
+	autokol_route farm;			// the farm with the fewest turns
+	autokol_route waiting;		// a buy that waits for Meat (or Ronin), the cheapest
+	string whyNot = "";
+	// the item itself, where something we reach drops it or a non-combat gives it
+	location z = bestDropZone(it, itemBonus);
+	float chance = autokol_lastDropChance;
+	string pick = autokol_lastNcPick;
+	// bought whole
+	int price = npc_price(it);
+	string how = "NPC";
+	if(price <= 0) { price = autokol_mallPrice(it); how = "mall"; }
+	if(price > 0)
+	{
+		autokol_route w;
+		w.ok = true; w.how = how; w.part = it; w.meat = price * need;
+		w.pulls = how == "mall" && inRonin() ? need : 0;
+		w.cost = autokol_routeCost(w);
+		w.why = autokol_roninBlocks(it, need, w);
+		// the weighting alone (any budget): where farming wins it's farmed; where buying wins it's bought once the Meat is
+		// there, and farmed meanwhile if something drops it
+		boolean farmWins = z != $location[none] && !autokol_buyBeatsFarm(it, need, z, chance, price, 2000000000, ref, bias);
+		if(!farmWins)
+		{
+			if(w.why == "" && w.meat <= budget) { w.now = true; best = w; }
+			else waiting = w;
+		}
+	}
+	if(z != $location[none])
+	{
+		farm.ok = true; farm.how = "farm"; farm.zone = z; farm.part = it; farm.pick = pick;
+		farm.farmTurns = need / max(chance, 0.0001);
+		farm.farms = it + " in " + z;
+	}
+	// made from its parts
+	if(count(autokol_partsOf(it)) > 0)
+	{
+		autokol_plan plan = planCraft(it, need);
+		if(!plan.ok) whyNot = "it takes a part we keep or can't get";
+		else
+		{
+			autokol_route c;
+			c.ok = true; c.how = "made"; c.plan = plan; c.meat = plan.meat; c.turns = plan.turns;
+			c.pulls = pullsNeeded(plan);
+			float[location] zoneTurns;
+			float partChance = 0;
+			foreach p, q in plan.farm
+			{
+				location pz = bestDropZone(p, itemBonus);
+				float pc = autokol_lastDropChance;
+				string pnc = autokol_lastNcPick;
+				int pp = autokol_mallPrice(p);
+				if(pz == $location[none] || autokol_buyBeatsFarm(p, q, pz, pc, pp, budget - c.meat, ref, bias))
+				{
+					if(pp <= 0) { c.ok = false; whyNot = "nothing we can reach drops " + p + " and nothing sells it"; break; }
+					c.mallParts[p] = q;
+					c.meat += pp * q;
+					if(inRonin()) c.pulls += q;
+					continue;
+				}
+				zoneTurns[pz] = max(zoneTurns[pz], q / max(pc, 0.0001));
+				c.farms += (c.farms == "" ? "" : ", ") + p + " in " + pz;
+				// a non-combat's part first (its pick is only taken while it's the farm item), else the likeliest drop
+				if(c.part == $item[none] || (c.pick == "" && pnc != "") || (pnc == "" && c.pick == "" && pc > partChance))
+				{
+					c.zone = pz; c.part = p; c.pick = pnc; partChance = pc;
+				}
+			}
+			if(c.ok)
+			{
+				c.cost = autokol_routeCost(c);
+				if(c.part != $item[none])
+				{
+					foreach fz, t in zoneTurns c.farmTurns += t;
+					c.how = "farm";
+					if(!farm.ok || c.farmTurns < farm.farmTurns) farm = c;
+				}
+				else
+				{
+					c.why = autokol_roninBlocks(it, need, c);
+					if(c.why == "" && c.meat <= budget)
+					{
+						c.now = true;
+						if(!best.now || c.cost < best.cost) best = c;
+					}
+					else if(waiting.how == "" || c.cost < waiting.cost) waiting = c;
+				}
+			}
+		}
+	}
+	if(best.now) return best;
+	if(farm.ok)
+	{
+		farm.waitMeat = waiting.meat;		// what buying would take, for the caller's waiting note
+		farm.why = waiting.why;
+		return farm;
+	}
+	if(waiting.ok)
+	{
+		waiting.how = waiting.why == "" ? "Meat" : waiting.how;
+		return waiting;
+	}
+	r.ok = false;
+	r.why = whyNot != "" ? whyNot : "nothing we can reach drops it and nothing sells it";
+	return r;
+}
+
+// Carry out a route autokol_planGet says can be had now; true when we hold n.
+boolean autokol_doGet(item it, int n, autokol_route r)
+{
+	int need = n - item_amount(it);
+	if(need <= 0) return true;
+	switch(r.how)
+	{
+	case "closet":
+		take_closet(need, it);
+		break;
+	case "Hagnk's":
+		if(inRonin()) pullXWhenHaveY(it, need, item_amount(it));
+		else take_storage(need, it);
+		break;
+	case "NPC":
+		buy(need, it);
+		break;
+	case "mall":
+		if(inRonin()) pullXWhenHaveY(it, need, item_amount(it));		// bought into Hagnk's and pulled
+		else
+		{
+			int each = r.meat / need;
+			buy(need, it, max(each * 6 / 5, each + 10));
+		}
+		break;
+	case "made":
+		foreach p, q in r.mallParts
+		{
+			int before = item_amount(p);
+			if(inRonin()) pullXWhenHaveY(p, q, before);
+			else buy(q, p, max(autokol_mallPrice(p) * 6 / 5, autokol_mallPrice(p) + 10));
+			if(item_amount(p) < before + q)
+			{
+				print("autokol: couldn't buy " + q + " " + p + ".", "red");
+				return false;
+			}
+		}
+		makeCraft(it, r.plan);
+		break;
+	}
+	return item_amount(it) >= n;
+}
+
+// How a route gets the item, for the log.
+string autokol_routeText(autokol_route r)
+{
+	string buys = "";
+	foreach p, q in r.mallParts buys += (buys == "" ? "" : ", ") + q + " " + p;
+	switch(r.how)
+	{
+	case "closet": return "from the closet";
+	case "Hagnk's": return "from Hagnk's" + (r.pulls > 0 ? " (" + r.pulls + " pull" + (r.pulls == 1 ? "" : "s") + ")" : "");
+	case "NPC": return "bought from " + (autokol_stores contains r.part ? autokol_stores[r.part] : "an NPC store") + " for " + r.meat + " Meat";
+	case "mall": return "bought from the mall for " + r.meat + " Meat" + (inRonin() ? " through Hagnk's" : "");
+	case "made": return "made for " + r.meat + " Meat" + (buys == "" ? "" : " (buying " + buys + ")")
+		+ (r.plan.turns > 0 ? " and " + r.plan.turns + " crafting turn" + (r.plan.turns == 1 ? "" : "s") : "");
+	case "farm": return "farm " + r.farms + ", about " + round(r.farmTurns) + " turns" + (buys == "" ? "" : ", then buy " + buys);
+	case "Meat": return "buying for " + r.meat + " Meat once it fits";
+	}
+	return r.how;
+}
+
+boolean autokol_farmRoute(autokol_route r, string what, int budget);
+
+// Get n of an item for a quest (what names it in the log): had now when the route allows within the budget, else one
+// turn of farming its route's drop, or Meat (autokol_meatZone, else the fallback) until buying fits. True when it got
+// the item or spent a turn; false when held, or when no way exists (logged).
+boolean autokol_get(item it, int n, int budget, string what)
+{
+	autokol_route r = autokol_planGet(it, n, budget);
+	if(r.how == "held") return false;
+	if(!r.ok)
+	{
+		print("autokol: the " + what + ": " + r.why + ", so autoscend is left to it.", "red");
+		return false;
+	}
+	if(r.now)
+	{
+		print("autokol: the " + what + ": " + autokol_routeText(r) + ".", "blue");
+		if(autokol_doGet(it, n, r)) return true;
+		print("autokol: couldn't get the " + what + ".", "red");
+		return false;
+	}
+	return autokol_farmRoute(r, what, budget);
+}
+
+// One turn towards a route that can't be had now: its farm target (auto_farmZone, auto_farmItem, auto_ncPick) and a
+// turn there, or Meat until the purchase fits. False when Ronin stops the purchase and nothing drops it.
+boolean autokol_farmRoute(autokol_route r, string what, int budget)
+{
+	location zone = r.zone;
+	if(r.how == "farm")
+	{
+		set_property("auto_farmZone", zone);
+		set_property("auto_farmItem", r.part);
+		set_property("auto_ncPick", r.pick);
+		print("autokol: the " + what + ": " + autokol_routeText(r) + ". " + r.part + " in " + zone + " now.", "blue");
+		return autokol_fallbackAdventure(zone);
+	}
+	if(r.why != "")
+	{
+		print("autokol: the " + what + " can't be bought today: " + r.why + ", and nothing we can reach drops it.", "blue");
+		return false;
+	}
+	zone = autokol_meatZone() != $location[none] ? autokol_meatZone() : autokol_fallbackZone();
+	print("autokol: the " + what + " costs " + r.meat + " Meat and we can spend " + budget + ", so farming Meat in " + zone
+		+ " until it can be bought.", "blue");
+	return autokol_fallbackAdventure(zone);
 }
 
 boolean upgradePass(boolean act)
@@ -1227,7 +1537,6 @@ boolean upgradePass(boolean act)
 	}
 	// gear a non-combat gives, such as the Black Forest blacksmith's or Whitey's Grove's, or a monster drops in a zone we
 	// can farm (user, 2026-11-29: "recipe parts ARE pieces of gear"): planned like a part, by where a turn likeliest gives it
-	boolean[item] fromNc;
 	boolean[item] farmable;
 	foreach it in autokol_ncRewards farmable[it] = true;
 	if(!autokol_dropTableBuilt) autokol_buildDropTable(1.0 + numeric_modifier("Item Drop") / 100.0);
@@ -1239,7 +1548,7 @@ boolean upgradePass(boolean act)
 	{
 		if(gain contains it || !gearCandidate(it)) continue;
 		float g = slotGain(it, w);
-		if(g > 0) { gain[it] = g; fromNc[it] = true; }
+		if(g > 0) gain[it] = g;
 	}
 	item[int] order;
 	foreach it in gain order[count(order)] = it;
@@ -1251,17 +1560,14 @@ boolean upgradePass(boolean act)
 		print("autokol: " + count(order) + " upgrades over the best we own.", "blue");
 	}
 
-	float itemBonus = 1.0 + numeric_modifier("Item Drop") / 100.0;
-	location ref = autokol_fallbackZone();		// where the fallback would go if not farming (Meat or experience)
-	float refMeat = ref == $location[none] ? 0.0 : autokol_zoneMeatPerTurn(ref);
-	float refExp = ref == $location[none] ? 0.0 : autokol_zoneExpScore(ref);
-	float bias = autokol_farmBias();
 	int logged = 0;
 	boolean farmSet = autokol_farmTaken;		// a dwelling's part has the farm target (planDwelling)
+	// each upgrade's route (autokol_planGet) at its own budget, planned when first needed
+	autokol_route[item] route;
 	// A hole (user, 2026-11-29: "farming for gear we cant buy depends on realising that farming is the only way out of a
 	// hole"): a need is in force (a quest check refused us, or a provider was left short) and this listing pass runs only
-	// when nothing could be made or bought. Then the drop or non-combat gear that gives most of what the needs ask a turn,
-	// at our item drop now, is farmed ahead of the quests (auto_farmFirst, as a dwelling's part).
+	// when nothing could be made or bought. Then of the gear whose route farms, the one that gives most of what the needs
+	// ask a farm turn is farmed ahead of the quests (auto_farmFirst, as a dwelling's part).
 	string holes = "";
 	foreach key, v in autokol_lifeMap("autokol_zoneNeedTerms", "autokol_zoneNeeds", ":", false)
 	{
@@ -1269,260 +1575,123 @@ boolean upgradePass(boolean act)
 	}
 	if(!act && !farmSet && holes != "")
 	{
+		foreach i, it in order
+		{
+			if(!(route contains it)) route[it] = autokol_planGet(it, 1, autokol_budgetFor(gain[it]));
+		}
 		float[string] hw = statementWeights(holes);
 		item pick = $item[none];
 		float pickRate = 0;
-		location pickZone = $location[none];
-		string pickNc = "";
-		foreach it in fromNc
+		foreach it, r in route
 		{
-			location z = bestDropZone(it, itemBonus);
-			float r = z == $location[none] ? 0 : slotGain(it, hw) * autokol_lastDropChance;
-			if(r > pickRate) { pick = it; pickRate = r; pickZone = z; pickNc = autokol_lastNcPick; }
+			if(r.how != "farm") continue;		// what can be bought or made now isn't farmed
+			float rate = slotGain(it, hw) / max(r.farmTurns, 1.0);
+			if(rate > pickRate) { pick = it; pickRate = rate; }
 		}
 		statementWeights(autokol_baselineStatement() + autokol_kitTerms());		// the check's caps back
 		if(pick != $item[none])
 		{
-			set_property("auto_farmZone", pickZone);
-			set_property("auto_farmItem", pick);
-			set_property("auto_ncPick", pickNc);
+			autokol_route r = route[pick];
+			set_property("auto_farmZone", r.zone);
+			set_property("auto_farmItem", r.part);
+			set_property("auto_ncPick", r.pick);
 			set_property("auto_farmFirst", true);
 			farmSet = true;
-			print("autokol: nothing to buy or make for what the quests are stuck on (" + holes + "), so farming " + pick
-				+ " in " + pickZone + " ahead of the quests.", "blue");
+			print("autokol: nothing to buy or make for what the quests are stuck on (" + holes + "), so farming " + r.part
+				+ " in " + r.zone + (r.part == pick ? "" : " for the " + pick) + " ahead of the quests.", "blue");
 		}
 	}
 	boolean[item] watch;		// parts the listed upgrades are short of: a drop of one reruns the check at once
-	boolean[slot] craftSlot;	// slots with a craft (or non-combat gear) on the way: no store gear is bought for them
+	boolean[slot] craftSlot;	// slots with a craft (or gear to farm) on the way: no gear is bought whole for them
 	foreach i, it in order
 	{
 		string verdict;
 		string label = it + " (" + to_slot(it) + ", +" + gain[it] + ")";
 		int budget = autokol_budgetFor(gain[it]);
-		if(fromStore[it])
+		if(!(route contains it)) route[it] = autokol_planGet(it, 1, budget);
+		autokol_route r = route[it];
+		string text = autokol_routeText(r);
+		if(!r.ok)
 		{
-			int price = npc_price(it);
-			if(price <= 0 && !(autokol_opener contains it)) continue;		// no quest opens its store for us
-			if(price > my_meat() + 1000)		// aspirational: not listed, but it sets the value bar
+			if(!fromStore[it]) verdict = r.why;
+			else if(autokol_opener contains it) verdict = "sold in " + autokol_stores[it] + ", which isn't open yet: a reason to do " + autokol_opener[it];
+			else continue;		// no quest opens its store for us
+		}
+		else if(r.how != "farm" && r.meat > my_meat() + 1000)		// aspirational: not listed, but it sets the value bar
+		{
+			autokol_noteWaiting(gain[it], r.meat);
+			continue;
+		}
+		else if(r.now)
+		{
+			// Its pulls and crafting turns are costs too (user, 2026-11-30: "each pull incurs a virtual 1000 meat cost, the
+			// 2nd pull to make one item should therefore count as expensive. was there a turn cost crafting too ? that counts
+			// as a cost - even if all the components are free"): each pull at a direct pull's bar (autokol_pullMinScore,
+			// auto_pullValue over a point's Meat), each crafting adventure at a turn's value over a point's Meat. In the
+			// value-per-Meat tests they count as Meat (autokol_routeCost). On 2026-11-30 grimwiz made a Bonerdagon necklace
+			// from 2 pulls priced at nothing.
+			int turns = max(0, r.turns - free_crafts());
+			float turnMeat = turns * autokol_turnValue(my_meat());
+			float bar = r.pulls * autokol_pullMinScore() + (turns == 0 ? 0 : autokol_pointMeat() <= 0 ? 999999.0 : turnMeat / autokol_pointMeat());
+			boolean whole = r.how == "NPC" || r.how == "mall";
+			if(whole && (craftSlot contains to_slot(it)))
 			{
-				autokol_noteWaiting(gain[it], price);
-				continue;
+				verdict = text + " - not bought: a crafted upgrade for this slot comes first";
 			}
-			if(price <= 0)
+			else if(bar > 0 && gain[it] * autokol_lifeShare(it, w) < bar)		// its gain for as long as it lasts
 			{
-				verdict = "sold in " + autokol_stores[it] + ", which isn't open yet: a reason to do " + autokol_opener[it];
+				verdict = text + " - its pulls and crafting turns need +" + to_string(bar, "%.1f") + " for as long as it lasts ("
+					+ to_string(100 * autokol_lifeShare(it, w), "%.0f") + "% of the run) to be worth it";
 			}
-			else if(craftSlot contains to_slot(it))
+			else if(act && !autokol_skillFirst(gain[it], r.cost) && !autokol_valueHeld(gain[it], r.cost))
 			{
-				verdict = price + " Meat from " + autokol_stores[it] + " - not bought: a crafted upgrade for this slot comes first";
-			}
-			else if(act && price <= budget && !autokol_skillFirst(gain[it], price) && !autokol_valueHeld(gain[it], price))
-			{
-				print("autokol: buying " + label + " for " + price + " Meat from " + autokol_stores[it] + " (budget " + budget + ").", "blue");
-				buy(1, it);
-				if(available_amount(it) > 0) return true;
-				verdict = "couldn't buy it";
+				print("autokol: getting " + label + ": " + text + " (budget " + budget + ").", "blue");
+				if(autokol_doGet(it, 1, r)) return true;
+				verdict = text + " - couldn't get it";
 			}
 			else
 			{
-				if(price > budget) autokol_noteWaiting(gain[it], price);		// waiting for Meat
-				verdict = price + " Meat from " + autokol_stores[it] + (autokol_skillFirst(gain[it], price) ? " - waiting: " + autokol_skillPick
-					+ " from the guild is more per Meat" : autokol_valueHeld(gain[it], price) ? " - waiting: an upgrade worth more per Meat comes first"
-					: " - waiting for it to fit the budget (" + budget + ")");
+				verdict = text + (autokol_skillFirst(gain[it], r.cost) ? " - waiting: " + autokol_skillPick + " from the guild is more per Meat"
+					: autokol_valueHeld(gain[it], r.cost) ? " - waiting: an upgrade worth more per Meat comes first" : "");
 			}
 		}
-		else if(fromNc[it])
+		else if(r.how == "farm")
 		{
-			location z = bestDropZone(it, itemBonus);
-			if(z == $location[none]) continue;		// no zone we can reach gives it
-			verdict = (autokol_lastNcPick == "" ? "drops" : "a non-combat gives it") + " in " + z + ", about 1 turn in "
-				+ round(1 / max(autokol_lastDropChance, 0.0001));
+			if(r.meat > my_meat() + 1000) continue;		// aspirational: the parts it still buys are far beyond our Meat
+			foreach p in r.plan.farm watch[p] = true;
+			verdict = text;
+			if(r.waitMeat > 0)
+			{
+				autokol_noteWaiting(gain[it], r.waitMeat);
+				verdict += " - buying it for " + r.waitMeat + " Meat once " + (r.why != "" ? "Ronin allows (" + r.why + ")" : "it fits the budget (" + budget + ")");
+			}
 			if(!act && !farmSet)
 			{
-				set_property("auto_farmZone", z);
-				set_property("auto_farmItem", it);
-				set_property("auto_ncPick", autokol_lastNcPick);
+				// the best-scoring upgrade with something to farm: gear is replaced long before a run ends, so its use is
+				// its score, not the turns left (user, 2026-11-19)
+				set_property("auto_farmZone", r.zone);
+				set_property("auto_farmItem", r.part);
+				set_property("auto_ncPick", r.pick);
 				farmSet = true;
 				verdict += " (farming it now)";
-				print("autokol: farming " + label + " in " + z + (autokol_lastNcPick == "" ? "" : " (non-combat steps " + autokol_lastNcPick + ")") + ".", "blue");
+				print("autokol: farming " + r.part + " in " + r.zone + (r.pick == "" ? "" : " (non-combat steps " + r.pick + ")")
+					+ (r.part == it ? "" : " to make " + label) + ".", "blue");
 			}
 		}
-		else
+		else		// a purchase waiting for Meat, or for Ronin's pulls, with nothing to farm meanwhile
 		{
-			autokol_plan plan = planCraft(it);
-			if(!plan.ok)
-			{
-				verdict = "a part we keep or only the mall has";
-			}
-			else if(count(plan.farm) == 0)
-			{
-				if(plan.meat > my_meat() + 1000)		// aspirational: over 1,000 Meat beyond what we have; sets the value bar
-				{
-					autokol_noteWaiting(gain[it], plan.meat);
-					continue;
-				}
-				int pulls = pullsNeeded(plan);
-				string fromHagnks = count(plan.pull) == 0 ? "" : " and parts from Hagnk's" + (pulls > 0 ? " (" + pulls + " pulls)" : "");
-				// Its pulls and crafting turns are costs too (user, 2026-11-30: "each pull incurs a virtual 1000 meat cost,
-				// the 2nd pull to make one item should therefore count as expensive. was there a turn cost crafting too ?
-				// that counts as a cost - even if all the components are free"; then "allocate costs as discussed"): each
-				// pull at a direct pull's bar (autokol_pullMinScore, auto_pullValue over a point's Meat), each crafting
-				// adventure at a turn's value over a point's Meat. In the value-per-Meat tests they count as Meat. On
-				// 2026-11-30 grimwiz made a Bonerdagon necklace from 2 pulls priced at nothing.
-				int turns = max(0, plan.turns - free_crafts());
-				float turnMeat = turns * autokol_turnValue(my_meat());
-				float bar = pulls * autokol_pullMinScore() + (turns == 0 ? 0 : autokol_pointMeat() <= 0 ? 999999.0 : turnMeat / autokol_pointMeat());
-				int cost = plan.meat + pulls * autokol_pullValue() + turnMeat.to_int();
-				if(turns > 0) fromHagnks += " and " + turns + " crafting turn" + (turns == 1 ? "" : "s");
-				if(pulls > 0 && pulls > pulls_remaining())		// pulls_remaining() is -1 when unlimited
-				{
-					verdict = "makeable for " + plan.meat + " Meat" + fromHagnks + " - " + pulls_remaining() + " pulls left today";
-				}
-				else if(bar > 0 && gain[it] * autokol_lifeShare(it, w) < bar)		// its gain for as long as it lasts
-				{
-					verdict = "makeable for " + plan.meat + " Meat" + fromHagnks + " - those need +" + to_string(bar, "%.1f") + " for as long as it lasts ("
-						+ to_string(100 * autokol_lifeShare(it, w), "%.0f") + "% of the run) to be worth it";
-				}
-				else if(act && plan.meat <= my_meat() && !autokol_skillFirst(gain[it], cost) && !autokol_valueHeld(gain[it], cost))
-				{
-					print("autokol: making " + label + " for about " + plan.meat + " Meat of parts" + fromHagnks + ".", "blue");
-					if(makeCraft(it, plan)) return true;
-					verdict = "couldn't make it";
-				}
-				else
-				{
-					if(plan.meat > my_meat()) autokol_noteWaiting(gain[it], plan.meat);		// waiting for Meat
-					verdict = "makeable for " + plan.meat + " Meat" + fromHagnks
-						+ (plan.meat <= my_meat() && autokol_valueHeld(gain[it], cost) ? " - waiting: an upgrade worth more per Meat comes first" : "");
-				}
-			}
+			if(r.why != "") verdict = text + " - " + r.why;
 			else
 			{
-				// Parts some reachable zone drops are farmed, unless farming would cost more than autokol_farmBias()
-				// times buying (the turns the drop takes, times the Meat and experience a turn the farm zone gives up
-				// against where we'd otherwise go). The rest come from the mall once they fit the budget (a share of
-				// Meat on hand by the upgrade's worth, autokol_budgetFor) and nothing is left to farm.
-				string farms = "";
-				location zone = $location[none];
-				item part = $item[none];
-				int[item] mallParts;
-				int mallMeat = 0;
-				// In Ronin the mall still sells, but what it sells goes to Hagnk's, paid with the Meat there, and each item
-				// costs one of the day's pulls to take out (user, 2026-11-19), so the fork's pullXWhenHaveY buys and pulls.
-				// Hardcore has no pulls, so no mall.
-				boolean viaPulls = inRonin();
-				boolean mallOk = !in_hardcore() || can_interact();
-				int mallUnits = 0;
-				string partPick = "";		// the non-combat steps for the part farmed, if a non-combat gives it
-				foreach p, n in plan.farm
-				{
-					location z = bestDropZone(p, itemBonus);
-					string ncPick = autokol_lastNcPick;
-					if(z != $location[none] && is_tradeable(p))
-					{
-						int price = mall_price(p);
-						if(autokol_buyBeatsFarm(p, n, z, autokol_lastDropChance, price, budget, ref, bias))
-						{
-							farms += (farms == "" ? "" : ", ") + p + " (buying: " + round(autokol_lastFarmTurns) + " turns in " + z
-								+ " would cost ~" + round(autokol_lastFarmCost) + ", over " + bias + "x its mall price " + price + ")";
-							mallParts[p] = n;
-							mallMeat += price * n;
-							mallUnits += n;
-							continue;
-						}
-					}
-					if(z == $location[none])
-					{
-						int price = is_tradeable(p) ? mall_price(p) : 0;
-						if(price <= 0) mallOk = false;
-						mallParts[p] = n;
-						mallMeat += price * n;
-						mallUnits += n;
-						farms += (farms == "" ? "" : ", ") + p + (price > 0 ? " (mall " + price + ")" : " (nothing we reach drops it)");
-						continue;
-					}
-					farms += (farms == "" ? "" : ", ") + p + " in " + z + (ncPick == "" ? "" : " (a non-combat)");
-					if(part == $item[none]) { zone = z; part = p; partPick = ncPick; }
-				}
-				if(plan.meat + mallMeat > my_meat() + 1000)		// aspirational: sets the value bar
-				{
-					if(part == $item[none] && mallOk) autokol_noteWaiting(gain[it], plan.meat + mallMeat);
-					continue;
-				}
-				foreach p in plan.farm watch[p] = true;
-				verdict = "farm " + farms + (plan.meat > 0 ? ", plus " + plan.meat + " Meat" : "");
-				if(viaPulls && mallUnits > 0 && part == $item[none])
-				{
-					int pulls = mallUnits + pullsNeeded(plan);
-					item several = $item[none];		// Hagnk's gives one of each item a day in Ronin
-					foreach p, n in mallParts
-					{
-						if(n > 1 || pulledToday(p)) several = p;
-					}
-					if(several != $item[none])
-					{
-						mallOk = false;
-						verdict += " - it needs " + mallParts[several] + " " + several + " through Hagnk's, which gives one of each item a day in Ronin";
-					}
-					else if(pulls > pulls_remaining())
-					{
-						mallOk = false;
-						verdict += " - the mall and Hagnk's parts need " + pulls + " pulls and " + pulls_remaining() + " are left today";
-					}
-					else if(mallMeat > my_storage_meat())
-					{
-						mallOk = false;
-						verdict += " - the mall parts cost " + mallMeat + " Meat and Hagnk's has " + my_storage_meat();
-					}
-				}
-				if(part == $item[none] && mallOk && act && plan.meat + mallMeat <= budget
-					&& !autokol_skillFirst(gain[it], plan.meat + mallMeat) && !autokol_valueHeld(gain[it], plan.meat + mallMeat))
-				{
-					print("autokol: buying " + count(mallParts) + " part(s) from the mall for " + mallMeat + " Meat (budget " + budget + ")"
-						+ (viaPulls ? ", pulling them from Hagnk's (" + mallUnits + " of " + pulls_remaining() + " pulls left)" : "")
-						+ " to make " + label + ".", "blue");
-					boolean got = true;
-					foreach p, n in mallParts
-					{
-						int before = item_amount(p);
-						if(viaPulls)
-						{
-							pullXWhenHaveY(p, n, before);
-						}
-						else
-						{
-							buy(n, p, max(mall_price(p) * 6 / 5, mall_price(p) + 10));
-						}
-						if(item_amount(p) < before + n) got = false;
-					}
-					if(got && makeCraft(it, plan)) return true;
-					verdict = "couldn't buy or make it";
-				}
-				else if(part == $item[none] && mallOk)
-				{
-					if(plan.meat + mallMeat > budget) autokol_noteWaiting(gain[it], plan.meat + mallMeat);		// waiting for Meat
-					verdict += autokol_skillFirst(gain[it], plan.meat + mallMeat) ? " - waiting: " + autokol_skillPick + " from the guild is more per Meat"
-						: plan.meat + mallMeat <= budget && autokol_valueHeld(gain[it], plan.meat + mallMeat) ? " - waiting: an upgrade worth more per Meat comes first"
-						: " - waiting for " + (plan.meat + mallMeat) + " Meat to fit the budget (" + budget + ")";
-				}
-				if(!act && !farmSet && zone != $location[none])
-				{
-					// the best-scoring upgrade with a part to farm: gear is replaced long before a run ends, so its use is
-					// its score, not the turns left (user, 2026-11-19)
-					set_property("auto_farmZone", zone);
-					set_property("auto_farmItem", part);
-					set_property("auto_ncPick", partPick);
-					farmSet = true;
-					verdict += " (farming it now)";
-					print("autokol: farming " + part + " in " + zone + (partPick == "" ? "" : " (non-combat steps " + partPick + ")") + " to make " + label + ".", "blue");
-				}
+				autokol_noteWaiting(gain[it], r.meat);
+				verdict = text + " - waiting for it to fit the budget (" + budget + ")";
 			}
 		}
-		if(!fromStore[it] && !verdict.starts_with("a part we keep") && !verdict.contains_text("nothing we reach drops"))
+		if(!fromStore[it] && r.ok)
 		{
 			craftSlot[to_slot(it)] = true;
 		}
-		if(!act && logged < 12 && !verdict.contains_text("nothing we reach drops"))	// the unreachable ones are noise
+		if(!act && logged < 12 && (r.ok || fromStore[it]))	// the unreachable ones are noise
 		{
 			logged += 1;
 			print("autokol: upgrade " + label + ": " + verdict + ".", "blue");
@@ -1547,15 +1716,13 @@ boolean upgradePass(boolean act)
 // one, most HP a rest (user, 2026-11-21: "dont farm for an obsolete house", "get the best that is achievable"), so nothing
 // is got on the way that it would replace. Achievable means:
 //   - held: put up
-//   - bought whole (mall or NPC) within the budget (a quarter of Meat on hand)
-//   - made from parts held, sold by an NPC, or (out of Ronin) bought from the mall, within the budget
-//   - every step down (user, 2026-11-26: "planners need to be iterative"): a part that's made is planned from its own
-//     parts, as the gear planner does (planCraft), so the Sandcastle is 100 handfuls of sand, not 20 bricks nothing drops
-//   - farmed: its missing parts come from zones we can reach (at the farm planner's drop chances) and its bought parts
-//     are within 1,000 Meat of what we have, as the gear planner. Parts from the same zone come in the same turns, so the
-//     zone counts its longest wait (the Barskin Tent's bar skin and wooden stakes both come from the Spooky Forest).
-//     It takes the farm target ahead of gear, and auto_farmFirst puts the farm ahead of the quests: resting in a house we
-//     know is too small is half the HP a turn (user, 2026-11-21).
+//   - got now or farmed by autokol_planGet, with a quarter of Meat on hand as the budget: bought whole, or made every step
+//     down (user, 2026-11-26: "planners need to be iterative": the Sandcastle is 100 handfuls of sand, not 20 bricks
+//     nothing drops), each part bought or farmed by the same weighing as all gear
+//   - farmed only while the parts it still buys are within 1,000 Meat of what we have, as the gear planner. Parts from the
+//     same zone come in the same turns, so the zone counts its longest wait (the Barskin Tent's bar skin and wooden
+//     stakes both come from the Spooky Forest). It takes the farm target ahead of gear, and auto_farmFirst puts the farm
+//     ahead of the quests: resting in a house we know is too small is half the HP a turn (user, 2026-11-21).
 // At equal HP: held, then got now, then the fewest turns.
 // Each new dwelling raises the bar, so the next check moves up again while max HP outgrows it.
 
@@ -1589,23 +1756,13 @@ void planDwelling()
 	item home = get_dwelling();
 	float homeHp = home == $item[none] ? 0.0 : dwellingRestHp(home);
 	if(homeHp <= 0) homeHp = dwellingRestHp($item[big rock]);
-	float itemBonus = 1.0 + numeric_modifier("Item Drop") / 100.0;
 	int budget = my_meat() / 4;
-	boolean mall = can_interact();
 
 	item held = $item[none];
-	item now = $item[none];				// the best we can buy or make now
-	boolean nowBuy = false;
-	int nowMeat = 0;
-	autokol_plan nowPlan;				// and how it's made (nowBuy false)
-	int[item] nowMall;					// its parts only the mall has
-	item farm = $item[none];			// the one whose parts take the fewest turns
-	float farmTurns = 0;
-	location farmZone = $location[none];
-	item farmPart = $item[none];
-	string farmPick = "";
-	string farmParts = "";
-	autokol_plan farmPlan;
+	item now = $item[none];				// the best we can get now
+	autokol_route nowRoute;
+	item farm = $item[none];			// the one whose route farms in the fewest turns
+	autokol_route farmRoute;
 	foreach name, m in __restoration_methods()
 	{
 		if(m.type != "dwelling") continue;
@@ -1622,59 +1779,21 @@ void planDwelling()
 			continue;
 		}
 		if(held != $item[none] && dwellingRestHp(held) >= hp) continue;
-		// bought whole
-		int price = npc_price(d);
-		if(mall && is_tradeable(d) && mall_price(d) > 0 && (price <= 0 || mall_price(d) < price)) price = mall_price(d);
-		if(price > 0 && price <= budget && (now == $item[none] || hp > dwellingRestHp(now)))
+		// bought whole, made from its parts' parts as far down as they go, or farmed (autokol_planGet)
+		autokol_route r = autokol_planGet(d, 1, budget);
+		if(!r.ok) continue;
+		if(r.now)
 		{
-			now = d; nowBuy = true; nowMeat = price;
-		}
-		// made, from its parts' parts as far down as they go (planCraft: held, Hagnk's, NPCs, then what drops or the mall)
-		if(count(autokol_partsOf(d)) == 0) continue;
-		autokol_plan plan = planCraft(d);
-		if(!plan.ok) continue;		// it takes a quest item, a bone pet part or something worn
-		int pulls = 0;
-		if(inRonin()) foreach p, q in plan.pull pulls += q;
-		if(pulls > max(0, pulls_remaining())) continue;		// today's pulls can't fetch its Hagnk's parts (as the gear planner)
-		int meat = plan.meat;
-		int[item] mallParts;
-		float[location] zoneTurns;
-		location zone = $location[none];
-		item part = $item[none];
-		string pick = "";
-		string farms = "";
-		boolean ok = true;
-		foreach p, missing in plan.farm
-		{
-			location z = bestDropZone(p, itemBonus);
-			if(z != $location[none])
+			if(now == $item[none] || hp > dwellingRestHp(now) || (hp == dwellingRestHp(now) && r.cost < nowRoute.cost))
 			{
-				zoneTurns[z] = max(zoneTurns[z], missing / max(autokol_lastDropChance, 0.0001));
-				farms += (farms == "" ? "" : ", ") + p + " in " + z;
-				// a non-combat's part first: its pick is only taken while it's the farm item, and the drops come anyway
-				if(part == $item[none] || (pick == "" && autokol_lastNcPick != "")) { zone = z; part = p; pick = autokol_lastNcPick; }
-				continue;
-			}
-			if(mall && is_tradeable(p) && mall_price(p) > 0) { meat += mall_price(p) * missing; mallParts[p] = missing; continue; }
-			ok = false;		// nothing sells it and nothing we reach gives it
-			break;
-		}
-		if(!ok) continue;
-		if(part == $item[none])
-		{
-			if(meat <= budget && (now == $item[none] || hp > dwellingRestHp(now) || (hp == dwellingRestHp(now) && meat < nowMeat)))
-			{
-				now = d; nowBuy = false; nowMeat = meat; nowPlan = plan; nowMall = mallParts;
+				now = d; nowRoute = r;
 			}
 			continue;
 		}
-		if(meat > my_meat() + 1000) continue;		// aspirational, as the gear planner
-		float turns = 0;
-		foreach z, t in zoneTurns turns += t;
-		if(farm == $item[none] || hp > dwellingRestHp(farm) || (hp == dwellingRestHp(farm) && turns < farmTurns))
+		if(r.how != "farm" || r.meat > my_meat() + 1000) continue;		// aspirational, as the gear planner
+		if(farm == $item[none] || hp > dwellingRestHp(farm) || (hp == dwellingRestHp(farm) && r.farmTurns < farmRoute.farmTurns))
 		{
-			farm = d; farmTurns = turns; farmZone = zone; farmPart = part; farmPick = pick; farmPlan = plan;
-			farmParts = farms + (meat > 0 ? ", plus " + meat + " Meat of parts" : "");
+			farm = d; farmRoute = r;
 		}
 	}
 	string why = "max HP " + my_maxhp() + " is over twice a rest's " + round(restHp) + " HP in the " + home;
@@ -1699,7 +1818,8 @@ void planDwelling()
 		boolean inHagnks = item_amount(held) == 0;
 		print("autokol: " + why + ", and we own a " + held + (inHagnks ? " in Hagnk's" : "") + " ("
 			+ round(dwellingRestHp(held)) + " HP a rest).", "blue");
-		if(!autokol_fromHagnks(held))
+		autokol_route hr = autokol_planGet(held, 1, budget);
+		if(!($strings[held, closet, Hagnk's] contains hr.how) || !autokol_doGet(held, 1, hr))
 		{
 			print("autokol: no pull left today for the " + held + "; it goes up once one is.", "blue");
 			return;
@@ -1709,49 +1829,38 @@ void planDwelling()
 	}
 	if(now != $item[none])
 	{
-		print("autokol: " + why + ", so " + (nowBuy ? "buying" : "making") + " a " + now + " (" + round(dwellingRestHp(now))
-			+ " HP a rest) for " + nowMeat + " Meat.", "blue");
-		if(nowBuy)
-		{
-			buy(1, now, max(nowMeat * 6 / 5, nowMeat + 10));
-		}
-		else
-		{
-			// its whole plan, every step down: mall parts first, then makeCraft takes Hagnk's parts (a pull each in Ronin),
-			// buys the NPC ones and makes it, and KoLmafia's create makes the parts in between (bricks of sand from sand)
-			foreach p, q in nowMall
-			{
-				buy(q, p, max(mall_price(p) * 6 / 5, mall_price(p) + 10));
-			}
-			makeCraft(now, nowPlan);
-		}
-		if(item_amount(now) > 0) putUpDwelling(now);
+		print("autokol: " + why + ", so getting a " + now + " (" + round(dwellingRestHp(now)) + " HP a rest): "
+			+ autokol_routeText(nowRoute) + ".", "blue");
+		if(autokol_doGet(now, 1, nowRoute)) putUpDwelling(now);
 		else print("autokol: couldn't get the " + now + ".", "red");
 		return;
 	}
 	if(farm != $item[none])
 	{
-		set_property("auto_farmZone", farmZone);
-		set_property("auto_farmItem", farmPart);
-		set_property("auto_ncPick", farmPick);
-		set_property("auto_farmFirst", true);		// the fork farms it ahead of the quests (auto_farmFirstAdventure)
+		set_property("auto_farmZone", farmRoute.zone);
+		set_property("auto_farmItem", farmRoute.part);
+		set_property("auto_ncPick", farmRoute.pick);
+		set_property("auto_farmFirst", true);		// farmed ahead of the quests (autokol_farmFirstTask)
 		autokol_farmTaken = true;
-		foreach p in farmPlan.farm
+		autokol_dwellingWatch = farmRoute.part.to_int();
+		foreach p in farmRoute.plan.farm
 		{
-			autokol_dwellingWatch += (autokol_dwellingWatch == "" ? "" : ",") + p.to_int();
+			if(p != farmRoute.part) autokol_dwellingWatch += "," + p.to_int();
 		}
 		print("autokol: " + why + ", so farming for a " + farm + " (" + round(dwellingRestHp(farm)) + " HP a rest): "
-			+ farmParts + ", about " + round(farmTurns) + " turns. " + farmPart + " in " + farmZone + " first"
-			+ (farmPick == "" ? "" : " (non-combat steps " + farmPick + ")") + ".", "blue");
+			+ autokol_routeText(farmRoute) + ". " + farmRoute.part + " in " + farmRoute.zone + " first"
+			+ (farmRoute.pick == "" ? "" : " (non-combat steps " + farmRoute.pick + ")") + ".", "blue");
 		return;
 	}
 	print("autokol: " + why + ", but no better dwelling is in reach yet.", "blue");
 }
 
-// A set of items autoscend's quests need (a war outfit, the Wossname's flaregun), priced at what the missing ones cost to
-// buy: bought once the Meat on hand past autoscend's reserve covers them, and until then farmed for in the best zone that
-// drops one, which brings Meat and stats as well as maybe the pieces themselves (user, 2026-11-26: "autokol needs to
-// price up the items based upon the purchase cost for the set - farm until the bits that are missing can be bought").
+// A set of items autoscend's quests need (a war outfit, the Wossname's flaregun), each planned by autokol_planGet with the
+// Meat on hand past autoscend's reserve as the budget: what's ours (closet, Hagnk's) is taken at once, the rest bought
+// together once every piece can be had now and the Meat covers them all, and until then the piece whose route farms in
+// the fewest turns is farmed, which brings Meat and stats as well as maybe the pieces themselves (user, 2026-11-26:
+// "autokol needs to price up the items based upon the purchase cost for the set - farm until the bits that are missing
+// can be bought"); with nothing to farm, Meat.
 // autoscend's own L12_getOutfit buys or pulls a war outfit at once outside hardcore: autogrim paid 1,949 Meat for two
 // pieces of the Frat Warrior Fatigues and was left with 911, then couldn't afford its restores.
 // items: names separated by "|" (callers in autokol_tasks.ash reach this with `call`). True when it bought or spent a
@@ -1759,86 +1868,70 @@ void planDwelling()
 // logged).
 boolean autokol_getSet(string items, string what)
 {
+	int budget = my_meat() - meatReserve();
+	autokol_route[item] route;
 	int cost = 0;
-	int[item] missing;
-	boolean sold = true;
-	int pullsNeeded = 0;	// in Ronin a piece from Hagnk's, or bought in the mall (it lands in Hagnk's), is a pull
+	int pulls = 0;
+	boolean allNow = true;
+	string names = "";
 	foreach i, name in split_string(items, "\\|")
 	{
 		item it = name.to_item();
 		if(it == $item[none] || item_amount(it) + equipped_amount(it) > 0) continue;
-		if(closet_amount(it) > 0 && take_closet(1, it)) continue;
-		if(autokol_fromHagnks(it)) continue;
-		int price = 0;
-		if(storage_amount(it) == 0 || in_hardcore())		// in Hagnk's, it costs a pull, not Meat
+		autokol_route r = autokol_planGet(it, 1, budget);
+		if(r.how == "closet" || r.how == "Hagnk's")		// ours already: taken at once
 		{
-			price = npc_price(it) > 0 ? npc_price(it) : (is_tradeable(it) ? mall_price(it) : 0);
-			if(price <= 0 || (in_hardcore() && npc_price(it) <= 0)) sold = false;
+			if(autokol_doGet(it, 1, r)) continue;
 		}
-		if(inRonin() && npc_price(it) <= 0) pullsNeeded += 1;
-		missing[it] = price;
-		cost += price;
+		route[it] = r;
+		names += (names == "" ? "" : ", ") + it;
+		cost += r.meat;
+		pulls += r.pulls;
+		if(!r.now) allNow = false;
 	}
-	if(count(missing) == 0) return false;
-	string names = "";
-	foreach it in missing names += (names == "" ? "" : ", ") + it;
-	boolean pullsShort = pullsNeeded > pulls_remaining();
-	if(sold && !pullsShort && cost <= my_meat() - meatReserve())
+	if(count(route) == 0) return false;
+	boolean pullsShort = inRonin() && pulls > pulls_remaining();
+	if(allNow && !pullsShort && cost <= budget)
 	{
 		print("autokol: buying the rest of the " + what + " (" + names + ") for " + cost + " Meat.", "blue");
-		foreach it, price in missing
-		{
-			if(npc_price(it) > 0) buy(1, it);
-			else if(inRonin()) pullXWhenHaveY(it, 1, 0);		// bought into Hagnk's and pulled
-			else buy(1, it, max(price * 6 / 5, price + 10));
-		}
+		foreach it, r in route autokol_doGet(it, 1, r);
 		return true;
 	}
-	float itemBonus = 1.0 + numeric_modifier("Item Drop") / 100.0;
-	location zone = $location[none];
-	item part = $item[none];
-	float chance = 0;
-	string pick = "";
-	foreach it in missing
+	// farmed until the rest can be bought: the missing piece whose route farms in the fewest turns
+	autokol_route farm;
+	string blocked = "";
+	boolean unsold = false;
+	foreach it, r in route
 	{
-		location z = bestDropZone(it, itemBonus);
-		if(z != $location[none] && autokol_lastDropChance > chance)
-		{
-			zone = z; part = it; chance = autokol_lastDropChance; pick = autokol_lastNcPick;
-		}
+		if(r.how == "farm" && (!farm.ok || r.farmTurns < farm.farmTurns)) farm = r;
+		if(r.ok && r.why != "" && r.how != "farm") blocked = r.why;
+		if(!r.ok) unsold = true;
 	}
+	if(farm.ok) return autokol_farmRoute(farm, what + " (missing " + names + ")", budget);
 	// Out of pulls (user, 2026-11-27: "fatal bug. cant buy if no pulls left"): Meat can't get the missing pieces today, so
 	// no Meat farm for them. Only a zone that drops a piece is worth a turn, or the caller's own way of farming the set
-	// (autokol_warOutfitTask: autokol_farmWarOutfit). On
-	// 2026-11-27 grimwiz farmed Meat for 40 turns for the distressed denim pants and bejeweled pledge pin, both in
-	// Hagnk's, after autoscend spent the day's last pull on the beer helmet.
-	if(zone == $location[none] && pullsShort)
+	// (autokol_warOutfitTask: autokol_farmWarOutfit). On 2026-11-27 grimwiz farmed Meat for 40 turns for the distressed
+	// denim pants and bejeweled pledge pin, both in Hagnk's, after autoscend spent the day's last pull on the beer helmet.
+	if(pullsShort || blocked != "")
 	{
 		if(get_property("_autokol_setWaitsForPulls") != what)
 		{
-			print("autokol: the rest of the " + what + " (" + names + ") needs " + pullsNeeded + " pulls and we have "
-				+ pulls_remaining() + ", and nothing we can reach drops it, so it can't be had today by buying or pulling.",
-				"blue");
+			print("autokol: the rest of the " + what + " (" + names + ") can't be had today by buying or pulling ("
+				+ (blocked != "" ? blocked : pulls + " pulls needed, " + pulls_remaining() + " left") + "), and nothing we can reach drops it.", "blue");
 			set_property("_autokol_setWaitsForPulls", what);
 		}
 		return false;
 	}
-	if(zone == $location[none] && !sold)
+	if(unsold)
 	{
 		print("autokol: nothing we can reach drops the rest of the " + what + " (" + names + ") and nothing sells it.", "red");
 		return false;
 	}
-	if(zone == $location[none]) zone = autokol_meatZone() != $location[none] ? autokol_meatZone() : autokol_fallbackZone();
-	if(part != $item[none])
-	{
-		set_property("auto_farmZone", zone);
-		set_property("auto_farmItem", part);
-		set_property("auto_ncPick", pick);
-	}
-	print("autokol: the rest of the " + what + " (" + names + ") costs " + cost + " Meat and we have " + my_meat() + ", so "
-		+ (part != $item[none] ? "farming " + part + " in " + zone + " (about 1 turn in " + round(1 / max(chance, 0.0001)) + ")"
-		: "farming Meat in " + zone) + " until the rest can be bought.", "blue");
-	return autokol_fallbackAdventure(zone);
+	autokol_route meat;
+	meat.ok = true;
+	meat.how = "Meat";
+	meat.meat = cost;
+	return autokol_farmRoute(meat, "rest of the " + what + " (" + names + ")", budget);
 }
 
 // A side's war outfit farmed by autoscend's hardcore route (L12_getOutfit, L12_preOutfit): the other side's disguise worn
@@ -1868,75 +1961,15 @@ boolean autokol_farmWarOutfit(string side)
 
 // An item a quest needs, got the way the upgrade pass gets a wanted craft (user, 2026-12-02: "farming one item and then
 // when it drops the 2nd can be bought cheap, and we will have more meat by then. essentially making this item just like
-// we craft something we want"): planned down its recipes (planCraft: held, Hagnk's, NPCs, then what drops or the mall),
-// each missing part farmed in its best zone or bought by the pass's rule (autokol_buyBeatsFarm, weighed again each turn
-// as parts arrive), and made once what's left to buy fits the Meat past autoscend's reserve. True when it made the item
+// we craft something we want"): autokol_get, with the Meat past autoscend's reserve as the budget, re-planned each turn
+// as parts arrive. True when it made the item
 // or spent a turn on it. On 2026-12-02 autogrim (out of Ronin) couldn't afford a wet stew at 5,999 with 480 Meat, so
 // autoscend went on without the wet stunt nut stew and aborted in the Palindome; a bird rib (2,495) and lion oil
 // (2,400) make it.
 boolean autokol_getCrafted(item it, string what)
 {
 	if(available_amount(it) > 0) return false;
-	autokol_plan plan = planCraft(it);
-	if(!plan.ok)
-	{
-		print("autokol: the " + what + " takes a part we keep or can't get, so autoscend is left to it.", "red");
-		return false;
-	}
-	int budget = my_meat() - meatReserve();
-	float itemBonus = 1.0 + numeric_modifier("Item Drop") / 100.0;
-	location ref = autokol_fallbackZone();
-	float bias = autokol_farmBias();
-	int[item] mallParts;
-	int mallMeat = 0;
-	location zone = $location[none];
-	item part = $item[none];
-	float chance = 0;
-	string pick = "";
-	string farms = "";
-	foreach p, n in plan.farm
-	{
-		location z = bestDropZone(p, itemBonus);
-		float c = autokol_lastDropChance;
-		string nc = autokol_lastNcPick;
-		int price = (can_interact() || !in_hardcore()) && is_tradeable(p) ? mall_price(p) : 0;
-		if(z == $location[none] || autokol_buyBeatsFarm(p, n, z, c, price, budget - mallMeat - plan.meat, ref, bias))
-		{
-			if(price <= 0)
-			{
-				print("autokol: nothing we can reach drops " + p + " for the " + what + " and nothing sells it.", "red");
-				return false;
-			}
-			mallParts[p] = n;
-			mallMeat += price * n;
-			continue;
-		}
-		farms += (farms == "" ? "" : ", ") + p + " in " + z;
-		if(c > chance) { zone = z; part = p; chance = c; pick = nc; }
-	}
-	string buys = "";
-	foreach p, n in mallParts buys += (buys == "" ? "" : ", ") + n + " " + p;
-	if(part == $item[none])
-	{
-		if(plan.meat + mallMeat <= budget)
-		{
-			print("autokol: making the " + what + (buys == "" ? "" : ", buying " + buys) + " for " + (plan.meat + mallMeat) + " Meat.", "blue");
-			foreach p, n in mallParts buy(n, p, max(mall_price(p) * 6 / 5, mall_price(p) + 10));
-			if(makeCraft(it, plan)) return true;
-			print("autokol: couldn't make the " + what + ".", "red");
-			return false;
-		}
-		zone = autokol_meatZone() != $location[none] ? autokol_meatZone() : autokol_fallbackZone();
-		print("autokol: the " + what + " needs " + buys + " for " + (plan.meat + mallMeat) + " Meat and we can spend " + budget
-			+ ", so farming Meat in " + zone + " until it can be bought.", "blue");
-		return autokol_fallbackAdventure(zone);
-	}
-	set_property("auto_farmZone", zone);
-	set_property("auto_farmItem", part);
-	set_property("auto_ncPick", pick);
-	print("autokol: the " + what + ": farming " + farms + (buys == "" ? "" : "; then buying " + buys) + ". " + part + " in "
-		+ zone + " now (about 1 turn in " + round(1 / max(chance, 0.0001)) + ").", "blue");
-	return autokol_fallbackAdventure(zone);
+	return autokol_get(it, 1, my_meat() - meatReserve(), what);
 }
 
 // Mr. Alarm's wet stunt nut stew, for the Mega Gem (autokol_palindomeTask routes L11_palindome here while it's missing).

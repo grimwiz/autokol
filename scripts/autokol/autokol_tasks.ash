@@ -3398,14 +3398,6 @@ int autokol_pullableToday(item it)
 	return pulledToday(it) ? 0 : min(1, storage_amount(it));
 }
 
-// Hold one of an item, taking it from Hagnk's if need be; false if it can't come today (in Ronin a pull, one of each
-// item a day: autokol_pullableToday).
-boolean autokol_fromHagnks(item it)
-{
-	if(item_amount(it) > 0) return true;
-	if(autokol_pullableToday(it) == 0 || (inRonin() && pulls_remaining() == 0)) return false;
-	return pullXWhenHaveY(it, 1, 0) && item_amount(it) > 0;
-}
 
 // ---- Speed runs (`autokol speedrun`) ----
 // A run the player marked as a speed run (autokol_speedrun = the ascension it was marked in; `autokol speedrun` sets it
