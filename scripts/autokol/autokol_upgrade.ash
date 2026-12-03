@@ -1453,7 +1453,7 @@ string autokol_routeText(autokol_route r)
 boolean autokol_farmRoute(autokol_route r, string what, int budget);
 
 // Get n of an item for a quest (what names it in the log): had now when the route allows within the budget, else one
-// turn of farming its route's drop, or Meat (autokol_meatZone, else the fallback) until buying fits. True when it got
+// turn of farming its route's drop, or Meat (autokol_bestZone("meat"), else the fallback) until buying fits. True when it got
 // the item or spent a turn; false when held, or when no way exists (logged).
 boolean autokol_get(item it, int n, int budget, string what)
 {
@@ -1492,7 +1492,8 @@ boolean autokol_farmRoute(autokol_route r, string what, int budget)
 		print("autokol: the " + what + " can't be bought today: " + r.why + ", and nothing we can reach drops it.", "blue");
 		return false;
 	}
-	zone = autokol_meatZone() != $location[none] ? autokol_meatZone() : autokol_fallbackZone();
+	zone = autokol_bestZone("meat");
+	if(zone == $location[none]) zone = autokol_fallbackZone();
 	print("autokol: the " + what + " costs " + r.meat + " Meat and we can spend " + budget + ", so farming Meat in " + zone
 		+ " until it can be bought.", "blue");
 	return autokol_fallbackAdventure(zone);

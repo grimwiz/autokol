@@ -1871,97 +1871,66 @@ float autokol_hpFarmHp(location loc)
 	return petHp + autokol_hpRegenPerTurn();
 }
 
-// The best Meat zone: monsters there may hit, but for less than our regen (user, 2026-11-26: "farming for meat they can
-// hit but do less than the regen"); if none is, the best of all.
-location autokol_meatZone()
-{
-	location best = $location[none];
-	float bestMeat = -1;
-	location anyBest = $location[none];
-	float anyMeat = -1;
-	foreach loc in autokol_safeFarmZones()
-	{
-		if(!autokol_zoneOk(loc)) continue;
-		float meat = autokol_zoneMeatPerTurn(loc);
-		if(meat > anyMeat || (meat == anyMeat && loc.to_string() < anyBest.to_string()))
-		{
-			anyBest = loc;
-			anyMeat = meat;
-		}
-		if(autokol_hpLossOverRegen(loc) > 0) continue;
-		if(meat > bestMeat || (meat == bestMeat && loc.to_string() < best.to_string()))
-		{
-			best = loc;
-			bestMeat = meat;
-		}
-	}
-	return best != $location[none] ? best : anyBest;
-}
+// The best zone to farm for a goal, among the zones we fight safely in (autokol_safeFarmZones): the highest score, ties
+// by name; none when no zone scores. A zone's score for each goal (autokol_zoneNone leaves it out):
+//   "meat": its Meat a turn (autokol_zoneMeatPerTurn). Monsters there may hit, but for less than our regen (user,
+//     2026-11-26: "farming for meat they can hit but do less than the regen"); only if no zone is like that, the best
+//     of all, so such zones rank over every other.
+//   "hp": the HP a turn gives (autokol_hpFarmHp), not its Meat, and only where we can't be hit (autokol_monstersMiss;
+//     user, 2026-11-28: "separate meat and hp farming, hp farming must be a zone where you cant be hit, meat farming
+//     allows taking some damage"). Never a zone of ghosts (autoscend's is_ghost_in_zone): a draining pet heals by the
+//     damage it deals, and a ghost takes 1 a hit (user, 2026-11-29: "aboo peak with ghosts is useless for a regen pet,
+//     dont fight ghosts when hp farming"). grimwiz's turn 872 there stalled 17 rounds for 10 HP.
+//   "xp": its monsters' attack (autokol_zoneExpScore).
+//   "easiest": the open zone that asks least of us, whatever the gates say.
+float autokol_zoneNone = -1000000000.0;
 
-// The best HP-farming zone: one where we can't be hit (autokol_monstersMiss), ranked by the HP a turn gives
-// (autokol_hpFarmHp), not its Meat (user, 2026-11-28: "separate meat and hp farming, hp farming must be a zone where you
-// cant be hit, meat farming allows taking some damage"); none if there's no such zone.
-// Never a zone of ghosts (autoscend's is_ghost_in_zone): a draining pet heals by the damage it deals, and a ghost
-// takes 1 a hit (user, 2026-11-29: "aboo peak with ghosts is useless for a regen pet, dont fight ghosts when hp
-// farming"). grimwiz's turn 872 there stalled 17 rounds for 10 HP.
-location autokol_hpFarmZone()
+float autokol_zoneScore(location loc, string goal)
 {
-	location best = $location[none];
-	float bestHp = -1;
-	foreach loc in autokol_safeFarmZones()
+	if(goal == "easiest")
 	{
-		if(!autokol_zoneOk(loc) || !autokol_monstersMiss(loc) || autokol_zoneHitsPerFight(loc) > 20) continue;
-		if(is_ghost_in_zone(loc)) continue;
+		return autokol_zoneOpen(loc) && !autokol_cantHitIn(loc) ? -1.0 * autokol_statNeededFor(loc) : autokol_zoneNone;
+	}
+	if(!autokol_zoneOk(loc)) return autokol_zoneNone;
+	if(goal == "meat") return autokol_zoneMeatPerTurn(loc) + (autokol_hpLossOverRegen(loc) > 0 ? 0.0 : 1000000.0);
+	if(goal == "xp") return autokol_zoneExpScore(loc);
+	if(goal == "hp")
+	{
+		if(!autokol_monstersMiss(loc) || autokol_zoneHitsPerFight(loc) > 20 || is_ghost_in_zone(loc)) return autokol_zoneNone;
 		float hp = autokol_hpFarmHp(loc);
-		if(hp < 0) continue;
-		if(hp > bestHp || (hp == bestHp && loc.to_string() < best.to_string()))
-		{
-			best = loc;
-			bestHp = hp;
-		}
+		return hp < 0 ? autokol_zoneNone : hp;
 	}
-	return best;
+	return autokol_zoneNone;
 }
 
-location autokol_xpZone()
+location autokol_bestZone(string goal)
 {
 	location best = $location[none];
-	float bestExp = -1;
+	float bestScore = autokol_zoneNone;
 	foreach loc in autokol_safeFarmZones()
 	{
-		if(!autokol_zoneOk(loc)) continue;
-		float exp = autokol_zoneExpScore(loc);
-		if(exp > bestExp || (exp == bestExp && loc.to_string() < best.to_string()))
+		float score = autokol_zoneScore(loc, goal);
+		if(score == autokol_zoneNone) continue;
+		if(score > bestScore || (score == bestScore && loc.to_string() < best.to_string()))
 		{
 			best = loc;
-			bestExp = exp;
+			bestScore = score;
 		}
 	}
 	return best;
 }
 
-// The open zone that asks least of us, whatever the gates say; the Noob Cave if none.
+// The easiest zone, or the Noob Cave if none is open.
 location autokol_easiestZone()
 {
-	location best = $location[Noob Cave];
-	int bestNeed = 1000000;
-	foreach loc in autokol_safeFarmZones()
-	{
-		if(!autokol_zoneOpen(loc) || autokol_cantHitIn(loc)) continue;
-		int need = autokol_statNeededFor(loc);
-		if(need < bestNeed || (need == bestNeed && loc.to_string() < best.to_string()))
-		{
-			best = loc;
-			bestNeed = need;
-		}
-	}
-	return best;
+	location z = autokol_bestZone("easiest");
+	return z == $location[none] ? $location[Noob Cave] : z;
 }
 
 // Where the Meat or experience step would go now: what autokol's upgrade check weighs farming against.
 location autokol_fallbackZone()
 {
-	location z = autokol_shortOfMeat() ? autokol_meatZone() : autokol_xpZone();
+	location z = autokol_bestZone(autokol_shortOfMeat() ? "meat" : "xp");
 	return z == $location[none] ? autokol_easiestZone() : z;
 }
 
@@ -1993,7 +1962,7 @@ boolean autokol_fallbackTask(boolean viaAutoscend)
 	}
 	if(autokol_shortOfMeat())
 	{
-		location zone = autokol_meatZone();
+		location zone = autokol_bestZone("meat");
 		if(zone != $location[none])
 		{
 			print("autokol: nothing for the quests and short of Meat (" + my_meat() + " of the "
@@ -2006,7 +1975,7 @@ boolean autokol_fallbackTask(boolean viaAutoscend)
 	{
 		return true;
 	}
-	location zone = autokol_xpZone();
+	location zone = autokol_bestZone("xp");
 	if(zone == $location[none])
 	{
 		zone = autokol_easiestZone();
@@ -2676,7 +2645,7 @@ boolean autokol_lowHpDecide()
 	autokol_lowHpNote = "";
 	set_property("_autokol_lowHpMaxHp", my_turncount() + ":" + my_maxhp());	// the heal's 75% is of this (autokol_hpBase)
 	// After autoscend stopped for want of a restore (autokol_noteRestoreFailure): farm until full, whatever the usual
-	// tests say: the best Meat zone where monsters miss us (autokol_hpFarmZone; user, 2026-11-26: "farming for hp should
+	// tests say: the best Meat zone where monsters miss us (autokol_bestZone("hp"); user, 2026-11-26: "farming for hp should
 	// be in zones where monsters miss"), else the best farm location (user, same day: "it should farm in the best farm
 	// location not the safest"): the upgrade check's farm target when it's open, else where the Meat or experience step
 	// would go (autokol_fallbackZone, which always has one: the easiest open zone, or the Noob Cave). autokol_lowHpTask marks it an
@@ -2690,9 +2659,9 @@ boolean autokol_lowHpDecide()
 		}
 		else
 		{
-			// only where we can't be hit (autokol_hpFarmZone; user, 2026-11-28: "hp farming must be a zone where you cant
+			// only where we can't be hit (autokol_bestZone("hp"); user, 2026-11-28: "hp farming must be a zone where you cant
 			// be hit"): with no such zone there's no HP farm, and the heal to 75% rests (autokol_healToThreshold)
-			location pick = autokol_hpFarmZone();
+			location pick = autokol_bestZone("hp");
 			if(pick == $location[none])
 			{
 				print("autokol: at " + my_hp() + "/" + my_maxhp() + " HP after autoscend found no restore it would use, but no zone we "
@@ -2716,7 +2685,7 @@ boolean autokol_lowHpDecide()
 	float restHp = autokol_restHp();
 	float meatPerHp = autokol_meatPerHp();		// 0 if no NPC sells an HP restore: the Meat buys no HP
 	boolean pet = autokol_hpFamiliar() != $familiar[none];
-	location best = autokol_hpFarmZone();		// where we can't be hit, by HP a turn (autokol_hpFarmHp)
+	location best = autokol_bestZone("hp");		// where we can't be hit, by HP a turn (autokol_hpFarmHp)
 	float bestHp = best == $location[none] ? 0.0 : autokol_hpFarmHp(best);		// sets autokol_fightShare for best
 	float bestPetHp = best == $location[none] || !pet ? 0.0 : autokol_zonePetHeal(best) * autokol_fightShare;
 	// A farming turn also gives Meat and experience, so its HP counts autokol_farmBias() times against a rest's,
