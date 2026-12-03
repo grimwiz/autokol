@@ -110,5 +110,16 @@ void main()
 	check("10cold resistance 5max", res.ok && res.weight == 10.0 && res.key == "cold resistance" && res.capped && res.cap == 5.0);
 	float[string] sw = statementWeights("5item,0.5all res,10item 50max");
 	check("statementWeights adds repeated item weights (" + sw["Item Drop"] + ")", sw["Item Drop"] == 15.0);
+	// the per-life record store (autokol_lifeMapFrom, autokol_lifeMapText) reads every form already in the prefs
+	string life = my_ascensions() + "|";
+	string[string] recs = autokol_lifeMapFrom(life + "The Spooky Forest=11011|Noob Cave=1:2,3:4|");	// the old list form, trailing "|"
+	check("a record with a trailing separator reads", recs["The Spooky Forest"] == "11011" && recs["Noob Cave"] == "1:2,3:4" && count(recs) == 2);
+	recs = autokol_lifeMapFrom(life + "The Hidden Park|The Haunted Pantry");		// the old one-hit zone list
+	check("keys with no value read as keys", (recs contains "The Haunted Pantry") && (recs contains "The Hidden Park") && count(recs) == 2);
+	recs["Noob Cave"] = "1";
+	string text = autokol_lifeMapText(recs);
+	recs = autokol_lifeMapFrom(text);
+	check("written text reads back the same (" + text + ")", recs["Noob Cave"] == "1" && (recs contains "The Hidden Park") && count(recs) == 3);
+	check("another life's record reads empty", count(autokol_lifeMapFrom((my_ascensions() + 1) + "|Noob Cave=1")) == 0);
 	print("autokol keep tests: " + failures + " failed");
 }

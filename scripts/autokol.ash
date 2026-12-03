@@ -618,7 +618,6 @@ boolean autokol_betweenTurns()
 		autokol_upgrade();
 		set_property("_autokol_checkDue", false);
 		set_property("_autokol_lastCheckTurn", my_turncount());
-		remove_property("_autokol_lastLevel");		// no longer used
 	}
 	// Deaths are part of how autokol works: it pushes on, fails, falls back to get what it lacked and tries again, with
 	// autoscend tuned for other uses (user, 2026-11-20). autoscend counts every beaten-up this life and aborts past 10, so

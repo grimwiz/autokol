@@ -22,38 +22,26 @@ import <autoscend.ash>
 //   autokol_zoneHitFloors  = "<ascension>|<zone name>=<defence>|..."
 //   autokol_taskZoneNames  = "<ascension>|<task>=<zone name>|..."   (the zone each task last adventured in)
 
-string[string] autokol_ascensionMap(string prop, string sep)
+// Records kept for this life, by key: "<ascension>|<key>=<value>|...". One store for all of them (autokol_lifeMap,
+// autokol_saveLifeMap) and one accessor pair (autokol_rec, autokol_setRec). Per-zone records are keyed by zone name
+// (user, 2026-11-22: "mark by zone name"; 2026-11-24: "key floors by name, as you were told to"): 58 zones have no
+// location number and all read as -1, so a record keyed by number gave every one of them the same entry (grimwiz's
+// "-1:159" floor on 2026-11-24). Zone names can hold commas and colons, never "|" or "=". An entry with no "=" is a key
+// with no value (autokol_singleShotZones was written that way).
+string[string] autokol_lifeMapFrom(string raw)
 {
 	string[string] m;
-	string raw = get_property(prop);
 	string prefix = my_ascensions() + "|";
 	if(index_of(raw, prefix) != 0) return m;		// another life's
-	foreach i, entry in split_string(substring(raw, length(prefix)), ",")
+	foreach i, e in split_string(substring(raw, length(prefix)), "\\|")
 	{
-		int at = index_of(entry, sep);
-		if(at > 0) m[substring(entry, 0, at)] = substring(entry, at + 1);
+		int at = index_of(e, "=");
+		if(at > 0) m[substring(e, 0, at)] = substring(e, at + 1);
+		else if(at < 0 && e != "") m[e] = "";
 	}
 	return m;
 }
 
-void autokol_saveAscensionMap(string prop, string sep, string[string] m)
-{
-	string out = my_ascensions() + "|";
-	boolean first = true;
-	foreach k, v in m
-	{
-		out += (first ? "" : ",") + k + sep + v;
-		first = false;
-	}
-	set_property(prop, out);
-}
-
-// Records kept per zone for this life are keyed by zone name (user, 2026-11-22: "mark by zone name"; 2026-11-24: "key
-// floors by name, as you were told to"): 58 zones have no location number and all read as -1, so a record keyed by
-// number gave every one of them the same entry (grimwiz's "-1:159" floor on 2026-11-24). Zone names can hold commas
-// and colons, never "|" or "=": "<ascension>|<key>=<value>|...". A record still in the old form, keyed by location
-// number (oldProp: "<ascension>|<id><sep><value>,..."), is carried over once and removed; its -1 entry is dropped, since
-// there's no telling which zone it was. oldValueIsZone: the old record held the location number as the value instead.
 string autokol_lifeMapText(string[string] m)
 {
 	string out = my_ascensions() + "|";
@@ -66,63 +54,36 @@ string autokol_lifeMapText(string[string] m)
 	return out;
 }
 
+string[string] autokol_lifeMap(string prop)
+{
+	return autokol_lifeMapFrom(get_property(prop));
+}
+
 void autokol_saveLifeMap(string prop, string[string] m)
 {
 	set_property(prop, autokol_lifeMapText(m));
 }
 
-string[string] autokol_lifeMapFrom(string raw)
+// One record's value, "" when there is none.
+string autokol_rec(string prop, string key)
 {
-	string[string] m;
-	string prefix = my_ascensions() + "|";
-	if(index_of(raw, prefix) != 0) return m;		// another life's
-	foreach i, e in split_string(substring(raw, length(prefix)), "\\|")
-	{
-		int at = index_of(e, "=");
-		if(at > 0) m[substring(e, 0, at)] = substring(e, at + 1);
-	}
-	return m;
+	string[string] m = autokol_lifeMap(prop);
+	return (m contains key) ? m[key] : "";
 }
 
-// The old number-keyed record (autokol_ascensionMap's form), re-keyed by zone name, without its -1 entry.
-string[string] autokol_lifeMapFromOld(string[string] old, boolean oldValueIsZone)
+void autokol_setRec(string prop, string key, string value)
 {
-	string[string] m;
-	foreach k, v in old
-	{
-		int id = (oldValueIsZone ? v : k).to_int();
-		location loc = id > 0 ? id.to_location() : $location[none];
-		if(loc == $location[none]) continue;
-		if(oldValueIsZone) m[k] = loc.to_string();
-		else m[loc.to_string()] = v;
-	}
-	return m;
-}
-
-string[string] autokol_lifeMap(string prop, string oldProp, string oldSep, boolean oldValueIsZone)
-{
-	if(get_property(oldProp) != "")
-	{
-		string[string] m = autokol_lifeMapFromOld(autokol_ascensionMap(oldProp, oldSep), oldValueIsZone);
-		remove_property(oldProp);
-		autokol_saveLifeMap(prop, m);
-		return m;
-	}
-	return autokol_lifeMapFrom(get_property(prop));
+	string[string] m = autokol_lifeMap(prop);
+	m[key] = value;
+	autokol_saveLifeMap(prop, m);
 }
 
 int autokol_gateHitStat();
 boolean autokol_cutZoneMl(location loc, string why, boolean death, boolean restSet);
 
-string[string] autokol_hitFloorMap()
-{
-	return autokol_lifeMap("autokol_zoneHitFloors", "autokol_hitFloors", ":", false);
-}
-
 int autokol_hitFloor(location loc)
 {
-	string[string] floors = autokol_hitFloorMap();
-	return (floors contains loc.to_string()) ? floors[loc.to_string()].to_int() : 0;
+	return autokol_rec("autokol_zoneHitFloors", loc.to_string()).to_int();
 }
 
 // Whether our hit stat is below what a zone has shown it needs, buffs left out (autokol_gateHitStat).
@@ -141,25 +102,21 @@ void autokol_noteHitFloor(location loc, monster mob, int dealt, string result)
 	int hit = autokol_gateHitStat();
 	if(hit >= defence || defence <= autokol_hitFloor(loc)) return;
 	if(autokol_cutZoneMl(loc, "did no damage to " + mob + ": our hit stat " + hit + " is below its defence " + defence, false, false)) return;
-	string[string] floors = autokol_hitFloorMap();
-	floors[loc.to_string()] = defence.to_string();
-	autokol_saveLifeMap("autokol_zoneHitFloors", floors);
+	autokol_setRec("autokol_zoneHitFloors", loc.to_string(), defence.to_string());
 	print("autokol: did no damage to " + mob + " in " + loc + ": our hit stat " + hit + " is below its defence " + defence
 		+ ", so tasks that go there wait until we can hit " + defence + ".", "red");
 }
 
 location autokol_taskZone(string task)
 {
-	string[string] zones = autokol_lifeMap("autokol_taskZoneNames", "autokol_taskZones", "=", true);
-	return (zones contains task) ? zones[task].to_location() : $location[none];
+	string zone = autokol_rec("autokol_taskZoneNames", task);
+	return zone == "" ? $location[none] : zone.to_location();
 }
 
 void autokol_noteTaskZone(string task, location loc)
 {
 	if(loc == $location[none] || autokol_taskZone(task) == loc) return;
-	string[string] zones = autokol_lifeMap("autokol_taskZoneNames", "autokol_taskZones", "=", true);
-	zones[task] = loc.to_string();
-	autokol_saveLifeMap("autokol_taskZoneNames", zones);
+	autokol_setRec("autokol_taskZoneNames", task, loc.to_string());
 }
 
 boolean autokol_statsTooLowFor(location loc);
@@ -229,22 +186,6 @@ boolean autokol_taskAllowed(string task)
 // ---- From the grimwiz fork of autoscend, so autokol runs on vanilla (user, 2026-11-22) ----
 // Under autokol_ names, so they don't clash with the fork's own when autokol runs there.
 
-// Entries in a "day:N:level:N:[...:]place:<zone>" list property that name this zone. autoscend itself records
-// auto_beatenUpLocations this way; the fork adds auto_restLocations and the "nodamage" deaths.
-int autokol_zoneEntries(string property, location loc)
-{
-	int found = 0;
-	foreach i, entry in split_string(get_property(property), ",")
-	{
-		int at = entry.index_of("place:");
-		if(at >= 0 && entry.substring(at + 6) == loc.to_string())
-		{
-			found += 1;
-		}
-	}
-	return found;
-}
-
 // A lost fight: autoscend records the death (auto_beatenUpLocations) and autokol raises the zone's floor.
 void autokol_noteLostFight(location loc, string result, int seen)
 {
@@ -261,33 +202,16 @@ void autokol_noteLostFight(location loc, string result, int seen)
 // adds the regen terms for the zone actually being entered, never from the last one (user: gear picked for an easy zone
 // could lose a fight in a harder one and bump its gate). Marked by name (user, 2026-11-22: "mark by zone name"): 58 zones,
 // the Haert of the Cyrpt among them, have no location number, so a number would mark them all at once. Names can hold
-// commas, never "|": autokol_singleShotZones = "<ascension>|<zone name>|<zone name>|..." (autokol_singleHitZones held the
-// one-fight marks, and is dropped).
+// commas, never "|": autokol_singleShotZones, a record with the zone as its key (autokol_lifeMap).
 string autokol_regenTerms = "6mp regen,4hp regen";	// vanilla's heaviest regen weights (Ed's MP, Dark Gyffte's HP)
 
-boolean[string] autokol_singleHitZones()
-{
-	boolean[string] zones;
-	string raw = get_property("autokol_singleShotZones");
-	string prefix = my_ascensions() + "|";
-	if(index_of(raw, prefix) != 0) return zones;		// another life's
-	foreach i, name in split_string(substring(raw, length(prefix)), "\\|")
-	{
-		if(name != "") zones[name] = true;
-	}
-	return zones;
-}
-
 string autokol_oneHitResults(location loc);
+boolean autokol_oneHitZone(location loc);
 
 // Called after autokol_noteOneHitRecord has recorded the fight.
 void autokol_noteOneHitFight(location loc, string result, int hitRounds)
 {
-	remove_property("autokol_oneHitZones");		// the first version, keyed by location number
-	remove_property("autokol_singleHitZones");	// the second, marked after one fight
-	if(loc == $location[none] || result != "won" || hitRounds != 1) return;
-	boolean[string] zones = autokol_singleHitZones();
-	if(zones contains loc.to_string()) return;
+	if(loc == $location[none] || result != "won" || hitRounds != 1 || autokol_oneHitZone(loc)) return;
 	string results = autokol_oneHitResults(loc);
 	if(length(results) < 4) return;
 	results = substring(results, length(results) - 4);
@@ -297,16 +221,14 @@ void autokol_noteOneHitFight(location loc, string result, int hitRounds)
 		if(char_at(results, i) == "1") ones += 1;
 	}
 	if(ones < 3) return;
-	string out = my_ascensions() + "|";
-	foreach name in zones out += name + "|";
-	set_property("autokol_singleShotZones", out + loc);
+	autokol_setRec("autokol_singleShotZones", loc.to_string(), "1");
 	print("autokol: " + loc + " dies to a single hit (" + ones + " of our last 4 fights there), so from now on we wear regen ("
 		+ autokol_regenTerms + ") there.", "blue");
 }
 
 boolean autokol_oneHitZone(location loc)
 {
-	return loc != $location[none] && (autokol_singleHitZones() contains loc.to_string());
+	return loc != $location[none] && (autokol_lifeMap("autokol_singleShotZones") contains loc.to_string());
 }
 
 // Called by autokol_pre_adv.ash for the zone being entered. autoscend builds this turn's statement (auto_maximize_current)
@@ -491,10 +413,9 @@ int autokol_zoneDeaths(location loc)
 // autokol_zoneMlCuts = "<ascension>|<zone name>=<cap>@<turn cut>@<deaths taken by cuts>@<rest sets taken by cuts>|...".
 string[int] autokol_zoneMlCut(location loc)
 {
-	string[string] m = autokol_lifeMapFrom(get_property("autokol_zoneMlCuts"));
 	string[int] none = {0: "", 1: "0", 2: "0", 3: "0"};
-	if(loc == $location[none] || !(m contains loc.to_string())) return none;
-	string[int] p = split_string(m[loc.to_string()], "@");
+	if(loc == $location[none]) return none;
+	string[int] p = split_string(autokol_rec("autokol_zoneMlCuts", loc.to_string()), "@");
 	return count(p) == 4 ? p : none;
 }
 
@@ -527,9 +448,8 @@ boolean autokol_cutZoneMl(location loc, string why, boolean death, boolean restS
 	if(was <= 0) return false;
 	string[int] p = autokol_zoneMlCut(loc);
 	int to = max(0, was - 10);
-	string[string] m = autokol_lifeMapFrom(get_property("autokol_zoneMlCuts"));
-	m[loc.to_string()] = to + "@" + my_turncount() + "@" + (p[2].to_int() + (death ? 1 : 0)) + "@" + (p[3].to_int() + (restSet ? 1 : 0));
-	autokol_saveLifeMap("autokol_zoneMlCuts", m);
+	autokol_setRec("autokol_zoneMlCuts", loc.to_string(), to + "@" + my_turncount() + "@" + (p[2].to_int() + (death ? 1 : 0))
+		+ "@" + (p[3].to_int() + (restSet ? 1 : 0)));
 	print("autokol: " + why + ", so " + loc + "'s ML is capped at " + to + " (from " + was + "), rising 1 every 5 turns,"
 		+ " before its stat gate goes up.", "red");
 	return true;
@@ -578,25 +498,16 @@ void autokol_applyZoneMlCap(location loc)
 // Rests that cost a turn, charged to the zone of the adventure they came before (user, 2026-11-21: one point of the
 // zone's bar per 5). autokol counts them from its turn reports, per ascension, by zone name (autokol_lifeMap):
 // autokol_zoneRestCounts = "<ascension>|<zone name>=<count>|...".
-string[string] autokol_zoneRestMap()
-{
-	return autokol_lifeMap("autokol_zoneRestCounts", "autokol_zoneRests", ":", false);
-}
-
 int autokol_zoneRests(location loc)
 {
-	string[string] m = autokol_zoneRestMap();
-	return (m contains loc.to_string()) ? m[loc.to_string()].to_int() : 0;
+	return autokol_rec("autokol_zoneRestCounts", loc.to_string()).to_int();
 }
 
 void autokol_noteRests(location loc, int rests, int seen)
 {
 	if(loc == $location[none] || rests <= 0) return;
-	string[string] m = autokol_zoneRestMap();
-	string key = loc.to_string();
-	int before = (m contains key) ? m[key].to_int() : 0;
-	m[key] = to_string(before + rests);
-	autokol_saveLifeMap("autokol_zoneRestCounts", m);
+	int before = autokol_zoneRests(loc);
+	autokol_setRec("autokol_zoneRestCounts", loc.to_string(), to_string(before + rests));
 	if((before + rests) / 5 > before / 5
 		&& !autokol_cutZoneMl(loc, (before + rests) + " rests for HP charged to it", false, true))
 	{
@@ -608,15 +519,9 @@ void autokol_noteRests(location loc, int rests, int seen)
 // a ghost zone we can't hurt) raises the zone's bar to our main stat + 1, buffs left out, so it waits until we've levelled. The
 // stat is the higher of the one autoscend logged before the fight (seen) and now: a lost fight leaves us Beaten Up.
 // Per ascension, by zone name (autokol_lifeMap): autokol_zoneFloors = "<ascension>|<zone name>=<stat>|...".
-string[string] autokol_zoneFloorMap()
-{
-	return autokol_lifeMap("autokol_zoneFloors", "autokol_zoneStatFloors", ":", false);
-}
-
 int autokol_zoneStatFloor(location loc)
 {
-	string[string] m = autokol_zoneFloorMap();
-	return (m contains loc.to_string()) ? m[loc.to_string()].to_int() : 0;
+	return autokol_rec("autokol_zoneFloors", loc.to_string()).to_int();
 }
 
 // Buffs don't count, setting the floor or testing it (user, 2026-11-24: "the gate setting and testing should ignore
@@ -676,9 +581,7 @@ int autokol_gateHitStat()
 void autokol_setStatFloor(location loc, int floor, string why, string how)
 {
 	if(floor <= autokol_zoneStatFloor(loc)) return;
-	string[string] m = autokol_zoneFloorMap();
-	m[loc.to_string()] = floor.to_string();
-	autokol_saveLifeMap("autokol_zoneFloors", m);
+	autokol_setRec("autokol_zoneFloors", loc.to_string(), floor.to_string());
 	print("autokol: " + why + ", so " + loc + " now wants " + floor + " " + my_primestat() + " (" + how + ").", "red");
 }
 
@@ -873,7 +776,7 @@ boolean autokol_canHurtGhosts(location loc)
 
 void autokol_addNeed(location loc, string task, string terms, string why)
 {
-	string[string] needs = autokol_lifeMap("autokol_zoneNeedTerms", "autokol_zoneNeeds", ":", false);
+	string[string] needs = autokol_lifeMap("autokol_zoneNeedTerms");
 	needs[loc.to_string()] = task + "@" + terms.replace_string(",", ";");
 	autokol_saveLifeMap("autokol_zoneNeedTerms", needs);
 	set_property("_autokol_needAdded", why);
@@ -950,7 +853,7 @@ void autokol_noteStuck(string turnLog)
 	string[string] zoneOf = {"Can't complete any task at the Great Overlook Lodge": "Twin Peak",
 		"Nevermind, that peak is too scary!": "A-Boo Peak"};
 	string[string] propOf = {"Twin Peak": "twinPeakProgress", "A-Boo Peak": "booPeakProgress"};
-	string[string] needs = autokol_lifeMap("autokol_zoneNeedTerms", "autokol_zoneNeeds", ":", false);
+	string[string] needs = autokol_lifeMap("autokol_zoneNeedTerms");
 	boolean changed = false;
 	foreach key, v in needs		// a stuck need ends when its progress property moves
 	{
@@ -1239,7 +1142,7 @@ void autokol_noteShortfall(string turnLog)
 	if(task == "" || task.starts_with("autokol_") || loc == $location[none] || autokol_inTower()) return;
 	string terms = autokol_shortfallTerms(turnLog);
 	if(terms == "") return;
-	string[string] needs = autokol_lifeMap("autokol_zoneNeedTerms", "autokol_zoneNeeds", ":", false);
+	string[string] needs = autokol_lifeMap("autokol_zoneNeedTerms");
 	string key = loc.to_string();
 	// Item drop is never a need here: autoscend's goal (900 for a 10% gland, 567 for a 15% A-Boo clue) is the drop's
 	// certainty in one fight, speed rather than a gate. The one gate it matters for, the filthworms' stench windows, is
@@ -1261,7 +1164,7 @@ void autokol_noteShortfall(string turnLog)
 // After a task ran: a zone it needed something for is done once it goes on elsewhere or has nothing more there.
 void autokol_noteNeedProgress(string task, boolean spent, boolean result)
 {
-	string[string] needs = autokol_lifeMap("autokol_zoneNeedTerms", "autokol_zoneNeeds", ":", false);
+	string[string] needs = autokol_lifeMap("autokol_zoneNeedTerms");
 	boolean changed = false;
 	foreach key, v in needs
 	{
@@ -1286,7 +1189,7 @@ void autokol_applyNeeds()
 	if(cur != set) set_property("autokol_baselineUser", cur);
 	string user = get_property("autokol_baselineUser");
 	string extras = "";
-	foreach key, v in autokol_lifeMap("autokol_zoneNeedTerms", "autokol_zoneNeeds", ":", false)
+	foreach key, v in autokol_lifeMap("autokol_zoneNeedTerms")
 	{
 		extras += (extras == "" ? "" : ",") + v.substring(v.index_of("@") + 1).replace_string(";", ",");
 	}
@@ -1614,20 +1517,6 @@ float autokol_consumableDropValue(item it, boolean[string] open)
 	return mall > 0 ? min(value, mall.to_float()) : value;
 }
 
-// The Meat monsters there drop a fight, at our Meat Drop: what an HP-farming turn has to buy restores with
-// (autokol_buyFarmedHp spends Meat on hand), unlike the item drops autokol_zoneMeatPerTurn also counts, which are kept
-// or sold later and never turn into HP that turn.
-float autokol_zoneMeatDropPerTurn(location loc)
-{
-	float meatBonus = 1.0 + numeric_modifier("Meat Drop") / 100.0;
-	float value = 0;
-	foreach mob, rate in appearance_rates(loc, false)
-	{
-		if(mob != $monster[none] && rate > 0) value += rate / 100.0 * meat_drop(mob) * meatBonus;
-	}
-	return value;
-}
-
 // The chance one fight gives a drop, at our item drop bonus: ordinary drops ("") scale with it, "n" ones don't, and the
 // rest (pickpocket-only, conditional or otherwise special) count as 0. Shared by the Meat value of a zone and the
 // upgrade check's drop zones (bestDropZone).
@@ -1722,11 +1611,9 @@ int autokol_sideQuestGoals(location loc)
 	case $location[The Skeleton Store]:
 		if(internalQuestStatus("questM23Meatsmith") == 0 && item_amount($item[Check to the Meatsmith]) == 0) goals += 1;
 		break;
-	case $location[The Haunted Conservatory]:
-		// The bone pet is a background goal (user, 2026-11-19): its 100 random parts take about 500 piles, so as a side
-		// quest it would hold the Conservatory for ~800 turns at ~5 Meat a turn. Piles are still opened whenever the
-		// Conservatory comes up for other reasons.
-		break;
+	// The Haunted Conservatory isn't one: the bone pet is a background goal (user, 2026-11-19). Its 100 random parts take
+	// about 500 piles, so as a side quest it would hold the Conservatory for ~800 turns at ~5 Meat a turn. Piles are
+	// still opened whenever the Conservatory comes up for other reasons.
 	case $location[Madness Bakery]:
 		if(internalQuestStatus("questM25Armorer") >= 0 && internalQuestStatus("questM25Armorer") < 4) goals += 1;
 		break;
@@ -1908,7 +1795,7 @@ boolean autokol_sideQuestStep(boolean start)
 	location best = $location[none];
 	int bestGoals = 0;
 	foreach loc in $locations[The Outskirts of Cobb's Knob, The Haunted Pantry, The Sleazy Back Alley, The Skeleton Store,
-		The Haunted Conservatory, Madness Bakery, The Degrassi Knoll Garage]
+		Madness Bakery, The Degrassi Knoll Garage]
 	{
 		int goals = autokol_sideQuestGoals(loc);
 		if(goals == 0 || !autokol_zoneOk(loc))
@@ -2149,26 +2036,6 @@ boolean autokol_fallbackTask(boolean viaAutoscend)
 // vanilla's code its pre-adventure script heals in the farm zone too (it has no way to skip that), with Meat that turn
 // has just earned.
 
-// A list kept for this life: "<ascension>|entry|entry|...".
-string[int] autokol_lifeEntries(string prop)
-{
-	string[int] out;
-	string raw = get_property(prop);
-	string prefix = my_ascensions() + "|";
-	if(index_of(raw, prefix) != 0) return out;		// another life's
-	foreach i, e in split_string(substring(raw, length(prefix)), "\\|")
-	{
-		if(e != "") out[count(out)] = e;
-	}
-	return out;
-}
-
-void autokol_saveLifeEntries(string prop, string[int] entries)
-{
-	string out = my_ascensions() + "|";
-	foreach i, e in entries out += e + "|";
-	set_property(prop, out);
-}
 
 // ---- What each attack does (user, 2026-11-24: "your damage estimate method is flawed, does not take zone and stats
 // into account ... you need to both have a better starting estimate and also recalculate for different zones and stats
@@ -2423,17 +2290,9 @@ int autokol_freeAttackRounds(monster mob)
 void autokol_noteFreeFight(location loc, string result, int rounds, int netLost)
 {
 	if(loc == $location[none] || result != "won" || rounds < 3) return;
-	string results = "";
-	string[int] kept;
-	foreach i, e in autokol_lifeEntries("autokol_freeFights")
-	{
-		if(starts_with(e, loc + "=")) results = substring(e, length(loc + "="));
-		else kept[count(kept)] = e;
-	}
-	results += netLost <= 0 ? "1" : "0";
+	string results = autokol_rec("autokol_freeFights", loc.to_string()) + (netLost <= 0 ? "1" : "0");
 	if(length(results) > 5) results = substring(results, length(results) - 5);
-	kept[count(kept)] = loc + "=" + results;
-	autokol_saveLifeEntries("autokol_freeFights", kept);
+	autokol_setRec("autokol_freeFights", loc.to_string(), results);
 }
 
 // A monster here that can't cost us HP: KoLmafia expects its hits to do nothing, or the zone's last 3 or more long fights
@@ -2441,13 +2300,8 @@ void autokol_noteFreeFight(location loc, string result, int rounds, int netLost)
 boolean autokol_hitsCostNothing(location loc, monster mob)
 {
 	if(expected_damage(mob) <= 0) return true;
-	foreach i, e in autokol_lifeEntries("autokol_freeFights")
-	{
-		if(!starts_with(e, loc + "=")) continue;
-		string results = substring(e, length(loc + "="));
-		return length(results) >= 3 && !contains_text(results, "0");
-	}
-	return false;
+	string results = autokol_rec("autokol_freeFights", loc.to_string());
+	return length(results) >= 3 && !contains_text(results, "0");
 }
 
 // Kills by zone this life, from the fork's auto_oneHitKills (5a9511b1, 23a2c80f): after each won fight that did damage,
@@ -2457,12 +2311,7 @@ boolean autokol_hitsCostNothing(location loc, monster mob)
 //   autokol_oneHitRecord = "<ascension>|<zone>=<results>|..."
 string autokol_oneHitResults(location loc)
 {
-	foreach i, e in autokol_lifeEntries("autokol_oneHitRecord")
-	{
-		int at = last_index_of(e, "=");
-		if(at > 0 && substring(e, 0, at) == loc.to_string()) return substring(e, at + 1);
-	}
-	return "";
+	return autokol_rec("autokol_oneHitRecord", loc.to_string());
 }
 
 void autokol_noteOneHitRecord(location loc, monster mob, string result, int hitRounds)
@@ -2470,13 +2319,7 @@ void autokol_noteOneHitRecord(location loc, monster mob, string result, int hitR
 	if(loc == $location[none] || result != "won" || hitRounds == 0 || mob.boss) return;
 	string results = autokol_oneHitResults(loc) + min(hitRounds, 9);
 	if(length(results) > 10) results = substring(results, length(results) - 10);
-	string[int] kept;
-	foreach i, e in autokol_lifeEntries("autokol_oneHitRecord")
-	{
-		if(!starts_with(e, loc + "=")) kept[count(kept)] = e;
-	}
-	kept[count(kept)] = loc + "=" + results;
-	autokol_saveLifeEntries("autokol_oneHitRecord", kept);
+	autokol_setRec("autokol_oneHitRecord", loc.to_string(), results);
 }
 
 // The share of a zone's recorded fights won in at most this many hits, or -1 with fewer than 3 to go on.
@@ -2493,11 +2336,6 @@ float autokol_zoneKillShare(location loc, int hits)
 	return within.to_float() / length(results);
 }
 
-float autokol_zoneOneHitShare(location loc)
-{
-	return autokol_zoneKillShare(loc, 1);
-}
-
 // HP an HP-restoring familiar gave back in each of its last 10 fights this life (in-combat HP gains from the session log,
 // autostart's parseTurn, while it was out), 0s included, each with the rounds it had to act in: the rounds the monster
 // lived through our attack, one less than the rounds we hit it in (a one-hit kill leaves the pet none).
@@ -2505,19 +2343,12 @@ float autokol_zoneOneHitShare(location loc)
 void autokol_notePetHeal(familiar fam, string result, int healed, int hitRounds)
 {
 	if(result == "" || !autokol_restoresHp(fam)) return;
-	string[int] kept;
-	string mine = "";
-	foreach i, e in autokol_lifeEntries("autokol_petHeal")
-	{
-		if(starts_with(e, fam + "=")) mine = substring(e, length(fam + "="));
-		else kept[count(kept)] = e;
-	}
+	string mine = autokol_rec("autokol_petHeal", fam.to_string());
 	string entry = healed + ":" + max(0, hitRounds - 1);
 	string[int] vals = split_string(mine == "" ? entry : mine + "," + entry, ",");
 	string out = "";
 	for(int i = max(0, count(vals) - 10); i < count(vals); i++) out += (out == "" ? "" : ",") + vals[i];
-	kept[count(kept)] = fam + "=" + out;
-	autokol_saveLifeEntries("autokol_petHeal", kept);
+	autokol_setRec("autokol_petHeal", fam.to_string(), out);
 }
 
 // The HP our HP-restoring familiar gives back in an average fight, from at least 5 recorded, or -1.
@@ -2525,16 +2356,13 @@ float autokol_petHealPerFight()
 {
 	familiar fam = autokol_hpFamiliar();
 	if(fam == $familiar[none]) return -1;
-	foreach i, e in autokol_lifeEntries("autokol_petHeal")
-	{
-		if(!starts_with(e, fam + "=")) continue;
-		string[int] vals = split_string(substring(e, length(fam + "=")), ",");
-		if(count(vals) < 5) return -1;
-		int sum = 0;
-		foreach j, v in vals sum += split_string(v, ":")[0].to_int();
-		return sum.to_float() / count(vals);
-	}
-	return -1;
+	string mine = autokol_rec("autokol_petHeal", fam.to_string());
+	if(mine == "") return -1;
+	string[int] vals = split_string(mine, ",");
+	if(count(vals) < 5) return -1;
+	int sum = 0;
+	foreach j, v in vals sum += split_string(v, ":")[0].to_int();
+	return sum.to_float() / count(vals);
 }
 
 // The HP our HP-restoring familiar gives back for each round it gets (autokol_notePetHeal), from at least 3 recorded
@@ -2543,23 +2371,20 @@ float autokol_petHealPerRound()
 {
 	familiar fam = autokol_hpFamiliar();
 	if(fam == $familiar[none]) return -1;
-	foreach i, e in autokol_lifeEntries("autokol_petHeal")
+	string mine = autokol_rec("autokol_petHeal", fam.to_string());
+	if(mine == "") return -1;
+	int healed = 0;
+	int rounds = 0;
+	int fights = 0;
+	foreach j, v in split_string(mine, ",")
 	{
-		if(!starts_with(e, fam + "=")) continue;
-		int healed = 0;
-		int rounds = 0;
-		int fights = 0;
-		foreach j, v in split_string(substring(e, length(fam + "=")), ",")
-		{
-			string[int] f = split_string(v, ":");
-			if(count(f) < 2 || f[1].to_int() <= 0) continue;
-			healed += f[0].to_int();
-			rounds += f[1].to_int();
-			fights += 1;
-		}
-		return fights >= 3 ? healed.to_float() / rounds : -1;
+		string[int] f = split_string(v, ":");
+		if(count(f) < 2 || f[1].to_int() <= 0) continue;
+		healed += f[0].to_int();
+		rounds += f[1].to_int();
+		fights += 1;
 	}
-	return -1;
+	return fights >= 3 ? healed.to_float() / rounds : -1;
 }
 
 // How many rounds we hit a monster in, in an average fight there: the zone's record (autokol_oneHitResults) once it has

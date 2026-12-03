@@ -108,11 +108,6 @@ void hatchNewFamiliars()
 // The bone pet: while it's being collected (a fork side quest), each of the 100 dusty bone parts (items 1800-1899,
 // from piles of dusty animal bones) is needed once; duplicates are excess. Once the Misshapen Animal Skeleton is ours,
 // every part is excess.
-boolean wantBonePet()
-{
-	return !have_familiar($familiar[Misshapen Animal Skeleton]) && item_amount($item[misshapen animal skeleton]) == 0;
-}
-
 boolean isBonePart(item it)
 {
 	return it.to_int() >= 1799 && it.to_int() <= 1899;		// 1799 is the assembled dusty animal skull
@@ -1044,12 +1039,6 @@ void loadNcRewards()
 	}
 }
 
-// The tests autokol's fallback uses (autokol_zoneOk), so a zone chosen here is one the fallback will actually go to.
-boolean farmableZone(location loc)
-{
-	return autokol_zoneOk(loc);
-}
-
 // The zone where a turn is likeliest to give the part: a monster's drop, or a non-combat's reward (the zone's
 // non-combat rate, split evenly between the choices it gives directly). A non-combat option that gave nothing today (the
 // fork's _auto_ncPickSpent, such as a once-a-day reward already taken) doesn't count.
@@ -1066,7 +1055,7 @@ void autokol_buildDropTable(float itemBonus)
 	clear(autokol_dropChanceOf);
 	foreach loc in $locations[]
 	{
-		if(!farmableZone(loc)) continue;
+		if(!autokol_zoneOk(loc)) continue;		// the fallback's own test, so a zone chosen here is one it will go to
 		float[item] here;
 		foreach mob, rate in appearance_rates(loc, false)
 		{
@@ -1097,7 +1086,7 @@ location bestDropZone(item part, float itemBonus)
 		foreach i, s in split_string(get_property("_auto_ncPickSpent"), ",") spent[s] = true;
 		foreach i, r in autokol_ncRewards[part]
 		{
-			if(spent contains (r.choice + ":" + r.option) || !farmableZone(r.loc)) continue;
+			if(spent contains (r.choice + ":" + r.option) || !autokol_zoneOk(r.loc)) continue;
 			float chance = appearance_rates(r.loc, false)[$monster[none]] / 100.0 / r.roots;
 			if(chance > bestChance)
 			{
@@ -1569,7 +1558,7 @@ boolean upgradePass(boolean act)
 	// when nothing could be made or bought. Then of the gear whose route farms, the one that gives most of what the needs
 	// ask a farm turn is farmed ahead of the quests (auto_farmFirst, as a dwelling's part).
 	string holes = "";
-	foreach key, v in autokol_lifeMap("autokol_zoneNeedTerms", "autokol_zoneNeeds", ":", false)
+	foreach key, v in autokol_lifeMap("autokol_zoneNeedTerms")
 	{
 		holes += (holes == "" ? "" : ",") + v.substring(v.index_of("@") + 1).replace_string(";", ",");
 	}
