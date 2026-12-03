@@ -143,55 +143,60 @@ boolean autokol_inTower()
 	return status >= 0 && status < 9999;
 }
 
+// A task skipped this turn, said once per key (the reason and the figures it turns on).
+boolean autokol_skipTask(string task, string key, string why)
+{
+	string logged = get_property("_autokol_skipLogged");
+	if(!contains_text("," + logged + ",", "," + task + "@" + key + ","))
+	{
+		set_property("_autokol_skipLogged", logged + (logged == "" ? "" : ",") + task + "@" + key);
+		print("autokol: skipping " + task + " for now: it last went to " + why, "blue");
+	}
+	return false;
+}
+
 boolean autokol_taskAllowed(string task)
 {
 	if(autokol_inTower()) return true;
 	location loc = autokol_taskZone(task);
 	if(loc != $location[none] && !autokol_canHurtGhosts(loc))
 	{
-		string logged = get_property("_autokol_skipLogged");
-		string key = task + "@ghosts" + my_turncount();
-		if(!contains_text("," + logged + ",", "," + key + ","))
-		{
-			set_property("_autokol_skipLogged", logged + (logged == "" ? "" : ",") + key);
-			print("autokol: skipping " + task + " for now: it last went to " + loc + ", whose ghosts autoscend won't face"
-				+ " without a spell or 10 elemental damage, and our gear doesn't reach that yet.", "blue");
-		}
-		return false;
+		return autokol_skipTask(task, "ghosts" + my_turncount(), loc + ", whose ghosts autoscend won't face"
+			+ " without a spell or 10 elemental damage, and our gear doesn't reach that yet.");
 	}
 	if(loc != $location[none] && autokol_statsTooLowFor(loc))
 	{
-		string logged = get_property("_autokol_skipLogged");
-		string key = task + "@stat" + autokol_gateStatNow() + "/" + autokol_statNeededFor(loc);
-		if(!contains_text("," + logged + ",", "," + key + ","))
-		{
-			set_property("_autokol_skipLogged", logged + (logged == "" ? "" : ",") + key);
-			print("autokol: skipping " + task + " for now: it last went to " + loc + ", which wants "
-				+ autokol_statNeededFor(loc) + " " + my_primestat() + " and we have " + autokol_gateStatNow() + " without buffs.", "blue");
-		}
-		return false;
+		return autokol_skipTask(task, "stat" + autokol_gateStatNow() + "/" + autokol_statNeededFor(loc), loc + ", which wants "
+			+ autokol_statNeededFor(loc) + " " + my_primestat() + " and we have " + autokol_gateStatNow() + " without buffs.");
 	}
 	if(!autokol_cantHitIn(loc)) return true;
-	string logged = get_property("_autokol_skipLogged");
-	string key = task + "@" + autokol_gateHitStat();
-	if(!contains_text("," + logged + ",", "," + key + ","))
-	{
-		set_property("_autokol_skipLogged", logged + (logged == "" ? "" : ",") + key);
-		print("autokol: skipping " + task + " for now: it last went to " + loc + ", where we need a hit stat of "
-			+ autokol_hitFloor(loc) + " and have " + autokol_gateHitStat() + " without buffs.", "blue");
-	}
-	return false;
+	return autokol_skipTask(task, autokol_gateHitStat().to_string(), loc + ", where we need a hit stat of "
+		+ autokol_hitFloor(loc) + " and have " + autokol_gateHitStat() + " without buffs.");
 }
 
 // ---- From the grimwiz fork of autoscend, so autokol runs on vanilla (user, 2026-11-22) ----
 // Under autokol_ names, so they don't clash with the fork's own when autokol runs there.
 
-// A lost fight: autoscend records the death (auto_beatenUpLocations) and autokol raises the zone's floor.
+// Trouble in a zone bumps its gate: its ML is cut while it has any (autokol_cutZoneMl), else its stat floor goes up
+// (autokol_raiseStatFloor). death and restSet say which of the zone's counts an ML cut takes.
+void autokol_bumpGate(location loc, string why, int seen, boolean death, boolean restSet)
+{
+	if(!autokol_cutZoneMl(loc, why, death, restSet)) autokol_raiseStatFloor(loc, why, seen);
+}
+
+// The same abort at the same turn isn't worked around twice: true the first time a key is seen.
+boolean autokol_firstAbort(string key)
+{
+	if(get_property("_autokol_lastAbort") == key) return false;
+	set_property("_autokol_lastAbort", key);
+	return true;
+}
+
+// A lost fight: autoscend records the death (auto_beatenUpLocations) and autokol bumps the zone's gate.
 void autokol_noteLostFight(location loc, string result, int seen)
 {
 	if(loc == $location[none] || result != "lost") return;
-	if(autokol_cutZoneMl(loc, "we lost a fight there", true, false)) return;
-	autokol_raiseStatFloor(loc, "we lost a fight there", seen);
+	autokol_bumpGate(loc, "we lost a fight there", seen, true, false);
 }
 
 // Single-hit kill zones (user, 2026-11-22: "if a zone is very easy, you can prioritise regen safely", very easy being a
@@ -300,7 +305,7 @@ void autokol_dropIdleHp(location loc)
 	string dropped = "";
 	foreach i, raw in split_string(get_property("auto_maximize_current"), ",")
 	{
-		string term = create_matcher("^\\s+|\\s+$", raw).replace_all("");
+		string term = trim(raw);
 		if(term == "") continue;
 		if(create_matcher("^[0-9.]*\\s*hp(\\s+-?[0-9.]+\\s*(max|min))?$", term.to_lower_case()).find())
 		{
@@ -508,11 +513,7 @@ void autokol_noteRests(location loc, int rests, int seen)
 	if(loc == $location[none] || rests <= 0) return;
 	int before = autokol_zoneRests(loc);
 	autokol_setRec("autokol_zoneRestCounts", loc.to_string(), to_string(before + rests));
-	if((before + rests) / 5 > before / 5
-		&& !autokol_cutZoneMl(loc, (before + rests) + " rests for HP charged to it", false, true))
-	{
-		autokol_raiseStatFloor(loc, (before + rests) + " rests for HP charged to it", seen);
-	}
+	if((before + rests) / 5 > before / 5) autokol_bumpGate(loc, (before + rests) + " rests for HP charged to it", seen, false, true);
 }
 
 // A gate that acts as a gate (user, 2026-11-22): whatever triggers it (a lost fight, a no-damage fight, 5 rests for HP,
@@ -530,16 +531,22 @@ int autokol_zoneStatFloor(location loc)
 // on 2026-11-24 never got above 321, so the desert and the pyramid after it waited all day). The gate stat is the main
 // stat less what active effects add, flat and as a percent of the base stat (Beaten Up's loss is added back the same
 // way); gear, passive skills and the familiar stay in.
-int autokol_effectStatBonus(stat s)
+// What active effects add to a stat: all of them, or (gainsOnly) just those that raise it, the buffs without the losses a
+// fight leaves.
+int autokol_effectStat(stat s, boolean gainsOnly)
 {
-	float flat = 0;
-	float pct = 0;
+	float sum = 0;
 	foreach e in my_effects()
 	{
-		flat += numeric_modifier(e, s.to_string());
-		pct += numeric_modifier(e, s.to_string() + " Percent");
+		float v = numeric_modifier(e, s.to_string()) + my_basestat(s) * numeric_modifier(e, s.to_string() + " Percent") / 100;
+		if(v > 0 || !gainsOnly) sum += v;
 	}
-	return round(flat + my_basestat(s) * pct / 100);
+	return round(sum);
+}
+
+int autokol_effectStatBonus(stat s)
+{
+	return autokol_effectStat(s, false);
 }
 
 int autokol_effectStatBonus()
@@ -585,18 +592,6 @@ void autokol_setStatFloor(location loc, int floor, string why, string how)
 	print("autokol: " + why + ", so " + loc + " now wants " + floor + " " + my_primestat() + " (" + how + ").", "red");
 }
 
-// What active effects add to a stat, counting only those that raise it: the buffs, not the losses a fight leaves.
-int autokol_effectStatGain(stat s)
-{
-	float gain = 0;
-	foreach e in my_effects()
-	{
-		float v = numeric_modifier(e, s.to_string()) + my_basestat(s) * numeric_modifier(e, s.to_string() + " Percent") / 100;
-		if(v > 0) gain += v;
-	}
-	return round(gain);
-}
-
 // A bump raises the floor to one over our stat without buffs (user, 2026-11-22), and never more than 5 over what the
 // zone wanted before (autokol_statNeededFor) (user, 2026-11-28: "leaping up by 52 stat points is unreasonable", "cap
 // gate increase at 3 points", "the raise by 3 means 3 more than it was, irrelevant to stats", "change 3 to 5"). seen, autoscend's figure from before the fight,
@@ -608,7 +603,7 @@ int autokol_effectStatGain(stat s)
 void autokol_raiseStatFloor(location loc, string why, int seen)
 {
 	int ours = max(autokol_gateStatNow(), get_property("_autokol_gateStat").to_int());
-	int seenGear = seen > 0 ? seen - autokol_effectStatGain(my_primestat()) : 0;
+	int seenGear = seen > 0 ? seen - autokol_effectStat(my_primestat(), true) : 0;
 	int floor = min(max(seenGear, ours) + 1, autokol_statNeededFor(loc) + 5);
 	autokol_setStatFloor(loc, floor, why, "one over ours, without buffs");
 }
@@ -1180,6 +1175,17 @@ void autokol_noteNeedProgress(string task, boolean spent, boolean result)
 	if(changed) autokol_saveLifeMap("autokol_zoneNeedTerms", needs);
 }
 
+// Every zone's need in force, as one list of terms (autokol_zoneNeedTerms holds "<task>@<terms with ; for ,>" a zone).
+string autokol_needTerms()
+{
+	string terms = "";
+	foreach key, v in autokol_lifeMap("autokol_zoneNeedTerms")
+	{
+		terms += (terms == "" ? "" : ",") + v.substring(v.index_of("@") + 1).replace_string(";", ",");
+	}
+	return terms;
+}
+
 // autoscend's baseline statement with the needs added, kept up to date each turn. The player's own baseline (or "" for
 // autoscend's default) is kept in autokol_baselineUser and put back when there are no needs.
 void autokol_applyNeeds()
@@ -1188,11 +1194,7 @@ void autokol_applyNeeds()
 	string cur = get_property("auto_maximize_baseline");
 	if(cur != set) set_property("autokol_baselineUser", cur);
 	string user = get_property("autokol_baselineUser");
-	string extras = "";
-	foreach key, v in autokol_lifeMap("autokol_zoneNeedTerms")
-	{
-		extras += (extras == "" ? "" : ",") + v.substring(v.index_of("@") + 1).replace_string(";", ",");
-	}
+	string extras = autokol_needTerms();
 	if(extras == "" || user.to_lower_case() == "disabled" || autokol_inTower())
 	{
 		if(set != "" && cur == set) set_property("auto_maximize_baseline", user);
@@ -1218,9 +1220,7 @@ boolean autokol_noteAbortedTurn()
 	string task = get_property("_autokol_currentTask");
 	remove_property("_autokol_currentTask");
 	if(loc == $location[none] || !is_ghost_in_zone(loc)) return false;
-	string key = my_turncount() + "@" + loc;
-	if(get_property("_autokol_lastAbort") == key) return false;
-	set_property("_autokol_lastAbort", key);
+	if(!autokol_firstAbort(my_turncount() + "@" + loc)) return false;
 	if(task != "") autokol_noteTaskZone(task, loc);
 	autokol_raiseStatFloor(loc, "autoscend stopped before going into " + loc + " because we can't hurt its ghosts", 0);
 	if(task != "") autokol_addNeed(loc, task, autokol_ghostTerms(loc), "we can't hurt the ghosts in " + loc);
@@ -1291,9 +1291,7 @@ boolean autokol_noteQuestTurnCap()
 			+ "), and no quest has moved for " + since + " turns, so it's stuck.", "blue");
 		return false;
 	}
-	string key = my_turncount() + "@" + loc + "@turncap";
-	if(get_property("_autokol_lastAbort") == key) return false;
-	set_property("_autokol_lastAbort", key);
+	if(!autokol_firstAbort(my_turncount() + "@" + loc + "@turncap")) return false;
 	print("autokol: autoscend stopped for too many turns in " + loc + " (" + loc.turns_spent + "), but a quest moved "
 		+ (since == 0 ? "this turn" : since + " turns ago") + ", so it plays on.", "blue");
 	return true;

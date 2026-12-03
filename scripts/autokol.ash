@@ -359,15 +359,10 @@ boolean autokol_noteGaveUpFight()
 	string task = get_property("_autokol_currentTask");
 	if(loc == $location[none] || !fightOpen()) return false;
 	if(!autokol_thisTurnLog().contains_text("Uh oh, I'm having trouble in combat.")) return false;
-	string key = my_turncount() + "@" + loc + "@gaveup";
-	if(get_property("_autokol_lastAbort") == key) return false;
-	set_property("_autokol_lastAbort", key);
+	if(!autokol_firstAbort(my_turncount() + "@" + loc + "@gaveup")) return false;
 	remove_property("_autokol_currentTask");
 	if(task != "") autokol_noteTaskZone(task, loc);
-	if(!autokol_cutZoneMl(loc, "autoscend gave up a fight there (\"Could not handle monster\"), which counts as a loss", true, false))
-	{
-		autokol_raiseStatFloor(loc, "autoscend gave up a fight there (\"Could not handle monster\"), which counts as a loss", 0);
-	}
+	autokol_bumpGate(loc, "autoscend gave up a fight there (\"Could not handle monster\"), which counts as a loss", 0, true, false);
 	return true;
 }
 
@@ -381,9 +376,7 @@ boolean autokol_noteGaveUpFreeFight()
 {
 	if(!fightOpen()) return false;
 	if(!autokol_thisTurnLog().contains_text("Uh oh, I'm having trouble in combat.")) return false;
-	string key = my_turncount() + "@" + get_property("lastEncounter") + "@freefight";
-	if(get_property("_autokol_lastAbort") == key) return false;
-	set_property("_autokol_lastAbort", key);
+	if(!autokol_firstAbort(my_turncount() + "@" + get_property("lastEncounter") + "@freefight")) return false;
 	print("autokol: autoscend gave up a fight with no zone (" + get_property("lastEncounter") + "), so autokol finishes it, pass or fail, and plays on.", "blue");
 	return true;
 }
@@ -397,9 +390,7 @@ boolean autokol_noteGaveUpFreeFight()
 boolean autokol_noteRestoreFailure()
 {
 	if(!autokol_thisTurnLog().contains_text("Aborting due to restore failure")) return false;
-	string key = my_turncount() + "@restore";
-	if(get_property("_autokol_lastAbort") == key) return false;
-	set_property("_autokol_lastAbort", key);
+	if(!autokol_firstAbort(my_turncount() + "@restore")) return false;
 	remove_property("_autokol_currentTask");
 	set_property("_autokol_hpFarmToFull", true);
 	print("autokol: autoscend found no restore it would use at " + my_hp() + "/" + my_maxhp() + " HP, so autokol farms HP until we're full.", "blue");
@@ -416,9 +407,7 @@ boolean autokol_noteRestoreFailure()
 boolean autokol_noteAmnesia()
 {
 	if(have_effect($effect[Temporary Amnesia]) == 0) return false;
-	string key = my_turncount() + "@amnesia";
-	if(get_property("_autokol_lastAbort") == key) return false;
-	set_property("_autokol_lastAbort", key);
+	if(!autokol_firstAbort(my_turncount() + "@amnesia")) return false;
 	remove_property("_autokol_currentTask");
 	item sgeea = $item[soft green echo eyedrop antidote];
 	if(item_amount(sgeea) == 0 && storage_amount(sgeea) > 0 && (can_interact() || pulls_remaining() > 0)) take_storage(1, sgeea);

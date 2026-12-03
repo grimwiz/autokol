@@ -584,11 +584,6 @@ autokol_plan planCraft(item it)
 }
 
 
-string trimSpaces(string s)
-{
-	return create_matcher("^\\s+|\\s+$", s).replace_all("");
-}
-
 // The cap a statement puts on a modifier ("4.0ml 94max": Monster Level counts up to 94 in all), by modifier name, as
 // statementWeights last read them.
 float[string] autokol_caps;
@@ -610,7 +605,7 @@ float[string] statementWeights(string stmt)
 		"mp regen": "MP Regen Min", "hp regen": "HP Regen Min"};
 	foreach i, raw in split_string(stmt, ",")
 	{
-		string tok = trimSpaces(raw.to_lower_case());
+		string tok = trim(raw.to_lower_case());
 		if(tok == "" || tok.starts_with("+") || tok == "-tie" || tok == "effective" || tok.contains_text("equip")) continue;
 		autokol_term t = autokol_parseTerm(tok);
 		if(!t.ok) continue;
@@ -1557,11 +1552,7 @@ boolean upgradePass(boolean act)
 	// hole"): a need is in force (a quest check refused us, or a provider was left short) and this listing pass runs only
 	// when nothing could be made or bought. Then of the gear whose route farms, the one that gives most of what the needs
 	// ask a farm turn is farmed ahead of the quests (auto_farmFirst, as a dwelling's part).
-	string holes = "";
-	foreach key, v in autokol_lifeMap("autokol_zoneNeedTerms")
-	{
-		holes += (holes == "" ? "" : ",") + v.substring(v.index_of("@") + 1).replace_string(";", ",");
-	}
+	string holes = autokol_needTerms();
 	if(!act && !farmSet && holes != "")
 	{
 		foreach i, it in order
