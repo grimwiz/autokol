@@ -847,11 +847,13 @@ float autokol_bestRate;
 skill autokol_skillPick;
 float autokol_skillPickGain;
 
+int autokol_budgetFor(float gain);
+
 boolean autokol_skillFirst(float gain, int cost)
 {
 	if(autokol_skillPick == $skill[none] || cost <= 0) return false;
 	int price = autokol_skillPick.traincost;
-	return autokol_skillPickGain / price > gain / cost && price <= autokol_budget * (autokol_skillPickGain > 200.0 ? 75 : (autokol_skillPickGain > 100.0 ? 50 : 25)) / 100;
+	return autokol_skillPickGain / price > gain / cost && price <= autokol_budgetFor(autokol_skillPickGain);
 }
 
 void autokol_noteWaiting(float gain, int cost)
@@ -1157,8 +1159,9 @@ string autokol_kitTerms()
 // things that autoscend wont wear that is an awful bug as it burns meat/turns acquiring and burns a valuable pull").
 // autoscend's maximizer, with this turn's statement (autokol_wearStatement) and everything it can make, buy or pull now,
 // is asked once a pass which items it would equip. An upgrade it could get now but doesn't pick is dropped. One it can't
-// get now (parts still to farm, gear a non-combat gives, a store not open yet) can't be asked about this way, so it's
-// judged on autokol's own score (gearScore) until it can.
+// get now (parts still to farm, a drop the mall can't supply us, a store not open yet) can't be asked about this way, so
+// it's judged on autokol's own score (gearScore) until it can. Gear that drops is asked about too, since the getter can
+// buy it (autokol_planGet): from 079e720 until this test it was bought on autokol's score alone.
 boolean[item] autokol_wouldWear;
 
 void autokol_askMaximizer()
@@ -1452,6 +1455,16 @@ string autokol_routeText(autokol_route r)
 
 boolean autokol_farmRoute(autokol_route r, string what, int budget);
 
+// The farm target a route farms (auto_farmZone, auto_farmItem, auto_ncPick), read by the fallback and the choice script;
+// first puts it ahead of the quests (auto_farmFirst, autokol_farmFirstTask).
+void autokol_setFarmTarget(autokol_route r, boolean first)
+{
+	set_property("auto_farmZone", r.zone);
+	set_property("auto_farmItem", r.part);
+	set_property("auto_ncPick", r.pick);
+	if(first) set_property("auto_farmFirst", true);
+}
+
 // Get n of an item for a quest (what names it in the log): had now when the route allows within the budget, else one
 // turn of farming its route's drop, or Meat (autokol_bestZone("meat"), else the fallback) until buying fits. True when it got
 // the item or spent a turn; false when held, or when no way exists (logged).
@@ -1481,9 +1494,7 @@ boolean autokol_farmRoute(autokol_route r, string what, int budget)
 	location zone = r.zone;
 	if(r.how == "farm")
 	{
-		set_property("auto_farmZone", zone);
-		set_property("auto_farmItem", r.part);
-		set_property("auto_ncPick", r.pick);
+		autokol_setFarmTarget(r, false);
 		print("autokol: the " + what + ": " + autokol_routeText(r) + ". " + r.part + " in " + zone + " now.", "blue");
 		return autokol_fallbackAdventure(zone);
 	}
@@ -1531,7 +1542,7 @@ boolean upgradePass(boolean act)
 	}
 	foreach it in farmable
 	{
-		if(gain contains it || !gearCandidate(it)) continue;
+		if(gain contains it || !gearCandidate(it) || !autokol_worthGetting(it)) continue;
 		float g = slotGain(it, w);
 		if(g > 0) gain[it] = g;
 	}
@@ -1573,10 +1584,7 @@ boolean upgradePass(boolean act)
 		if(pick != $item[none])
 		{
 			autokol_route r = route[pick];
-			set_property("auto_farmZone", r.zone);
-			set_property("auto_farmItem", r.part);
-			set_property("auto_ncPick", r.pick);
-			set_property("auto_farmFirst", true);
+			autokol_setFarmTarget(r, true);
 			farmSet = true;
 			print("autokol: nothing to buy or make for what the quests are stuck on (" + holes + "), so farming " + r.part
 				+ " in " + r.zone + (r.part == pick ? "" : " for the " + pick) + " ahead of the quests.", "blue");
@@ -1650,9 +1658,7 @@ boolean upgradePass(boolean act)
 			{
 				// the best-scoring upgrade with something to farm: gear is replaced long before a run ends, so its use is
 				// its score, not the turns left (user, 2026-11-19)
-				set_property("auto_farmZone", r.zone);
-				set_property("auto_farmItem", r.part);
-				set_property("auto_ncPick", r.pick);
+				autokol_setFarmTarget(r, false);
 				farmSet = true;
 				verdict += " (farming it now)";
 				print("autokol: farming " + r.part + " in " + r.zone + (r.pick == "" ? "" : " (non-combat steps " + r.pick + ")")
@@ -1818,10 +1824,7 @@ void planDwelling()
 	}
 	if(farm != $item[none])
 	{
-		set_property("auto_farmZone", farmRoute.zone);
-		set_property("auto_farmItem", farmRoute.part);
-		set_property("auto_ncPick", farmRoute.pick);
-		set_property("auto_farmFirst", true);		// farmed ahead of the quests (autokol_farmFirstTask)
+		autokol_setFarmTarget(farmRoute, true);		// farmed ahead of the quests
 		autokol_farmTaken = true;
 		autokol_dwellingWatch = farmRoute.part.to_int();
 		foreach p in farmRoute.plan.farm
@@ -2055,10 +2058,9 @@ void autokol_buyGuildSkills(float[string] w)
 		skill best = autokol_skillPick;
 		if(best == $skill[none]) return;
 		float bestGain = autokol_skillPickGain;
-		float rate = bestGain / best.traincost;
 		autokol_budget = my_meat();
 		int budget = autokol_budgetFor(bestGain);
-		if(rate < max(autokol_waitingRate, autokol_bestRate) * 0.999)
+		if(autokol_valueHeld(bestGain, best.traincost))
 		{
 			print("autokol: guild skill " + best + " (+" + bestGain.to_int() + " for " + best.traincost + " Meat) waits: a gear"
 				+ " upgrade waiting for Meat is worth more per Meat.", "blue");
