@@ -3559,6 +3559,31 @@ string autokol_palindomeTask(string task)
 	return "autokol_palindomeStew";
 }
 
+// The pyramid on a first ascension (user, 2026-12-03: "Fix autogrim's first ascention in autokol"). On an account's first
+// ascension tomb ratchets don't drop until the Lower Chambers are open (wiki, Tomb rat), yet L11_unlockEd sends us to
+// the Middle Chamber for them: on 2026-12-03 autogrim (no ascensions) spent 46 turns there and won 21 tomb rats, no
+// ratchet, at +47% item. Its wheels come from the Upper Chamber's "A Wheel -- How Fortunate!" (the 3rd and 8th turns
+// there and every 7th after, more often with -combat: wiki, The Upper Chamber). So until 10 wheels and ratchets are held,
+// L11_unlockEd goes to autokol_pyramidWheels; from 10 autoscend's own task turns the wheel. Its tavern and underground
+// reserve checks still come first.
+string autokol_pyramidTask(string task)
+{
+	if(task != "L11_unlockEd" || my_ascensions() > 0) return task;
+	int step = internalQuestStatus("questL11Pyramid");
+	if(step < 0 || step > 3 || get_property("pyramidBombUsed").to_boolean() || isActuallyEd()) return task;
+	if(!get_property("middleChamberUnlock").to_boolean() || internalQuestStatus("questL03Rat") < 2 || auto_reserveUndergroundAdventures()) return task;
+	if(item_amount($item[crumbling wooden wheel]) + item_amount($item[tomb ratchet]) >= 10) return task;
+	return "autokol_pyramidWheels";
+}
+
+boolean autokol_pyramidWheels()
+{
+	auto_log_info("First ascension: tomb ratchets don't drop yet, so wheels from the Upper Chamber (W:"
+		+ item_amount($item[crumbling wooden wheel]) + ").", "blue");
+	providePlusNonCombat(auto_combatModCap(), $location[The Upper Chamber], true);
+	return autoAdv(1, $location[The Upper Chamber]);
+}
+
 // L12_islandWar with autokol's gate on each sidequest and its own Battlefield.
 boolean autokol_wossnameIslandWar()
 {
@@ -3657,6 +3682,7 @@ boolean autokol_processTasks()
 		string run = tower ? task_function : autokol_wossnameTask(task_function);	// the Wossname's war (above)
 		if(run == task_function && !tower) run = autokol_islandTask(run);		// the island by the Old Landfill
 		if(run == task_function && !tower) run = autokol_palindomeTask(run);	// Mr. Alarm's stew, crafted
+		if(run == task_function && !tower) run = autokol_pyramidTask(run);		// wheels on a first ascension
 		if(run == "")
 		{
 			continue;
