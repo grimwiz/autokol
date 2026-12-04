@@ -2637,11 +2637,16 @@ float autokol_lowHpFightCost(location loc, int hp)
 		// an attack doesn't kill what resists it, so the estimate counts only for monsters that don't, unless we have spells
 		float perRound = autokol_bestPerRound(mob);
 		boolean canDamage = perRound > 0 && monster_hp(mob) > 0 && (mob.physical_resistance < 30 || autokol_haveDamageSpell());
+		// out-Moxied by 10 it misses us (as autokol_monstersMiss), so its hit costs nothing (user, 2026-12-04: "A monster
+		// that can't hit does no damage"): autogrim's Meat farm left the Hidden Office Building, about 206 Meat a fight
+		// and 0 HP lost in 15 fights, for the eXtreme Slope at about 60, its attack of 150 against Moxie 163-168 charged
+		// a full hit a fight against our regen (autokol_hpLossOverRegen)
+		boolean missesUs = my_buffedstat($stat[Moxie]) >= monster_attack(mob) + 10;
 		if(oneMeasured || (canDamage && monster_hp(mob) <= perRound))
 		{
-			cost += rate / 100.0 * expected_damage(mob);
+			cost += missesUs ? 0.0 : rate / 100.0 * expected_damage(mob);
 		}
-		else if((autokol_hitsCostNothing(loc, mob) || my_buffedstat($stat[Moxie]) >= monster_attack(mob) + 10)
+		else if((autokol_hitsCostNothing(loc, mob) || missesUs)
 			&& autokol_freeAttackRounds(mob) > 0 && autokol_freeAttackRounds(mob) <= 20)
 		{
 			// a long fight, but a free one: its hits do nothing, or it misses us (out-Moxied by 10, as
