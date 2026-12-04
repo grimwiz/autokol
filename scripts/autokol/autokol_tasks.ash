@@ -1934,12 +1934,14 @@ float autokol_zoneScore(location loc, string goal)
 	return autokol_zoneNone;
 }
 
-location autokol_bestZone(string goal)
+// skip: zones left out, such as one that said "Nothing more to do here today" this run (autokol_play's after-King farm)
+location autokol_bestZone(string goal, boolean[location] skip)
 {
 	location best = $location[none];
 	float bestScore = autokol_zoneNone;
 	foreach loc in autokol_safeFarmZones()
 	{
+		if(skip contains loc) continue;
 		float score = autokol_zoneScore(loc, goal);
 		if(score == autokol_zoneNone) continue;
 		if(score > bestScore || (score == bestScore && loc.to_string() < best.to_string()))
@@ -1949,6 +1951,12 @@ location autokol_bestZone(string goal)
 		}
 	}
 	return best;
+}
+
+location autokol_bestZone(string goal)
+{
+	boolean[location] none;
+	return autokol_bestZone(goal, none);
 }
 
 // The easiest zone, or the Noob Cave if none is open.

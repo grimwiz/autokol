@@ -877,19 +877,25 @@ void autokol_play()
 	// opens (autokol_vmfFarm), else in autokol's own Meat zone.
 	if(inAftercore() && get_property("_autokol_stopAtTurn").to_int() > my_turncount())
 	{
+		boolean[location] closed;	// zones that played no turn ("Nothing more to do here today": McMillicancuddy's Farm, 2026-12-04)
 		while(autokol_betweenTurns())
 		{
-			location zone = autokol_bestZone("meat");
-			if(zone == $location[none]) zone = autokol_fallbackZone();
+			location zone = autokol_bestZone("meat", closed);
+			if(zone == $location[none]) break;
 			if(get_property("_autokol_meatFarmZone") != zone.to_string())
 			{
 				print("autokol: after the King, farming Meat in " + zone + " (about " + round(autokol_zoneMeatPerTurn(zone)) + " a turn).", "blue");
 				set_property("_autokol_meatFarmZone", zone.to_string());
 			}
 			set_property("_autokol_inTurn", true);
-			boolean played = autokol_vmfFarm(zone) || autokol_fallbackAdventure(zone);
+			int before = my_turncount();
+			if(!autokol_vmfFarm(zone)) autokol_fallbackAdventure(zone);
 			set_property("_autokol_inTurn", false);
-			if(!played) break;
+			if(my_turncount() == before)
+			{
+				print("autokol: " + zone + " played no turn, so the next Meat zone.", "blue");
+				closed[zone] = true;
+			}
 		}
 	}
 	if(get_property("_autokol_halt").to_boolean())
