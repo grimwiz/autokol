@@ -877,9 +877,19 @@ void autokol_play()
 	// opens (autokol_vmfFarm), else in autokol's own Meat zone.
 	if(inAftercore() && get_property("_autokol_stopAtTurn").to_int() > my_turncount())
 	{
-		boolean[location] closed;	// zones that played no turn ("Nothing more to do here today": McMillicancuddy's Farm, 2026-12-04)
+		// zones that played no turn with adventures in hand: McMillicancuddy's Farm says "Nothing more to do here today"
+		// once its ducks are used up (2026-12-04), and opens again tomorrow
+		boolean[location] closed;
 		while(autokol_betweenTurns())
 		{
+			// out of adventures with stomach or liver left: autoscend's consumeStuff does nothing after the King, so the
+			// shared aftercore diet, `autosea diet` (user, 2026-12-04: "autogrim should not stop as out of turns or zones as
+			// it has liver"; on 2026-12-04 it stopped at 0 adventures with 14 liver left, after closing 30 zones that had played no turn only for want of adventures)
+			if(my_adventures() == 0)
+			{
+				cli_execute("autosea diet");
+				if(my_adventures() == 0) break;	// nothing left worth eating or drinking: bedtime
+			}
 			location zone = autokol_bestZone("meat", closed);
 			if(zone == $location[none]) break;
 			if(get_property("_autokol_meatFarmZone") != zone.to_string())
