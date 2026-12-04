@@ -46,21 +46,33 @@ string autokol_formUrl(string page, string mention, string fallbackAction, strin
 }
 
 // Our own mall store (user, 2026-12-03: "add mall buying"; KoL wiki, Mall of Loathing: from level 9, 50,000 Meat, not
-// in Ronin or Hardcore). KoLmafia has no command for it, so the store page's own form is sent: the one that names the
-// price. A page without that form is quoted, not guessed at (an empty store we already own reads as none to ownsStore,
-// and its page isn't known here: autokol_ownsStore = true settles that by hand). True when the purchase went through.
+// in Ronin or Hardcore). KoLmafia has no command for it, so the store page's buy form (named buystore) is sent, filled in
+// (user, 2026-12-04: "name it <name>'s autostore. random picture. text is 'stuff i've come across that you might want
+// more than me'"): the store and shopkeeper pictures picked at random from the form's choices, no shopkeeper name. On
+// 2026-12-04 the form was looked for by "50,000", which is outside it, and autogrim's store wasn't bought. A page
+// without the form is quoted, not guessed at (an empty store we already own reads as none to ownsStore, and its page
+// isn't known here: autokol_ownsStore = true settles that by hand). True when the purchase went through.
 boolean buyStore()
 {
 	string page = visit_url("managestore.php");
-	string[string] asIs;
-	string url = autokol_formUrl(page, "50,000", "managestore.php", asIs);
-	if(url == "")
+	matcher form = create_matcher("(?s)<form name=\"?buystore\"?[^>]*>(.*?)</form>", page);
+	if(!form.find())
 	{
 		string text = create_matcher("\\s+", create_matcher("(?s)<script.*?</script>|<[^>]*>", page).replace_all(" ")).replace_all(" ");
-		print("autokol: the mall's store page has no form naming the store's 50,000 Meat, so no store is bought and the Meat stays kept. It says: "
+		print("autokol: the mall's store page has no form to buy a store, so no store is bought and the Meat stays kept. It says: "
 			+ text.substring(0, min(300, length(text))), "red");
 		return false;
 	}
+	int[int] pictures;
+	matcher pic = create_matcher("name=\"?picture\"? value=\"?(\\d+)", form.group(1));
+	while(pic.find()) pictures[count(pictures)] = pic.group(1).to_int();
+	int[int] keepers;
+	matcher opt = create_matcher("<option value=\"?(\\d+)", form.group(1));
+	while(opt.find()) keepers[count(keepers)] = opt.group(1).to_int();
+	string url = "managestore.php?action=buystore&storename=" + url_encode(my_name() + "'s autostore");
+	if(count(pictures) > 0) url += "&picture=" + pictures[count(pictures) > 1 ? random(count(pictures)) : 0];
+	if(count(keepers) > 0) url += "&keeperpicture=" + keepers[count(keepers) > 1 ? random(count(keepers)) : 0];
+	url += "&keepername=&storetext=" + url_encode("stuff i've come across that you might want more than me");
 	int before = my_meat();
 	print("autokol: buying our own mall store (50,000 Meat), a permanent purchase.", "blue");
 	visit_url(url);
