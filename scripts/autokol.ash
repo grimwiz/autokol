@@ -873,6 +873,25 @@ void autokol_play()
 		}
 		consumeStuff();
 	}
+	// After the King, with a turn limit (main): Meat for the turns left of it, through VeracityMeatFarm once its gate
+	// opens (autokol_vmfFarm), else in autokol's own Meat zone.
+	if(inAftercore() && get_property("_autokol_stopAtTurn").to_int() > my_turncount())
+	{
+		while(autokol_betweenTurns())
+		{
+			location zone = autokol_bestZone("meat");
+			if(zone == $location[none]) zone = autokol_fallbackZone();
+			if(get_property("_autokol_meatFarmZone") != zone.to_string())
+			{
+				print("autokol: after the King, farming Meat in " + zone + " (about " + round(autokol_zoneMeatPerTurn(zone)) + " a turn).", "blue");
+				set_property("_autokol_meatFarmZone", zone.to_string());
+			}
+			set_property("_autokol_inTurn", true);
+			boolean played = autokol_vmfFarm(zone) || autokol_fallbackAdventure(zone);
+			set_property("_autokol_inTurn", false);
+			if(!played) break;
+		}
+	}
 	if(get_property("_autokol_halt").to_boolean())
 	{
 		return;
@@ -1133,6 +1152,15 @@ void main(string... input)
 		// and ascended with neither done (auto_bartenderReplaced and auto_shoppingListBought still at 110 in run 111)
 		autokol_emptyStorageWhenFree();
 		autokol_outOfRoninTasks();
+		// a run with a turn limit farms Meat for those turns instead (user, 2026-12-04: "let autokol run for 30 turns, it
+		// will probably meat farm, stats will improve and meat will arrive. the gates will open at some point"; "Add
+		// after-King Meat farming"): it goes on to the turn loop, where autokol_play farms after autoscend's tasks run out
+		if(get_property("autostart_stopAfterTurns").to_int() > 0)
+		{
+			print("autostart: the King is free and this run has a turn limit, so its turns farm Meat (the Nemesis waits for a run without one).", "blue");
+		}
+		else
+		{
 		int nemesis = internalQuestStatus("questG04Nemesis");
 		// one setting for the whole Nemesis, in the run and after the King (user, 2026-12-02: "remove the tatoo check, just
 		// have it gated by variable", "one variable only"): auto_nemesisInRun (autokol_nemesisInRun)
@@ -1141,13 +1169,6 @@ void main(string... input)
 		if(nemesis < 9999 && autokol_nemesisInRun())
 		{
 			autokol_emptyStorageWhenFree();
-			if(get_property("autostart_stopAfterTurns").to_int() > 0)
-			{
-				remove_property("autostart_stopAfterTurns");
-				print("autostart: the King is free and the Nemesis quest is open, but nemesis.ash can't keep to a turn"
-					+ " limit, so it waits for a run without one.", "blue");
-				return;
-			}
 			print("autostart: the King is free, so on to the Nemesis with nemesis.ash.", "blue");
 			cli_execute("call nemesis.ash");
 		}
@@ -1155,6 +1176,7 @@ void main(string... input)
 			+ " done), which autokol doesn't automate yet.", "blue");
 		set_property("_autokol_dayDone", true);
 		return;
+		}
 	}
 	if(bedtimeDone())
 	{

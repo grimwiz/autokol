@@ -1990,6 +1990,8 @@ string autokol_vmfMissing()
 	if(!can_interact()) return "the mall opens";
 	if(!git_exists("Veracity0-meat-farm")) return "VeracityMeatFarm is installed";
 	if(my_adventures() < AUTOKOL_VMF_UNIT) return AUTOKOL_VMF_UNIT + " adventures are left for a block";
+	int stopAt = get_property("_autokol_stopAtTurn").to_int();
+	if(stopAt > 0 && stopAt - my_turncount() < AUTOKOL_VMF_UNIT) return "the run's turn limit leaves a whole block of " + AUTOKOL_VMF_UNIT;
 	familiar meat = get_property("VMF.MeatFamiliar").to_familiar();
 	if(meat != $familiar[none] ? !have_familiar(meat)
 		: !have_familiar($familiar[Trick-or-Treating Tot]) && !have_familiar($familiar[Hobo Monkey]) && !have_familiar($familiar[Leprechaun]))
