@@ -751,6 +751,11 @@ void autokol_begin()
 		visit_url("account.php?am=1&pwd=&action=flag_compactchar&value=0&ajax=0", true);
 	}
 
+	// An account's first ascension (user, 2026-12-04: "Both"): initializeSettings skips when auto_doneInitialize equals
+	// my_ascensions(), and unset it reads as 0, which is also an unascended account's count. So autogrim's first run never
+	// got autoscend's run defaults (55 of 92 unset, auto_hedge among them) and stopped at the Hedge Maze on 2026-12-03.
+	// Marked -1, the first launch initializes as on any later ascension.
+	if(my_ascensions() == 0 && get_property("auto_doneInitialize") == "") set_property("auto_doneInitialize", -1);
 	initializeSettings(); // sets properties (once) for the entire run (all paths).
 	pathDroppedCheck();		//detects path changing. such as due to being dropped. and reinitialize appropriate settings
 
