@@ -89,10 +89,16 @@ boolean buyStore()
 	return true;
 }
 
+// KoL's lowest mall price for an item: 100 Meat or twice its autosell value, whichever is higher (KoL wiki, Mall of
+// Loathing).
+int autokol_mallFloor(item it)
+{
+	return max(100, 2 * autosell_price(it));
+}
+
 // Lists n of an item in our mall store at a price (user, 2026-12-04: "create the function to put items in the mall"),
-// with KoLmafia's put_shop. Never the last one held (user: "Never sell the last item"), and never under KoL's minimum
-// price, 100 Meat or twice the item's autosell value, whichever is higher (KoL wiki, Mall of Loathing). True when the
-// store holds n more of it.
+// with KoLmafia's put_shop. Never the last one held (user: "Never sell the last item"), and never under KoL's lowest
+// price (autokol_mallFloor). True when the store holds n more of it.
 boolean autokol_mallList(item it, int n, int price)
 {
 	if(!ownsStore())
@@ -100,7 +106,7 @@ boolean autokol_mallList(item it, int n, int price)
 		print("autokol: no mall store, so " + it + " isn't listed.", "red");
 		return false;
 	}
-	int lowest = max(100, 2 * autosell_price(it));
+	int lowest = autokol_mallFloor(it);
 	if(price < lowest)
 	{
 		print("autokol: " + price + " Meat is under the mall's lowest price for " + it + " (" + lowest + "), so it isn't listed.", "red");
@@ -118,6 +124,25 @@ boolean autokol_mallList(item it, int n, int price)
 	print("autokol: " + (ok ? "listed " + n + " " + it + " in our store at " + price + " Meat each."
 		: "listing " + n + " " + it + " at " + price + " Meat didn't take (the store holds " + shop_amount(it) + ")."), ok ? "blue" : "red");
 	return ok;
+}
+
+// Sells n of an item (user, 2026-12-04: "list for 95% of the lowest price, and if thats below the minimum then sell"):
+// listed in our store at 95% of the cheapest the mall has it for (mall_price), or autosold when that's under KoL's lowest
+// mall price (autokol_mallFloor), nobody lists it, it can't be traded or we have no store. Never the last one held.
+// True when they were listed or sold.
+boolean autokol_sellOrList(item it, int n)
+{
+	int price = is_tradeable(it) ? floor(max(0, mall_price(it)) * 0.95) : 0;
+	if(ownsStore() && price >= autokol_mallFloor(it)) return autokol_mallList(it, n, price);
+	n = min(n, item_amount(it) - 1);
+	if(n <= 0 || autosell_price(it) <= 0) return false;
+	int before = item_amount(it);
+	autosell(n, it);
+	int sold = before - item_amount(it);
+	string why = !is_tradeable(it) ? "it can't be traded" : !ownsStore() ? "we have no store"
+		: "95% of the mall's cheapest (" + price + ") is under the lowest it can be listed for (" + autokol_mallFloor(it) + ")";
+	print("autokol: autosold " + sold + " " + it + " for " + autosell_price(it) + " each (" + (sold * autosell_price(it)) + "): " + why + ".", "blue");
+	return sold > 0;
 }
 
 void buyPermanent()
