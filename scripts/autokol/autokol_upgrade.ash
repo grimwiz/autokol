@@ -89,6 +89,37 @@ boolean buyStore()
 	return true;
 }
 
+// Lists n of an item in our mall store at a price (user, 2026-12-04: "create the function to put items in the mall"),
+// with KoLmafia's put_shop. Never the last one held (user: "Never sell the last item"), and never under KoL's minimum
+// price, 100 Meat or twice the item's autosell value, whichever is higher (KoL wiki, Mall of Loathing). True when the
+// store holds n more of it.
+boolean autokol_mallList(item it, int n, int price)
+{
+	if(!ownsStore())
+	{
+		print("autokol: no mall store, so " + it + " isn't listed.", "red");
+		return false;
+	}
+	int lowest = max(100, 2 * autosell_price(it));
+	if(price < lowest)
+	{
+		print("autokol: " + price + " Meat is under the mall's lowest price for " + it + " (" + lowest + "), so it isn't listed.", "red");
+		return false;
+	}
+	n = min(n, item_amount(it) - 1);
+	if(n <= 0 || !is_tradeable(it))
+	{
+		print("autokol: " + it + " isn't listed: " + (is_tradeable(it) ? "we'd be left without one" : "it can't be traded") + ".", "red");
+		return false;
+	}
+	int before = shop_amount(it);
+	put_shop(price, 0, n, it);
+	boolean ok = shop_amount(it) >= before + n;
+	print("autokol: " + (ok ? "listed " + n + " " + it + " in our store at " + price + " Meat each."
+		: "listing " + n + " " + it + " at " + price + " Meat didn't take (the store holds " + shop_amount(it) + ")."), ok ? "blue" : "red");
+	return ok;
+}
+
 void buyPermanent()
 {
 	int reserve = 0;
