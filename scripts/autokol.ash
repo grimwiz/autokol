@@ -898,10 +898,12 @@ void autokol_play()
 				set_property("_autokol_meatFarmZone", zone.to_string());
 			}
 			set_property("_autokol_inTurn", true);
-			int before = my_turncount();
-			if(!autokol_vmfFarm(zone)) autokol_fallbackAdventure(zone);
+			// whether an adventure happened, from VMF's turns or autoscend's autoAdv (adv1, or a new encounter or turn),
+			// not my_turncount() before and after: a choice skipped on the Airship ("Hammering the Armory", turn 2319 on
+			// 2026-12-04) used a turn the count hadn't caught up with yet, and the zone was closed for the run
+			boolean played = autokol_vmfFarm(zone) || autokol_fallbackAdventure(zone);
 			set_property("_autokol_inTurn", false);
-			if(my_turncount() == before)
+			if(!played)
 			{
 				print("autokol: " + zone + " played no turn, so the next Meat zone.", "blue");
 				closed[zone] = true;
