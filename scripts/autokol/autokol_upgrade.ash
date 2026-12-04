@@ -1558,6 +1558,7 @@ boolean autokol_farmRoute(autokol_route r, string what, int budget)
 	if(zone == $location[none]) zone = autokol_fallbackZone();
 	print("autokol: the " + what + " costs " + r.meat + " Meat and we can spend " + budget + ", so farming Meat in " + zone
 		+ " until it can be bought.", "blue");
+	if(autokol_vmfFarm(zone)) return true;
 	return autokol_fallbackAdventure(zone);
 }
 

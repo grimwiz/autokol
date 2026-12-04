@@ -1973,6 +1973,108 @@ boolean autokol_farmTargetOpen()
 	return zone != $location[none] && want != $item[none] && available_amount(want) == 0 && autokol_zoneOk(zone);
 }
 
+// ---- VeracityMeatFarm for autokol's Meat turns (user, 2026-12-04: "autokol calls autoscend. calling vmf can be considered
+// similarly, this may beat the homegrown meat farming when the mall is open"; "Whenever the mall is open") ----
+// A Meat-farming turn (short of Meat in the fallback, or Meat until a purchase fits) goes to VMF in blocks of
+// AUTOKOL_VMF_UNIT turns, in the zone autokol picked (its stat gate and hit floor), through autokol_vmf.ash. Gated until
+// VMF's prerequisites are met (user: "gate vmf until the pre-requisites are met"): VMF's settings check aborts the whole
+// day on a missing one, as it turned autogrim's trial down on 2026-12-04 (no Meat or item familiar, no "Meat Drop" or
+// "Item Drop" outfit, no hat for the tea party). The unit is 20 turns (user: "down the rabbit hole suggests a 20 turn
+// unit"): the tea party's DRINK ME and buffs bought once a day should be used up in one unbroken block, since quest turns
+// in between count them down too.
+int AUTOKOL_VMF_UNIT = 20;
+
+// What VMF still lacks, or "" when it can farm.
+string autokol_vmfMissing()
+{
+	if(!can_interact()) return "the mall opens";
+	if(!git_exists("Veracity0-meat-farm")) return "VeracityMeatFarm is installed";
+	if(my_adventures() < AUTOKOL_VMF_UNIT) return AUTOKOL_VMF_UNIT + " adventures are left for a block";
+	familiar meat = get_property("VMF.MeatFamiliar").to_familiar();
+	if(meat != $familiar[none] ? !have_familiar(meat)
+		: !have_familiar($familiar[Trick-or-Treating Tot]) && !have_familiar($familiar[Hobo Monkey]) && !have_familiar($familiar[Leprechaun]))
+	{
+		return "there is a Meat familiar (VMF.MeatFamiliar, else a Trick-or-Treating Tot, Hobo Monkey or Leprechaun)";
+	}
+	familiar drops = get_property("VMF.ItemFamiliar").to_familiar();
+	if(drops != $familiar[none] ? !have_familiar(drops)
+		: !have_familiar($familiar[Trick-or-Treating Tot]) && !have_familiar($familiar[Jumpsuited Hound Dog]) && !have_familiar($familiar[Baby Gravy Fairy]))
+	{
+		return "there is an item familiar (VMF.ItemFamiliar, else a Trick-or-Treating Tot, Jumpsuited Hound Dog or Baby Gravy Fairy)";
+	}
+	boolean[string] outfits;
+	foreach i, o in get_custom_outfits() outfits[o] = true;
+	string[string] wanted;
+	wanted["VMF.DefaultOutfit"] = "Meat Drop";
+	wanted["VMF.ItemDropOutfit"] = "Item Drop";
+	foreach prop, fallback in wanted
+	{
+		string want = get_property(prop) == "" ? fallback : get_property(prop);
+		if(!(outfits contains want)) return "there is a saved outfit named \"" + want + "\" (" + prop + ")";
+	}
+	string buff = get_property("VMF.HatterBuff");
+	if(buff == "" || buff.to_effect() == $effect[Dances with Tweedles])
+	{
+		boolean hat = false;	// the tea party reads a hat's name without its spaces: 22 for Dances with Tweedles
+		foreach it in get_inventory()
+		{
+			if(to_slot(it) == $slot[hat] && can_equip(it) && length(create_matcher("\\s", it.name).replace_all("")) == 22) hat = true;
+		}
+		if(!hat && to_slot(equipped_item($slot[hat])) == $slot[hat] && length(create_matcher("\\s", equipped_item($slot[hat]).name).replace_all("")) == 22) hat = true;
+		if(!hat) return "there is a hat for the tea party's Dances with Tweedles (22 letters), or VMF.HatterBuff is none";
+	}
+	return "";
+}
+
+// One block of VMF farming in zone; false when VMF isn't ready (the turn stays autokol's) or played no turn.
+boolean autokol_vmfFarm(location zone)
+{
+	string missing = autokol_vmfMissing();
+	if(missing != "")
+	{
+		if(get_property("_autokol_vmfWhy") != missing)
+		{
+			print("autokol: Meat farming stays autokol's own until " + missing + ".", "blue");
+			set_property("_autokol_vmfWhy", missing);
+		}
+		return false;
+	}
+	// a call that never came back (VMF aborted, which ends the day's run) isn't repeated today
+	if(get_property("_autokol_vmfInCall").to_boolean())
+	{
+		if(get_property("_autokol_vmfWhy") != "aborted")
+		{
+			print("autokol: VeracityMeatFarm stopped the run earlier today (its reason is in that run's log), so Meat farming stays autokol's own today.", "red");
+			set_property("_autokol_vmfWhy", "aborted");
+		}
+		return false;
+	}
+	set_property("_autokol_vmfInCall", true);
+	if(!get_property("_autokol_vmfPrep").to_boolean())
+	{
+		print("autokol: VeracityMeatFarm's daily setup (nofarm): its buffs, free fights and diet.", "blue");
+		cli_execute("VeracityMeatFarm nofarm");
+		set_property("_autokol_vmfPrep", true);
+	}
+	string oldZone = get_property("VMF.FarmLocation");
+	set_property("VMF.FarmLocation", zone.to_string());
+	int before = total_turns_played();
+	int meat = my_meat();
+	print("autokol: farming Meat with VeracityMeatFarm in " + zone + " for " + AUTOKOL_VMF_UNIT + " turns.", "blue");
+	try
+	{
+		cli_execute("call autokol/autokol_vmf.ash " + AUTOKOL_VMF_UNIT);
+	}
+	finally
+	{
+		set_property("VMF.FarmLocation", oldZone);
+	}
+	remove_property("_autokol_vmfInCall");
+	int turns = total_turns_played() - before;
+	print("autokol: VeracityMeatFarm played " + turns + " turns, Meat " + meat + " to " + my_meat() + ".", "blue");
+	return turns > 0;
+}
+
 // viaAutoscend: try autoscend's own power-levelling (free fights, scaling zones) before autokol's experience zone.
 boolean autokol_fallbackTask(boolean viaAutoscend)
 {
@@ -1999,6 +2101,7 @@ boolean autokol_fallbackTask(boolean viaAutoscend)
 			print("autokol: nothing for the quests and short of Meat (" + my_meat() + " of the "
 				+ get_property("auto_permanentReserve") + " kept for permanent purchases), so farming Meat in " + zone
 				+ " (about " + round(autokol_zoneMeatPerTurn(zone)) + " a turn).", "blue");
+			if(autokol_vmfFarm(zone)) return true;
 			return autokol_fallbackAdventure(zone);
 		}
 	}
