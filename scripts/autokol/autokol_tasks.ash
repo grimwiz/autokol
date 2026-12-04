@@ -197,6 +197,7 @@ void autokol_noteLostFight(location loc, string result, int seen)
 {
 	if(loc == $location[none] || result != "lost") return;
 	autokol_bumpGate(loc, "we lost a fight there", seen, true, false);
+	remove_property("_autokol_farmZones");		// the safe zones and their HP costs, worked out again (autokol_safeFarmZones)
 }
 
 // Single-hit kill zones (user, 2026-11-22: "if a zone is very easy, you can prioritise regen safely", very easy being a
@@ -1786,6 +1787,8 @@ boolean autokol_sideQuestHandIns()
 // zones in favour of a dynamic list"), that pass autokol's stat gate and hit floors. There's no turn limit on them
 // (autokol_fallbackAdventure). If nothing passes, the easiest of them, or the Noob Cave.
 boolean[location] autokol_safeFarmZones();
+float[location] autokol_farmZoneCost;	// each safe zone's HP lost a turn, from its record (autokol_safeFarmZones)
+string autokol_farmZoneRec = "-";		// the record autokol_farmZoneCost was read from
 
 // During an upgrade check (craftAndPlanUpgrades turns autokol_zoneCacheOn on) each zone is asked once, not once per
 // candidate (user, 2026-12-03: "Remove the repeated check"): with 25 candidates autogrim's check made 21 passes over every
@@ -1873,11 +1876,12 @@ boolean autokol_monstersMiss(location loc)
 
 // HP a turn there loses us beyond our HP regen: what its hits cost a turn (autokol_lowHpFightCost) less the gear's
 // regen; above 0, the monsters out-hit the regen.
+// The cost comes from the safe-zone record (autokol_farmZoneCost); our regen is read now, as gear changes it.
 float autokol_hpLossOverRegen(location loc)
 {
-	float cost = autokol_lowHpFightCost(loc, my_maxhp());
-	if(cost < 0) return 999999.0;
-	return cost - (numeric_modifier("HP Regen Min") + numeric_modifier("HP Regen Max")) / 2;
+	boolean[location] safe = autokol_safeFarmZones();
+	if(!(safe contains loc)) return 999999.0;
+	return autokol_farmZoneCost[loc] - (numeric_modifier("HP Regen Min") + numeric_modifier("HP Regen Max")) / 2;
 }
 
 // Our gear's HP regen a turn.
@@ -1906,7 +1910,9 @@ float autokol_hpFarmHp(location loc)
 // by name; none when no zone scores. A zone's score for each goal (autokol_zoneNone leaves it out):
 //   "meat": its Meat a turn (autokol_zoneMeatPerTurn). Monsters there may hit, but for less than our regen (user,
 //     2026-11-26: "farming for meat they can hit but do less than the regen"); only if no zone is like that, the best
-//     of all, so such zones rank over every other.
+//     of all, so such zones rank over every other. autokol_bestZone goes down the zones by Meat and stops at the first
+//     open one under our regen, as every zone below it pays less (user, 2026-12-04: "zones easier then the best zone to
+//     use can be ignores as we wont go to a worse zone").
 //   "hp": the HP a turn gives (autokol_hpFarmHp), not its Meat, and only where we can't be hit (autokol_monstersMiss;
 //     user, 2026-11-28: "separate meat and hp farming, hp farming must be a zone where you cant be hit, meat farming
 //     allows taking some damage"). Never a zone of ghosts (autoscend's is_ghost_in_zone): a draining pet heals by the
@@ -1923,7 +1929,6 @@ float autokol_zoneScore(location loc, string goal)
 		return autokol_zoneOpen(loc) && !autokol_cantHitIn(loc) ? -1.0 * autokol_statNeededFor(loc) : autokol_zoneNone;
 	}
 	if(!autokol_zoneOk(loc)) return autokol_zoneNone;
-	if(goal == "meat") return autokol_zoneMeatPerTurn(loc) + (autokol_hpLossOverRegen(loc) > 0 ? 0.0 : 1000000.0);
 	if(goal == "xp") return autokol_zoneExpScore(loc);
 	if(goal == "hp")
 	{
@@ -1938,6 +1943,25 @@ float autokol_zoneScore(location loc, string goal)
 location autokol_bestZone(string goal, boolean[location] skip)
 {
 	location best = $location[none];
+	if(goal == "meat")
+	{
+		float[location] meat;
+		location[int] order;
+		foreach loc in autokol_safeFarmZones()
+		{
+			if(skip contains loc) continue;
+			meat[loc] = autokol_zoneMeatPerTurn(loc);
+			order[count(order)] = loc;
+		}
+		sort order by -meat[value];
+		foreach i, loc in order
+		{
+			if(!autokol_zoneOk(loc)) continue;
+			if(autokol_hpLossOverRegen(loc) <= 0) return loc;
+			if(best == $location[none]) best = loc;		// none under our regen: the best Meat of all
+		}
+		return best;
+	}
 	float bestScore = autokol_zoneNone;
 	foreach loc in autokol_safeFarmZones()
 	{
@@ -2677,37 +2701,63 @@ float autokol_lowHpFightCost(location loc, int hp)
 // coat you in slime, a debuff that hits harder every fight, anywhere (user, 2026-12-01: "leave farming the slime tube
 // out of the farm zone, as it's got a debuff, the others should be OK"). Whether a zone is safe at our HP now,
 // passes autokol's gates, and pays, is decided when it's used.
-//   _autokol_farmZones = "<turn>:<level>|zone|zone|..."
+// Each zone's HP lost a turn (autokol_lowHpFightCost) is kept with it (autokol_farmZoneCost), so the Meat zone's test of
+// its hits against our regen (autokol_hpLossOverRegen) reads it instead of working it out for every zone every turn
+// (user, 2026-12-04: "if each zone records if its safe then that doesnt need to be recalculated"; autogrim took about
+// 25 seconds a turn re-ranking 63 zones, "it may take more than a day to run a day's turns"). A lost fight rebuilds it
+// (autokol_noteLostFight).
+//   _autokol_farmZones = "<turn>:<level>|zone=cost|zone=cost|..."
 boolean[location] autokol_safeFarmZones()
 {
 	boolean[location] zones;
 	string stamp = my_turncount() + ":" + my_level();
-	string[int] cached = split_string(get_property("_autokol_farmZones"), "\\|");
+	string rec = get_property("_autokol_farmZones");
+	string[int] cached = split_string(rec, "\\|");
 	string[int] at = split_string(cached[0], ":");
-	if(count(at) == 2 && at[1].to_int() == my_level() && my_turncount() - at[0].to_int() < 10)
+	string was = "";
+	boolean costed = true;		// a record from before the costs were kept is rebuilt
+	foreach i, entry in cached
 	{
-		foreach i, name in cached
+		if(i == 0 || entry == "") continue;
+		int eq = last_index_of(entry, "=");
+		if(eq < 0) costed = false;
+		was += (eq < 0 ? entry : substring(entry, 0, eq)) + "|";
+	}
+	if(costed && count(at) == 2 && at[1].to_int() == my_level() && my_turncount() - at[0].to_int() < 10)
+	{
+		if(rec != autokol_farmZoneRec)
 		{
-			if(i > 0 && name != "") zones[name.to_location()] = true;
+			clear(autokol_farmZoneCost);
+			foreach i, entry in cached
+			{
+				int eq = last_index_of(entry, "=");
+				if(i > 0 && eq > 0) autokol_farmZoneCost[substring(entry, 0, eq).to_location()] = substring(entry, eq + 1).to_float();
+			}
+			autokol_farmZoneRec = rec;
 		}
+		foreach loc in autokol_farmZoneCost zones[loc] = true;
 		return zones;
 	}
 	string out = stamp + "|";
+	string names = "";
+	clear(autokol_farmZoneCost);
 	boolean noClan = get_property("autokol_excludeClanDungeons").to_boolean();
 	foreach loc in $locations[]
 	{
 		if(!can_adventure(loc) || loc == $location[The Slime Tube]
 			|| (noClan && (loc.zone == "Clan Basement" || loc.parent == "Clan Basement"))) continue;
-		if(autokol_lowHpFightCost(loc, my_maxhp()) < 0) continue;
+		float cost = autokol_lowHpFightCost(loc, my_maxhp());
+		if(cost < 0) continue;
 		zones[loc] = true;
-		out += loc + "|";
+		autokol_farmZoneCost[loc] = cost;
+		out += loc + "=" + cost + "|";
+		names += loc + "|";
 	}
 	set_property("_autokol_farmZones", out);
-	string was = "";
-	foreach i, name in cached if(i > 0 && name != "") was += name + "|";
-	if(was != out.substring(length(stamp) + 1))
+	autokol_farmZoneRec = out;
+	if(was != names)
 	{
-		print("autokol: zones we can farm with impunity at full HP: " + (count(zones) == 0 ? "none" : out.substring(length(stamp) + 1)), "blue");
+		print("autokol: zones we can farm with impunity at full HP: " + (count(zones) == 0 ? "none" : names), "blue");
 	}
 	return zones;
 }
