@@ -1136,7 +1136,9 @@ void main(string... input)
 		int nemesis = internalQuestStatus("questG04Nemesis");
 		// one setting for the whole Nemesis, in the run and after the King (user, 2026-12-02: "remove the tatoo check, just
 		// have it gated by variable", "one variable only"): auto_nemesisInRun (autokol_nemesisInRun)
-		if(nemesis >= 0 && nemesis < 9999 && autokol_nemesisInRun())
+		// an unstarted quest too (user, 2026-12-04, autogrim freed the King with the setting turned on too late for the in-run
+		// task to start it): nemesis.ash begins at the Legendary Epic Weapon itself
+		if(nemesis < 9999 && autokol_nemesisInRun())
 		{
 			autokol_emptyStorageWhenFree();
 			if(get_property("autostart_stopAfterTurns").to_int() > 0)
