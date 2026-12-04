@@ -629,6 +629,27 @@ boolean autokol_betweenTurns()
 // is the choice script. Keep it in step with autoscend's.
 void autokol_begin()
 {
+	// The tower's mirror can't be broken on a first ascension (wiki, The Mirror in the Tower has the View that is True),
+	// and autoscend breaks it unless auto_confidence is set, so autogrim stood at it with the choice unanswered on
+	// 2026-12-04. While an account has never ascended, gaze (user, 2026-12-04: "set auto confidence in autokol"); after,
+	// the setting goes back, since breaking is free then. It comes first: a mirror choice left open is answered from
+	// choiceAdventure1015 by the first page this function loads (on 2026-12-04 the stored 2 aborted the day there, "Choice
+	// option 1015/2 is not available"), so that is set to gaze too.
+	if(my_ascensions() == 0)
+	{
+		if(!get_property("auto_confidence").to_boolean())
+		{
+			set_property("auto_confidence", true);
+			set_property("autokol_confidenceSet", true);
+		}
+		set_property("choiceAdventure1015", 1);
+	}
+	else if(get_property("autokol_confidenceSet").to_boolean())
+	{
+		set_property("auto_confidence", false);
+		remove_property("autokol_confidenceSet");
+	}
+
 	auto_settings();
 
 	if(get_auto_attack() != 0)
@@ -756,20 +777,6 @@ void autokol_begin()
 	// got autoscend's run defaults (55 of 92 unset, auto_hedge among them) and stopped at the Hedge Maze on 2026-12-03.
 	// Marked -1, the first launch initializes as on any later ascension.
 	if(my_ascensions() == 0 && get_property("auto_doneInitialize") == "") set_property("auto_doneInitialize", -1);
-	// The tower's mirror can't be broken on a first ascension (wiki, The Mirror in the Tower has the View that is True),
-	// and autoscend breaks it unless auto_confidence is set, so autogrim stood at it with the choice unanswered on
-	// 2026-12-04. While an account has never ascended, gaze (user, 2026-12-04: "set auto confidence in autokol"); after,
-	// the setting goes back, since breaking is free then.
-	if(my_ascensions() == 0 && !get_property("auto_confidence").to_boolean())
-	{
-		set_property("auto_confidence", true);
-		set_property("autokol_confidenceSet", true);
-	}
-	else if(my_ascensions() > 0 && get_property("autokol_confidenceSet").to_boolean())
-	{
-		set_property("auto_confidence", false);
-		remove_property("autokol_confidenceSet");
-	}
 	initializeSettings(); // sets properties (once) for the entire run (all paths).
 	pathDroppedCheck();		//detects path changing. such as due to being dropped. and reinitialize appropriate settings
 
