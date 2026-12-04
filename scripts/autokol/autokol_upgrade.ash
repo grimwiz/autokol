@@ -132,7 +132,8 @@ boolean autokol_mallList(item it, int n, int price)
 // True when they were listed or sold.
 boolean autokol_sellOrList(item it, int n)
 {
-	int price = is_tradeable(it) ? floor(max(0, mall_price(it)) * 0.95) : 0;
+	// one we already list joins our listing at its price, so our own listing isn't undercut by 5% at each drop
+	int price = shop_amount(it) > 0 ? shop_price(it) : is_tradeable(it) ? floor(max(0, mall_price(it)) * 0.95) : 0;
 	if(ownsStore() && price >= autokol_mallFloor(it)) return autokol_mallList(it, n, price);
 	n = min(n, item_amount(it) - 1);
 	if(n <= 0 || autosell_price(it) <= 0) return false;
@@ -446,7 +447,8 @@ void sellDrops(int[item] dropped)
 	if(sellOnlyDue) autokol_sellSellOnly(named, keepList, useful);
 	if(count(dropped) == 0) return;
 	// Listing needs our own store (level 9, 50,000 Meat on the wiki). Until it's bought, mall items stay queued: kept in
-	// inventory, never autosold.
+	// inventory, never autosold. With one, they go through autokol_sellOrList (user, 2026-12-04: "Selldrops can use this
+	// function"): listed at 95% of the mall's cheapest, or autosold when that's under the lowest listing price.
 	boolean ownsStore = ownsStore();
 	set_property("auto_mallSelling", ownsStore);		// the fork values zone drops at mall prices only with a store
 	int mallTotal = 0;
@@ -473,14 +475,12 @@ void sellDrops(int[item] dropped)
 		int mall = is_tradeable(it) ? historical_price(it) : 0;
 		if(mall > 100 && mall >= 2 * sell)
 		{
-			if(!ownsStore)
+			if(ownsStore)
 			{
-				print("autokol: queued for the mall (no store yet): " + spare + " " + it + " at about " + mall + " each (" + (spare * mall) + "), keeping " + keep + ".", "blue");
+				autokol_sellOrList(it, spare);
+				continue;
 			}
-			else
-			{
-				print("autokol: would mall (listing not automated yet) " + spare + " " + it + " at about " + mall + " each (" + (spare * mall) + "), keeping " + keep + ".", "blue");
-			}
+			print("autokol: queued for the mall (no store yet): " + spare + " " + it + " at about " + mall + " each (" + (spare * mall) + "), keeping " + keep + ".", "blue");
 			mallTotal += spare * mall;
 		}
 		else if(sell > 0)
@@ -494,7 +494,7 @@ void sellDrops(int[item] dropped)
 	}
 	if(autoTotal > 0 || mallTotal > 0)
 	{
-		print("autokol: " + autoTotal + " Meat autosold; " + mallTotal + " Meat for the mall" + (ownsStore ? " (listing isn't automated yet)" : ", queued until we have a store") + ".", "blue");
+		print("autokol: " + autoTotal + " Meat autosold; " + mallTotal + " Meat for the mall, queued until we have a store.", "blue");
 	}
 }
 
