@@ -48,8 +48,9 @@ string autokol_formUrl(string page, string mention, string fallbackAction, strin
 // Our own mall store (user, 2026-12-03: "add mall buying"; KoL wiki, Mall of Loathing: from level 9, 50,000 Meat, not
 // in Ronin or Hardcore). KoLmafia has no command for it, so the store page's buy form (named buystore) is sent, filled in
 // (user, 2026-12-04: "name it <name>'s autostore. random picture. text is 'stuff i've come across that you might want
-// more than me'"): the store and shopkeeper pictures picked at random from the form's choices, no shopkeeper name. On
-// 2026-12-04 the form was looked for by "50,000", which is outside it, and autogrim's store wasn't bought. A page
+// more than me'", "<name>'s clerk"): the store and shopkeeper pictures picked at random from the form's choices. KoL
+// wants every field ("All fields must be filled in."). On 2026-12-04 the form was looked for by "50,000", which is
+// outside it, and autogrim's store wasn't bought. A page
 // without the form is quoted, not guessed at (an empty store we already own reads as none to ownsStore, and its page
 // isn't known here: autokol_ownsStore = true settles that by hand). True when the purchase went through.
 boolean buyStore()
@@ -72,13 +73,16 @@ boolean buyStore()
 	string url = "managestore.php?action=buystore&storename=" + url_encode(my_name() + "'s autostore");
 	if(count(pictures) > 0) url += "&picture=" + pictures[count(pictures) > 1 ? random(count(pictures)) : 0];
 	if(count(keepers) > 0) url += "&keeperpicture=" + keepers[count(keepers) > 1 ? random(count(keepers)) : 0];
-	url += "&keepername=&storetext=" + url_encode("stuff i've come across that you might want more than me");
+	url += "&keepername=" + url_encode(my_name() + "'s clerk")
+		+ "&storetext=" + url_encode("stuff i've come across that you might want more than me") + "&pwd";
 	int before = my_meat();
 	print("autokol: buying our own mall store (50,000 Meat), a permanent purchase.", "blue");
-	visit_url(url);
+	string reply = visit_url(url);
+	cli_execute("refresh status");		// the store page's purchase doesn't update our Meat by itself
 	if(before - my_meat() < 50000)
 	{
-		print("autokol: the store purchase didn't take (" + url.replace_string(my_hash(), "") + "); the 50,000 Meat stays kept.", "red");
+		string said = create_matcher("\\s+", create_matcher("(?s)<script.*?</script>|<style.*?</style>|<[^>]*>", reply).replace_all(" ")).replace_all(" ");
+		print("autokol: the store purchase didn't take; the 50,000 Meat stays kept. KoL said: " + said.substring(0, min(200, length(said))), "red");
 		return false;
 	}
 	set_property("autokol_ownsStore", true);
