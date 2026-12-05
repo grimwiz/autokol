@@ -482,6 +482,14 @@ boolean bedtimeDone()
 	return my_inebriety() > inebriety_limit();
 }
 
+// The day is over: bedtime has run, or no adventures are left and the stomach and liver are full. Read from the
+// character each time, not kept as a mark (user, 2026-12-05: "remove that daydone flag, it can be inferred by turns and
+// stomach and liver - its faulty duplicating something", after a mark set on a misread liver blocked autogrim's day).
+boolean autokol_dayOver()
+{
+	return bedtimeDone() || (my_adventures() == 0 && my_fullness() >= fullness_limit() && my_inebriety() >= inebriety_limit());
+}
+
 // The jobs autoscend doesn't do, once a day.
 void startDay()
 {
@@ -950,7 +958,6 @@ void autokol_play()
 			+ " adventures left and bedtime didn't run, so the day isn't over.", "blue");
 		return;
 	}
-	set_property("_autokol_dayDone", true);
 	print("autostart: autoscend finished its day at turn " + my_turncount() + ".", "blue");
 }
 
@@ -1155,7 +1162,13 @@ void main(string... input)
 		set_property("autostart_stopAfterTurns", turns);
 	}
 	remove_property("_autokol_restart");
-	if(get_property("_autokol_dayDone").to_boolean() || get_property("_autokol_halt").to_boolean())
+	if(autokol_dayOver())
+	{
+		print("autostart: the day is over (" + my_adventures() + " adventures, fullness " + my_fullness() + "/" + fullness_limit()
+			+ ", drunkenness " + my_inebriety() + "/" + inebriety_limit() + ").", "blue");
+		return;
+	}
+	if(get_property("_autokol_halt").to_boolean())
 	{
 		return;
 	}
@@ -1220,15 +1233,8 @@ void main(string... input)
 		{
 			print("autostart: the King is free. Next is Valhalla (" + my_class() + " life " + (my_ascensions() + 1)
 				+ " done), which autokol doesn't automate yet.", "blue");
-			set_property("_autokol_dayDone", true);
 			return;
 		}
-	}
-	if(bedtimeDone())
-	{
-		print("autostart: bedtime has run (drunkenness " + my_inebriety() + " over the liver's " + inebriety_limit() + "), so the day is done.", "blue");
-		set_property("_autokol_dayDone", true);
-		return;
 	}
 	if(!get_property("_autokol_dayStarted").to_boolean())
 	{
