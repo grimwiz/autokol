@@ -558,6 +558,9 @@ boolean autokol_betweenTurns()
 	{
 		reportTurn(last);
 		sellDrops(last.drops);
+		// after an HP-farming turn (_autokol_hpFarmBase names its turn), where the stall's seal tooth is held
+		string[int] hpBase = split_string(get_property("_autokol_hpFarmBase"), ":");
+		if(count(hpBase) == 2 && hpBase[0].to_int() == my_turncount()) autokol_makeVolleyball();
 		boolean tower = autokol_inTower();	// no zone records in the tower, which is autoscend's (autokol_inTower)
 		// a fight autokol stalled for the pet (autokol_stallCombat): its rounds say nothing about how fast we kill, so
 		// only the pet's heal is recorded

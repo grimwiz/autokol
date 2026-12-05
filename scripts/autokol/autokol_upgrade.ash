@@ -1610,6 +1610,29 @@ boolean autokol_get(item it, int n, int budget, string what)
 	return autokol_farmRoute(r, what, budget);
 }
 
+// The Blood-Faced Volleyball, the familiar that does no damage which nemesis.ash wants for the Seal Clubber's Mother
+// Hellseals (its choose_potato), made on an HP farm (user, 2026-12-05: "add the craft to autokol during an hp farm so it
+// happens naturally next game", after autogrim's Nemesis stopped for want of one). A seal tooth used out of combat gives
+// Bloody Hand and is used up; a volleyball used under Bloody Hand becomes a blood-faced volleyball (wiki_cache
+// Bloody_Hand.md, Blood-faced_volleyball.md), which hatchNewFamiliars hatches. The HP farm holds a seal tooth for its
+// stall (autokol_getStallItem), so another is got for the stall after. A volleyball only comes from the mall (a pull in
+// Ronin), through the one getter.
+void autokol_makeVolleyball()
+{
+	if(have_familiar($familiar[Blood-Faced Volleyball]) || item_amount($item[seal tooth]) == 0) return;
+	if(item_amount($item[blood-faced volleyball]) == 0)
+	{
+		autokol_route r = autokol_planGet($item[volleyball], 1, 1000);
+		if(!r.now || !autokol_doGet($item[volleyball], 1, r)) return;
+		print("autokol: making a blood-faced volleyball (a seal tooth for Bloody Hand, then the volleyball), the familiar the"
+			+ " Seal Clubber's Nemesis wants.", "blue");
+		if(have_effect($effect[Bloody Hand]) == 0) use(1, $item[seal tooth]);
+		use(1, $item[volleyball]);
+		retrieve_item(1, $item[seal tooth]);		// the stall's, again
+	}
+	hatchNewFamiliars();
+}
+
 // One turn towards a route that can't be had now: its farm target (auto_farmZone, auto_farmItem, auto_ncPick) and a
 // turn there, or Meat until the purchase fits. False when Ronin stops the purchase and nothing drops it.
 boolean autokol_farmRoute(autokol_route r, string what, int budget)
