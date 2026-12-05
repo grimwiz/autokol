@@ -3959,7 +3959,19 @@ boolean autokol_pullItemForMeat(string why)
 boolean autokol_pullForMeat()
 {
 	int below = get_property("auto_pearlMeatBelow") == "" ? 10000 : get_property("auto_pearlMeatBelow").to_int();
-	return my_meat() < below && autokol_pullItemForMeat("only " + my_meat() + " Meat");
+	if(my_meat() >= below) return false;
+	if(autokol_pullItemForMeat("only " + my_meat() + " Meat")) return true;
+	// nothing worth more to pull: 1,000 Meat itself, a pull's worth (user, 2026-12-05: "it can pull 1000 meat if it
+	// needs meat", when autogrim's second life spent its first day under 100 Meat with 13,097 in Hagnk's)
+	if(get_property("auto_pearlForMeat") == "false" || in_hardcore() || can_interact() || pulls_remaining() <= 0 || my_storage_meat() < 1000)
+	{
+		return false;
+	}
+	int before = my_meat();
+	cli_execute("pull 1000 meat");
+	if(my_meat() <= before) return false;
+	print("autokol: only " + before + " Meat, so pulled 1,000 Meat from Hagnk's (" + my_storage_meat() + " left there).", "blue");
+	return true;
 }
 
 // Pulls don't carry over, so what's left after bedtime goes the same way, until no kind is left (one pull of each item a
