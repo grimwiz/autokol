@@ -128,6 +128,25 @@ boolean autokol_lodgeChoice(int choice, string[int] options)
 	return true;
 }
 
+// The Tomb of the Unknown Your Class Here (1049) after a lost fight for the Epic Weapon: "Are you ready for another
+// try?", 1 "Nope." or 2 "Okay.". autoscend has no answer for it, so on 2026-12-05 autogrim's run aborted there and the
+// open choice stopped every later session before its first turn (user: "its a deadly bug at present"). Try again
+// unless we're a caster with no attack spell to fight with (autokol_buyAttackSpell's spells), else walk away.
+boolean autokol_tombRetryChoice(int choice, string page)
+{
+	if(choice != 1049 || !page.contains_text("another try")) return false;
+	boolean caster = $classes[Sauceror, Pastamancer] contains my_class();
+	boolean spell = false;
+	foreach sk in $skills[Saucegeyser, Wave of Sauce, Saucestorm, Stream of Sauce, Weapon of the Pastalord, Cannelloni Cannon]
+	{
+		if(have_skill(sk)) spell = true;
+	}
+	int pick = !caster || spell ? 2 : 1;
+	auto_log_info("Choice 1049: another try for the Epic Weapon? " + (pick == 2 ? "Okay." : "Nope: no attack spell to fight with yet."), "blue");
+	run_choice(pick);
+	return true;
+}
+
 // What autoscend's choice script does in its main, with autokol's pick first.
 void main(int choice, string page)
 {
@@ -135,7 +154,7 @@ void main(int choice, string page)
 	try
 	{
 		ret = autokol_ncPickChoice(choice, available_choice_options()) || autokol_treesLastStand(choice) || autokol_noEmailChoice(choice) || autokol_funHouseChoice(choice)
-			|| autokol_lodgeChoice(choice, available_choice_options())
+			|| autokol_lodgeChoice(choice, available_choice_options()) || autokol_tombRetryChoice(choice, page)
 			|| auto_run_choice(choice, page);
 	}
 	finally
