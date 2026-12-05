@@ -3962,8 +3962,9 @@ boolean autokol_pullForMeat()
 	if(my_meat() >= below) return false;
 	if(autokol_pullItemForMeat("only " + my_meat() + " Meat")) return true;
 	// nothing worth more to pull: 1,000 Meat itself, a pull's worth (user, 2026-12-05: "it can pull 1000 meat if it
-	// needs meat", when autogrim's second life spent its first day under 100 Meat with 13,097 in Hagnk's)
-	if(get_property("auto_pearlForMeat") == "false" || in_hardcore() || can_interact() || pulls_remaining() <= 0 || my_storage_meat() < 1000)
+	// needs meat", when autogrim's second life spent its first day under 100 Meat with 13,097 in Hagnk's), only under
+	// 1,000 on hand (user: "if pulling meat, only trigger if below 1000")
+	if(my_meat() >= 1000 || get_property("auto_pearlForMeat") == "false" || in_hardcore() || can_interact() || pulls_remaining() <= 0 || my_storage_meat() < 1000)
 	{
 		return false;
 	}
