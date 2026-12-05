@@ -8,6 +8,17 @@ quest or other use needs at once (user, 2026-11-23: "check all quests, not just 
 autokol_named_items.txt: one "item id<TAB>count" line per item, the count at least 3 (the usual keep for a useful item),
 for ASH's file_to_map into an int[int].
 
+Beyond a single item's amount it also reads (user, 2026-12-05: "The list of items that need higher keep numbers must
+contain ALL things that need to be kept more than 3", after grimwiz listed every tomb ratchet over 3 while autoscend's
+pyramid wanted wheels + ratchets >= 10):
+  - sums and other expressions: every item whose amount is in the operand of a count comparison gets that count
+    ("item_amount($item[crumbling wooden wheel]) + item_amount($item[tomb ratchet]) >= 10" keeps 10 of each)
+  - totals kept in a variable in the same function ("int total = item_amount(...); total = total + item_amount(...);
+    if((total >= 10) ...)", autoscend's L11_unlockPyramid)
+  - counts passed with an item to calls that need that many held: use, create, retrieve_item, auto_buyUpTo, eat,
+    drink, chew and autoscend's autoEat/autoDrink/autoChew (count first), pullXWhenHaveY and buyableMaintain (item
+    first)
+
 Usage: named_items.py <output file> <KoLmafia items.txt> <scripts dir> [more scripts dirs...]
 """
 import html
@@ -46,6 +57,68 @@ def held(op, n, item_on_left):
     return {">=": n, ">": n + 1, "<": n, "<=": n + 1, "==": n}[op]
 
 
+ANY_AMOUNT = re.compile(r"(?:item_amount|available_amount|storage_amount|closet_amount|equipped_amount)\(\s*\$item\[((?:[^\]\\]|\\.)*)\]\s*\)")
+COMPARE = re.compile(r"(<=|>=|(?<![<>=!])<(?![<=])|(?<![<>=-])>(?![>=])|==)")
+NUMBER = re.compile(r"\s*(\d+)(?![\w.])")
+COUNT_FIRST = re.compile(r"\b(use|create|retrieve_item|auto_buyUpTo|eat|eatsilent|drink|chew|autoEat|autoDrink|autoChew)\(\s*(\d+)\s*,\s*\$item\[((?:[^\]\\]|\\.)*)\]")
+ITEM_FIRST = re.compile(r"\b(pullXWhenHaveY|buyableMaintain)\(\s*\$item\[((?:[^\]\\]|\\.)*)\]\s*,\s*(\d+)")
+ASSIGN = re.compile(r"\b(\w+)\s*(?:\+=|(?<![=!<>])=(?!=))([^;]*);")
+
+
+def operand(text, at, step):
+    """The expression next to a comparison operator: from at, walking step (-1 left, +1 right) over balanced brackets
+    until an unmatched bracket, &&, ||, a comma, ?, : or a statement end."""
+    opens, closes = ("([", ")]") if step > 0 else (")]", "([")
+    depth, i = 0, at
+    while 0 <= i < len(text):
+        c = text[i]
+        if c in closes:
+            if depth == 0:
+                break
+            depth -= 1
+        elif c in opens:
+            depth += 1
+        elif depth == 0 and (c in ";{}?:," or text[i:i + 2] in ("&&", "||") or text[i - 1:i + 1] in ("&&", "||")
+                             or (step < 0 and text[i - 6:i + 1] == "return ")):
+            break
+        i += step
+    return text[i + 1:at + 1] if step < 0 else text[at:i]
+
+
+def functions(text):
+    """The file cut at top-level lines (a function's own variables stay in its piece)."""
+    return re.split(r"\n(?=[A-Za-z])", text)
+
+
+def expression_counts(text, counts):
+    for piece in functions(text):
+        totals = {}		# variable -> items whose amounts were added into it
+        for m in ASSIGN.finditer(piece):
+            found = [g for g in ANY_AMOUNT.findall(m.group(2))]
+            found += [x for v in re.findall(r"\b\w+\b", m.group(2)) for x in totals.get(v, []) if v != m.group(1)]
+            if found:
+                totals.setdefault(m.group(1), [])
+                totals[m.group(1)] += [x for x in found if x not in totals[m.group(1)]]
+        for m in COMPARE.finditer(piece):
+            op = m.group(1)
+            right = NUMBER.match(piece, m.end())
+            if right:
+                side, n, item_on_left = operand(piece, m.start() - 1, -1), int(right.group(1)), True
+            else:
+                left = re.search(r"(\d+)\s*$", piece[max(0, m.start() - 12):m.start()])
+                if not left:
+                    continue
+                side, n, item_on_left = operand(piece, m.end(), 1), int(left.group(1)), False
+            items = ANY_AMOUNT.findall(side)
+            items += [x for v in re.findall(r"\b\w+\b", side) for x in totals.get(v, [])]
+            for it in items:
+                counts[it] = max(counts.get(it, 0), held(op, n, item_on_left))
+    for m in COUNT_FIRST.finditer(text):
+        counts[m.group(3)] = max(counts.get(m.group(3), 0), int(m.group(2)))
+    for m in ITEM_FIRST.finditer(text):
+        counts[m.group(2)] = max(counts.get(m.group(2), 0), int(m.group(3)))
+
+
 def main():
     out, items_txt, dirs = Path(sys.argv[1]), Path(sys.argv[2]), [Path(d) for d in sys.argv[3:]]
     by_name = {}
@@ -66,6 +139,7 @@ def main():
             for m in RIGHT.finditer(text):
                 n = held(m.group(2), int(m.group(1)), False)
                 counts[m.group(3)] = max(counts.get(m.group(3), 0), n)
+            expression_counts(text, counts)
 
     def item_id(n):
         key = html.unescape(n.replace("\\", "")).lower()

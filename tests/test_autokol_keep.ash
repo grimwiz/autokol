@@ -35,6 +35,9 @@ void main()
 		check(it + ": keep " + keep + " of 10 (nothing sold)", keep >= 20);
 	}
 	// meat stacks are Meat: all sold
+	// the pyramid wants wheels + ratchets >= 10 (named_items.py reads sums and totals, 2026-12-05: grimwiz listed every ratchet over 3)
+	check("tomb ratchet keeps 10 (" + autokol_keepFor($item[tomb ratchet], 20, named, keepList, useful) + ")", autokol_keepFor($item[tomb ratchet], 20, named, keepList, useful) >= 10);
+	check("crumbling wooden wheel keeps 10", autokol_keepFor($item[crumbling wooden wheel], 20, named, keepList, useful) >= 10);
 	check("meat stack: keep 0", autokol_keepFor($item[meat stack], 10, named, keepList, useful) == 0);
 	check("dense meat stack: keep 0", autokol_keepFor($item[dense meat stack], 10, named, keepList, useful) == 0);
 	// gear that's only gear: as many as can be worn
