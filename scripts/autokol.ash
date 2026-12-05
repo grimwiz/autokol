@@ -1191,7 +1191,22 @@ void main(string... input)
 		{
 			autokol_emptyStorageWhenFree();
 			print("autostart: the King is free, so on to the Nemesis with nemesis.ash.", "blue");
-			cli_execute("call nemesis.ash");
+			// buying as autoscend's run allows it (its backupSetting of autoSatisfyWithNPCs; the mall out of Ronin), as this
+			// comes before autoscend's settings: on 2026-12-05 autogrim's own false settings left nemesis.ash without its
+			// philter of phorce, then without MP for Tongue of the Walrus ("Autorecovery failed")
+			string npcs = get_property("autoSatisfyWithNPCs");
+			string mall = get_property("autoSatisfyWithMall");
+			set_property("autoSatisfyWithNPCs", true);
+			if(can_interact()) set_property("autoSatisfyWithMall", true);
+			try
+			{
+				cli_execute("call nemesis.ash");
+			}
+			finally
+			{
+				set_property("autoSatisfyWithNPCs", npcs);
+				set_property("autoSatisfyWithMall", mall);
+			}
 		}
 		print("autostart: the King is free. Next is Valhalla (" + my_class() + " life " + (my_ascensions() + 1)
 			+ " done), which autokol doesn't automate yet.", "blue");
