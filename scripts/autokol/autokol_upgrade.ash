@@ -2158,6 +2158,9 @@ void autokol_pickGuildSkill(float[string] w)
 	autokol_skillPick = $skill[none];
 	autokol_skillPickGain = 0;
 	if(!guild_store_available()) return;
+	// none after the King (user, 2026-12-05: "after king, dont buy any more skills unless you need it for perming", after
+	// autogrim paid 2,500 for Hide of the Walrus at +5): a perm pick is bought by the ascend step (autokol_ascendPerms)
+	if(get_property("kingLiberated").to_boolean()) return;
 	float bestRate = 0;
 	foreach sk in $skills[]
 	{
