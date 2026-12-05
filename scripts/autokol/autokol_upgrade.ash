@@ -1633,6 +1633,29 @@ void autokol_makeVolleyball()
 	hatchNewFamiliars();
 }
 
+// Restores KoLmafia's own recovery can use but won't buy, for a script that heals with it (nemesis.ash): its recovery
+// buys only from NPCs, but uses what we hold from hpAutoRecoveryItems and mpAutoRecoveryItems. The cheapest restore by
+// Meat a point, the mall's included (autokol_cheapestRestore), where an NPC doesn't sell it: n of it got through the one
+// getter, and its name put first in the list. On 2026-12-05 autogrim's Nemesis healed every Mother Hellseal's ~700 HP
+// with Tongue of the Walrus on soda water (about 3,500 Meat each) while a scroll of drastic healing was about 214.
+void autokol_stockRestores(int n)
+{
+	foreach hp in $booleans[true, false]
+	{
+		item it = autokol_cheapestRestore(hp, true);
+		if(it == $item[none] || npc_price(it) > 0) continue;		// an NPC one KoLmafia buys itself
+		autokol_route r = autokol_planGet(it, n, my_meat() / 4);
+		if(r.how != "held" && (!r.now || !autokol_doGet(it, n, r))) continue;
+		string prop = hp ? "hpAutoRecoveryItems" : "mpAutoRecoveryItems";
+		string list = get_property(prop);
+		if(!list.to_lower_case().contains_text(it.to_string().to_lower_case()))
+		{
+			set_property(prop, it.to_string().to_lower_case() + ";" + list);
+		}
+		print("autokol: " + item_amount(it) + " " + it + " held for " + (hp ? "HP" : "MP") + " recovery, the cheapest a point.", "blue");
+	}
+}
+
 // One turn towards a route that can't be had now: its farm target (auto_farmZone, auto_farmItem, auto_ncPick) and a
 // turn there, or Meat until the purchase fits. False when Ronin stops the purchase and nothing drops it.
 boolean autokol_farmRoute(autokol_route r, string what, int budget)

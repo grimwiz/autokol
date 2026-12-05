@@ -1235,6 +1235,7 @@ void main(string... input)
 				nemesisWas[prop] = get_property(prop);
 				set_property(prop, value);
 			}
+			autokol_stockRestores(3);		// after the lists are set: it puts what it stocks at their front
 			try
 			{
 				cli_execute("call nemesis.ash");

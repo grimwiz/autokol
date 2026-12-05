@@ -2578,27 +2578,35 @@ boolean autokol_haveDamageSpell()
 
 // The cheapest restore with a fixed amount of HP (hp true) or MP that an NPC sells us now, by Meat a point; none if no
 // NPC sells one. autokol_restoreAmount is what it restores.
+// With mall true, mall items count too (at mall_price, where we can buy there), and so do the ones that restore all or
+// half, at our max (user, 2026-12-05: "add other restore options such as scrolls to the recovery": a scroll of drastic
+// healing, a full heal for about 214 Meat in the mall, against about 3,500 Meat of soda water for Tongue of the Walrus).
 float autokol_restoreAmount = 0;
-item autokol_cheapestRestore(boolean hp)
+item autokol_cheapestRestore(boolean hp, boolean mall)
 {
 	item best = $item[none];
 	float bestPer = 0;
 	autokol_restoreAmount = 0;
+	boolean mallOk = mall && can_interact() && get_property("autoSatisfyWithMall").to_boolean();
 	foreach name, m in __restoration_methods()
 	{
 		float amount = hp ? m.hp_restored : m.mp_restored;
 		string variable = hp ? m.restores_variable_hp : m.restores_variable_mp;
-		if(m.type != "item" || amount <= 0 || variable == __RESTORE_ALL || variable == __RESTORE_HALF
-			|| variable == __RESTORE_SCALING)
+		int most = hp ? my_maxhp() : my_maxmp();
+		if(mall && variable == __RESTORE_ALL) amount = most;
+		else if(mall && variable == __RESTORE_HALF) amount = most / 2;
+		else if(variable == __RESTORE_ALL || variable == __RESTORE_HALF || variable == __RESTORE_SCALING) continue;
+		if(m.type != "item" || amount <= 0)
 		{
 			continue;
 		}
 		item it = name.to_item();
-		if(it == $item[none] || !auto_is_valid(it) || npc_price(it) <= 0)
+		int price = npc_price(it) > 0 ? npc_price(it) : (mallOk && is_tradeable(it) ? mall_price(it) : 0);
+		if(it == $item[none] || !auto_is_valid(it) || price <= 0)
 		{
 			continue;
 		}
-		float per = npc_price(it) / amount;
+		float per = price / amount;
 		if(best == $item[none] || per < bestPer)
 		{
 			best = it;
@@ -2607,6 +2615,10 @@ item autokol_cheapestRestore(boolean hp)
 		}
 	}
 	return best;
+}
+item autokol_cheapestRestore(boolean hp)
+{
+	return autokol_cheapestRestore(hp, false);
 }
 
 // Meat an HP (hp true) or MP costs from the cheapest restore with a fixed amount that an NPC sells us now, 0 if none.
