@@ -1167,21 +1167,22 @@ void main(string... input)
 		// king and emptying hagnk it should continue to get the 11 karma from the nemesis boss"). The in-run Nemesis
 		// (autokol_nemesisTask) leaves only the volcano lair; our nemesis.ash fork (github.com/grimwiz/nemesis) fights
 		// the boss, where the original stops. Called for now ("just call it for the moment"); its changes may move into
-		// autokol later. It can't keep to a turn limit, so a limited run leaves it for a full one.
+		// autokol later. It can't keep to a turn limit itself, so a limited run stops when it returns (below).
 		// what autokol does once Ronin ends (the bartender's replacement, the shopping list for the next run) runs in its
 		// turn loop, which this branch never reaches: on 2026-12-02 grimwiz freed the King, ran the Nemesis and autosea
 		// and ascended with neither done (auto_bartenderReplaced and auto_shoppingListBought still at 110 in run 111)
 		autokol_emptyStorageWhenFree();
 		autokol_outOfRoninTasks();
-		// a run with a turn limit farms Meat for those turns instead (user, 2026-12-04: "let autokol run for 30 turns, it
-		// will probably meat farm, stats will improve and meat will arrive. the gates will open at some point"; "Add
-		// after-King Meat farming"): it goes on to the turn loop, where autokol_play farms after autoscend's tasks run out
-		if(get_property("autostart_stopAfterTurns").to_int() > 0)
+		// A turn limit counts from here, so the Nemesis's turns count towards it, and the run stops when nemesis.ash
+		// returns past it (user, 2026-12-05: "there should be a turn limit, in case it runs away", then "if you set a turn
+		// limit and nemesis runs then returns to autokol that is when it stops"): the turn loop's first check halts there.
+		int limit = get_property("autostart_stopAfterTurns").to_int();
+		if(limit > 0)
 		{
-			print("autostart: the King is free and this run has a turn limit, so its turns farm Meat (the Nemesis waits for a run without one).", "blue");
+			remove_property("autostart_stopAfterTurns");
+			set_property("_autokol_stopAtTurn", my_turncount() + limit);
+			print("autostart: stopping after " + limit + " adventures, at turn " + (my_turncount() + limit) + ".", "blue");
 		}
-		else
-		{
 		int nemesis = internalQuestStatus("questG04Nemesis");
 		// one setting for the whole Nemesis, in the run and after the King (user, 2026-12-02: "remove the tatoo check, just
 		// have it gated by variable", "one variable only"): auto_nemesisInRun (autokol_nemesisInRun)
@@ -1208,10 +1209,19 @@ void main(string... input)
 				set_property("autoSatisfyWithMall", mall);
 			}
 		}
-		print("autostart: the King is free. Next is Valhalla (" + my_class() + " life " + (my_ascensions() + 1)
-			+ " done), which autokol doesn't automate yet.", "blue");
-		set_property("_autokol_dayDone", true);
-		return;
+		// what's left of a turn limit farms Meat (user, 2026-12-04: "let autokol run for 30 turns, it will probably meat
+		// farm, stats will improve and meat will arrive. the gates will open at some point"; "Add after-King Meat
+		// farming"): on to the turn loop, where autokol_play farms after autoscend's tasks run out
+		if(limit > 0)
+		{
+			print("autostart: the King is free and this run has a turn limit, so the rest of its turns farm Meat.", "blue");
+		}
+		else
+		{
+			print("autostart: the King is free. Next is Valhalla (" + my_class() + " life " + (my_ascensions() + 1)
+				+ " done), which autokol doesn't automate yet.", "blue");
+			set_property("_autokol_dayDone", true);
+			return;
 		}
 	}
 	if(bedtimeDone())
