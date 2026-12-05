@@ -157,17 +157,10 @@ void buyPermanent()
 		}
 		// one in Hagnk's (an earlier life's) is pulled, never bought again (user, 2026-12-05: "buypermanent should
 		// check hagnk", after autogrim's second life bought a 1,000 Meat tenderizing hammer with one in storage);
-		// with no pull left today it waits there for tomorrow's
-		if(storage_amount(it) > 0)
+		// with no pull left today it's bought (user: "using the pull is good. buy if no pull")
+		if(storage_amount(it) > 0 && pulls_remaining() != 0 && take_storage(1, it))
 		{
-			if(pulls_remaining() != 0 && take_storage(1, it))
-			{
-				print("autokol: pulled the " + it + " from Hagnk's instead of buying one.", "blue");
-			}
-			else
-			{
-				print("autokol: a " + it + " is in Hagnk's; no pull left today, so it waits there rather than being bought.", "blue");
-			}
+			print("autokol: pulled the " + it + " from Hagnk's instead of buying one.", "blue");
 			continue;
 		}
 		int price = npc_price(it);
