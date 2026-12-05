@@ -1205,21 +1205,43 @@ void main(string... input)
 		{
 			autokol_emptyStorageWhenFree();
 			print("autostart: the King is free, so on to the Nemesis with nemesis.ash.", "blue");
-			// buying as autoscend's run allows it (its backupSetting of autoSatisfyWithNPCs; the mall out of Ronin), as this
-			// comes before autoscend's settings: on 2026-12-05 autogrim's own false settings left nemesis.ash without its
-			// philter of phorce, then without MP for Tongue of the Walrus ("Autorecovery failed")
-			string npcs = get_property("autoSatisfyWithNPCs");
-			string mall = get_property("autoSatisfyWithMall");
-			set_property("autoSatisfyWithNPCs", true);
-			if(can_interact()) set_property("autoSatisfyWithMall", true);
+			// This comes before autoscend's settings (autokol_playWrapped), so nemesis.ash gets the buying and recovery
+			// ones here, put back after:
+			//  - buying as autoscend's run allows it (its backupSetting of autoSatisfyWithNPCs; the mall out of Ronin): on
+			//    2026-12-05 autogrim's own false settings left nemesis.ash without its philter of phorce, then without MP
+			//  - recovery only to what's asked, as autoscend sets both targets (-0.05): KoLmafia restores up to the targets
+			//    otherwise, and a restore_mp(11) before each Mother Hellseal bought 22 soda water (94 MP), to 30% of max MP
+			//  - free rests, and Doc Galaktik's Invigorating Tonic (about 9 Meat an MP) ahead of soda water (about 17): with
+			//    KoLmafia's default list soda water was all it could buy, and 1,217 of them cost autogrim 85,190 Meat
+			//    (user: "fix why it's buying expensive recovery, and why it recovers more than it needs")
+			string[string] nemesisSet;
+			nemesisSet["autoSatisfyWithNPCs"] = "true";
+			if(can_interact()) nemesisSet["autoSatisfyWithMall"] = "true";
+			nemesisSet["hpAutoRecoveryTarget"] = "-0.05";
+			nemesisSet["mpAutoRecoveryTarget"] = "-0.05";
+			foreach prop in $strings[hpAutoRecoveryItems, mpAutoRecoveryItems]
+			{
+				string list = get_property(prop);
+				if(!list.to_lower_case().contains_text("free rest")) list = "free rest;" + list;
+				if(prop == "mpAutoRecoveryItems" && !list.to_lower_case().contains_text("doc galaktik's invigorating tonic"))
+				{
+					list = list.replace_string("soda water", "doc galaktik's invigorating tonic;soda water");
+				}
+				nemesisSet[prop] = list;
+			}
+			string[string] nemesisWas;
+			foreach prop, value in nemesisSet
+			{
+				nemesisWas[prop] = get_property(prop);
+				set_property(prop, value);
+			}
 			try
 			{
 				cli_execute("call nemesis.ash");
 			}
 			finally
 			{
-				set_property("autoSatisfyWithNPCs", npcs);
-				set_property("autoSatisfyWithMall", mall);
+				foreach prop, value in nemesisWas set_property(prop, value);
 			}
 		}
 		// what's left of a turn limit farms Meat (user, 2026-12-04: "let autokol run for 30 turns, it will probably meat
