@@ -358,11 +358,13 @@ int autokol_keepFor(item it, int n, int[int] named, int[item] keepList, int[int]
 	// gear that's only gear (no recipe takes it, or what takes it is no longer wanted): as many as can be worn, whatever
 	// count a script's name for it would give (named_items.py gives 3 to anything a script names)
 	boolean onlyGear = to_slot(it) != $slot[none] && isUseful && !component;
+	// the keep list's number is final, as autokol_keep.txt documents (user, 2026-12-05: "use the list number as
+	// documented"): no 20 spare, only an open side quest's need can raise it
 	if(keepList contains it)
 	{
-		keep = keepList[it] < 0 ? n : keepList[it];
+		return max(keepList[it] < 0 ? n : keepList[it], autokol_sideQuestNeed(it));
 	}
-	else if(onlyGear)
+	if(onlyGear)
 	{
 		keep = autokol_wearable(it);
 	}

@@ -38,6 +38,12 @@ void main()
 	// the pyramid wants wheels + ratchets >= 10 (named_items.py reads sums and totals, 2026-12-05: grimwiz listed every ratchet over 3)
 	check("tomb ratchet keeps 10 (" + autokol_keepFor($item[tomb ratchet], 20, named, keepList, useful) + ")", autokol_keepFor($item[tomb ratchet], 20, named, keepList, useful) >= 10);
 	check("crumbling wooden wheel keeps 10", autokol_keepFor($item[crumbling wooden wheel], 20, named, keepList, useful) >= 10);
+	// the keep list's number is final (user, 2026-12-05: "use the list number as documented"), no 20 spare
+	check("drum machine keeps 3 (" + autokol_keepFor($item[drum machine], 20, named, keepList, useful) + ")", autokol_keepFor($item[drum machine], 20, named, keepList, useful) == 3);
+	check("star keeps 30 (" + autokol_keepFor($item[star], 50, named, keepList, useful) + ")", autokol_keepFor($item[star], 50, named, keepList, useful) == 30);
+	check("line keeps 30", autokol_keepFor($item[line], 50, named, keepList, useful) == 30);
+	check("star chart keeps 30", autokol_keepFor($item[star chart], 50, named, keepList, useful) == 30);
+	check("11-leaf clover keeps all", autokol_keepFor($item[11-leaf clover], 50, named, keepList, useful) == 50);
 	check("meat stack: keep 0", autokol_keepFor($item[meat stack], 10, named, keepList, useful) == 0);
 	check("dense meat stack: keep 0", autokol_keepFor($item[dense meat stack], 10, named, keepList, useful) == 0);
 	// gear that's only gear: as many as can be worn

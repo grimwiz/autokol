@@ -1,7 +1,12 @@
 # Items autokol keeps a set number of when they drop, instead of its usual 3 for what's useful and 1 for the rest.
-# One item per line: name<TAB>how many to keep, -1 for all. Read by sellDrops in autokol_upgrade.ash.
-# Richard's star key (the tower's key): 8 stars, 7 lines and a star chart.
-star	8
-line	7
-star chart	1
+# One item per line: name<TAB>how many to keep, -1 for all. Read by sellDrops in autokol_upgrade.ash. The number is
+# final: the 20 spare autokol_keepFor adds to useful items isn't added, only an open side quest's need can raise it.
+# Star gear (user, 2026-12-05): 30 each, for Richard's star key (8 stars, 7 lines, a chart) and the star weapons and
+# armour (4-15 stars, a chart each).
+star	30
+line	30
+star chart	30
 11-leaf clover	-1
+# Drum machine (user, 2026-12-05: "reduce kept drum machines to 3. you only use 1 per ascention"): the desert quest
+# takes one; its other use, a sandworm fight for spice melange, pays less than the mall below about +1,400% item drop.
+drum machine	3
