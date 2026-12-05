@@ -3975,6 +3975,44 @@ boolean autokol_pullForMeat()
 	return true;
 }
 
+// A caster's attack spell (user, 2026-12-05: "autokol needs to be taught how to be a caster, its trying to be a melee and
+// failing"). autoscend's fight code casts its class's Sauce or pasta spell when one is known (auto_combat_default_stage5,
+// the Sauceror and Pastamancer cases) and gears for spell damage, but it buys Saucestorm only from 4,000 Meat on hand
+// and never Stream of Sauce, and autokol's guild picker leaves combat skills alone: autogrim's level 6 Sauceror knew no
+// spell, hit for 1-9 with Muscle 12 and lost 14 fights in 46 turns. So the best spell autoscend casts that the level
+// allows is bought as soon as it's learnable, ahead of anything else, with Meat pulled from Hagnk's for the
+// difference in Ronin. Best first; a spell already known ends the search. Not after the King (guild skills).
+void autokol_buyAttackSpell()
+{
+	if(get_property("kingLiberated").to_boolean() || !guild_store_available()) return;
+	skill[int] spells;
+	if(my_class() == $class[Sauceror]) spells = {0: $skill[Saucegeyser], 1: $skill[Wave of Sauce], 2: $skill[Saucestorm], 3: $skill[Stream of Sauce]};
+	else if(my_class() == $class[Pastamancer]) spells = {0: $skill[Weapon of the Pastalord], 1: $skill[Cannelloni Cannon]};
+	else return;
+	foreach i, sk in spells
+	{
+		if(have_skill(sk)) return;
+		if(sk.level > my_level() || sk.traincost <= 0) continue;
+		// Meat from Hagnk's for the difference, a pull per 1,000
+		while(my_meat() < sk.traincost && !in_hardcore() && !can_interact() && pulls_remaining() > 0 && my_storage_meat() >= 1000)
+		{
+			int before = my_meat();
+			cli_execute("pull 1000 meat");
+			if(my_meat() <= before) break;
+			print("autokol: pulled 1,000 Meat from Hagnk's towards " + sk + " (" + sk.traincost + " Meat).", "blue");
+		}
+		if(my_meat() < sk.traincost)
+		{
+			print("autokol: " + sk + ", our attack spell, costs " + sk.traincost + " Meat and we have " + my_meat() + "; waiting for it.", "blue");
+			return;
+		}
+		print("autokol: buying " + sk + " from the guild for " + sk.traincost + " Meat: the attack spell autoscend casts.", "blue");
+		visit_url("guild.php?action=buyskill&skillid=" + (sk.to_int() % 1000), true);
+		if(!have_skill(sk)) print("autokol: the guild didn't sell " + sk + ".", "red");
+		return;
+	}
+}
+
 // Pulls don't carry over, so what's left after bedtime goes the same way, until no kind is left (one pull of each item a
 // day). Runs 100-107 ended with 4-16 pulls unused while 91 gold wedding rings sat in Hagnk's by run 108.
 void autokol_sparePullsForMeat()
@@ -4350,6 +4388,7 @@ void autokol_loopUpkeep()
 {
 	autokol_outOfRoninTasks();
 	autokol_pullForMeat();
+	autokol_buyAttackSpell();
 	autokol_stillTonicWater();
 	ovenHandle();
 	autokol_cocktailKitHandle();
