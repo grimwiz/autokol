@@ -928,8 +928,7 @@ void autokol_play()
 
 	if(inAftercore())
 	{
-		autokol_emptyStorageWhenFree();	// each part once per ascension; doTasks stops before it when overdrunk
-		autokol_outOfRoninTasks();
+		autokol_outOfRoninTasks();	// empties Hagnk's first (autokol_emptyStorageWhenFree); doTasks stops before it when overdrunk
 	}
 	int sealsAllowed = autokol_sealsWorthSummoning();
 	int sealsBefore = get_property("_sealsSummoned").to_int();
@@ -1184,8 +1183,7 @@ void main(string... input)
 		// what autokol does once Ronin ends (the bartender's replacement, the shopping list for the next run) runs in its
 		// turn loop, which this branch never reaches: on 2026-12-02 grimwiz freed the King, ran the Nemesis and autosea
 		// and ascended with neither done (auto_bartenderReplaced and auto_shoppingListBought still at 110 in run 111)
-		autokol_emptyStorageWhenFree();
-		autokol_outOfRoninTasks();
+		autokol_outOfRoninTasks();	// empties Hagnk's first
 		// A turn limit counts from here, so the Nemesis's turns count towards it, and the run stops when nemesis.ash
 		// returns past it (user, 2026-12-05: "there should be a turn limit, in case it runs away", then "if you set a turn
 		// limit and nemesis runs then returns to autokol that is when it stops"): the turn loop's first check halts there.
@@ -1203,7 +1201,6 @@ void main(string... input)
 		// task to start it): nemesis.ash begins at the Legendary Epic Weapon itself
 		if(nemesis < 9999 && autokol_nemesisInRun())
 		{
-			autokol_emptyStorageWhenFree();
 			print("autostart: the King is free, so on to the Nemesis with nemesis.ash.", "blue");
 			// This comes before autoscend's settings (autokol_playWrapped), so nemesis.ash gets the buying and recovery
 			// ones here, put back after:

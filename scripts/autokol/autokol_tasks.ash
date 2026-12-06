@@ -4199,6 +4199,11 @@ void autokol_outOfRoninTasks()
 	{
 		return;
 	}
+	// Hagnk's first, so its Meat pays for what follows: wherever out-of-Ronin tasks run. On 2026-12-06 grimwiz freed the
+	// King in a 30-turn run; doTasks ran these tasks but the emptying only ran after the turn loop, which a turn limit's
+	// halt skips, so the shopping list was paid from Meat on hand and Hagnk's stayed full (user: "Fix the code that
+	// empties hagnk, I guess it didn't fire")
+	autokol_emptyStorageWhenFree();
 	autokol_replaceBartender();
 	autokol_buyShoppingList();
 	autokol_knucklebonesToDiet();
