@@ -404,6 +404,30 @@ boolean autokol_noteRestoreFailure()
 // (user: "when it sees this abort, restart and pull the sgeea, use it and continue... if it wont pull ... work off the
 // turns"). Without one, play on anyway: each turn autoscend plays wears a turn of it off (5 at most), and each of those
 // aborts comes back here a turn later. The same turn twice ends the day, as for the other aborts.
+// autoscend aborting inside a task straight after a fight we lost, such as L7_crypt's "Failed to kill bonerdagon"
+// (level_07.ash). A task's zone is recorded only when it returns from a turn (autokol_processTasks), so an abort left
+// it at the zone of its last finished turn: on 2026-12-08 autogrim lost to the Bonerdagon at turn 504, L7_crypt's record
+// still said The Defiled Cranny, the gate checked the Cranny and passed, and the next session lost there again at 505.
+// Here the zone the fight was lost in goes on the task's record and the driver runs again (user, 2026-12-08: "gate the
+// right zone", "handle the abort"); the loss raises that zone's floor when the turn is reported (autokol_noteLostFight),
+// so the gate then holds the task until we've grown. The same abort at the same turn again isn't worked around.
+location autokol_deathZone(string place, int turn);
+boolean autokol_noteLostFightAbort()
+{
+	string task = get_property("_autokol_currentTask");
+	if(task == "") return false;
+	autokol_turn t = parseTurn(autokol_thisTurnLog());
+	if(t.result != "lost") return false;
+	location loc = autokol_deathZone(t.loc, t.turn);
+	if(loc == $location[none]) return false;
+	if(!autokol_firstAbort(t.turn + "@" + loc + "@lost")) return false;
+	remove_property("_autokol_currentTask");
+	autokol_noteTaskZone(task, loc);
+	print("autokol: autoscend stopped in " + task + " after we lost a fight in " + loc + ", so " + task
+		+ " is held by " + loc + "'s gate from now on, and autokol plays on.", "blue");
+	return true;
+}
+
 boolean autokol_noteAmnesia()
 {
 	if(have_effect($effect[Temporary Amnesia]) == 0) return false;
@@ -984,7 +1008,7 @@ void autokol_playWrapped(int level)
 			// the task autoscend stopped in, for the turn's report (autokol_deathZone): the handlers below clear
 			// _autokol_currentTask, and _autokol_lastTask is set only when a task returns
 			set_property("_autokol_abortedTask", my_turncount() + "|" + get_property("_autokol_currentTask"));
-			if(autokol_noteGaveUpFight() || autokol_noteAbortedTurn() || autokol_noteRestoreFailure() || autokol_noteAmnesia()
+			if(autokol_noteGaveUpFight() || autokol_noteAbortedTurn() || autokol_noteLostFightAbort() || autokol_noteRestoreFailure() || autokol_noteAmnesia()
 				|| autokol_noteGaveUpFreeFight() || autokol_noteQuestTurnCap())
 			{
 				set_property("_autokol_restart", true);		// an abort autokol works around: run again

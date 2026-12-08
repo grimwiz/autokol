@@ -566,12 +566,14 @@ int autokol_gateStatNow()
 }
 
 // The hit stat for the hit-floor gate, buffs left out like the stat gate's (user, 2026-11-24: "fix the hit
-// calculation"): the weapon's stat (Moxie for a ranged weapon, else Muscle) as buffed_hit_stat() has it, less what
-// active effects add to that stat. Attacks that can't miss make buffed_hit_stat() Integer.MAX_VALUE; that counts only
-// when it comes from gear or a skill, not from an effect.
+// calculation"): our class's main stat, less what active effects add to it (user, 2026-12-08: "the gate should check
+// the class's main stat not just muscle"). It was the weapon's stat (Moxie for a ranged weapon, else Muscle), which held
+// autogrim, a Sauceror with 45 Muscle, out of the Dark Neck of the Woods (46) and the Haunted Gallery (52) though it
+// fights with spells, and after its loss to the Bonerdagon would have held the Haert until 100 Muscle. Attacks that
+// can't miss make buffed_hit_stat() Integer.MAX_VALUE; that counts only when it comes from gear or a skill, not from an
+// effect.
 int autokol_gateHitStat()
 {
-	stat s = weapon_type(equipped_item($slot[weapon])) == $stat[Moxie] ? $stat[Moxie] : $stat[Muscle];
 	int h = buffed_hit_stat();
 	if(h > 100000)
 	{
@@ -581,9 +583,8 @@ int autokol_gateHitStat()
 			if(boolean_modifier(e, "Attacks Can't Miss")) fromEffect = true;
 		}
 		if(!fromEffect) return h;
-		h = my_buffedstat(s);
 	}
-	return h - autokol_effectStatBonus(s);
+	return autokol_gateStatNow();
 }
 
 // The gate reads our stat in whatever gear the last turn left on, so the floor is set above that too: the stat the gate
@@ -606,11 +607,16 @@ void autokol_setStatFloor(location loc, int floor, string why, string how)
 // to a black adder at 117 Muscle (105+12) and came away Beaten Up and Really Quite Poisoned; the Black Forest's floor
 // went to 170, and held autogrim out of level 11 for two days (set back to 118 on 2026-11-28). The 2026-11-27 fix took
 // only Beaten Up back out. The stat the gate saw before the task (_autokol_gateStat) and our stat now count as well.
+// A zone KoL gives no recommendation (KoLmafia's recommended_stat 0, as for the Haert of the Cyrpt) has no figure for
+// the cap to start from: there it was 0 plus a death, so on 2026-12-08 autogrim's loss to the Bonerdagon at 83
+// Mysticality set the Haert's floor to 6, which held nothing, and the next session lost there again. Such a zone's
+// floor goes to one over ours, uncapped (user, 2026-12-08: "1 is good").
 void autokol_raiseStatFloor(location loc, string why, int seen)
 {
 	int ours = max(autokol_gateStatNow(), get_property("_autokol_gateStat").to_int());
 	int seenGear = seen > 0 ? seen - autokol_effectStat(my_primestat(), true) : 0;
-	int floor = min(max(seenGear, ours) + 1, autokol_statNeededFor(loc) + 5);
+	int floor = max(seenGear, ours) + 1;
+	if(loc.recommended_stat > 0) floor = min(floor, autokol_statNeededFor(loc) + 5);
 	autokol_setStatFloor(loc, floor, why, "one over ours, without buffs");
 }
 
