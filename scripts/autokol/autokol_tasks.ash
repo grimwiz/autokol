@@ -15,11 +15,12 @@ import <autoscend.ash>
 
 // ---- Zones we can't hit in (user, 2026-11-21) ----
 // The Defiled Alcove's zombies had defence 53-54 and autogrim's hit stat was 47, so autoscend ran from every one: 11
-// adventures, no damage, no progress. A fight in a zone where we did no damage and our hit stat is below the monster's
-// defence sets that zone's floor to the defence, "the point at which it at least starts to hit things". A task whose last
-// adventure was in such a zone is skipped until the hit stat reaches the floor, so autoscend does something else first.
-// Spells don't roll against defence, so a caster records nothing. Both maps are kept per ascension:
-//   autokol_zoneHitFloors  = "<ascension>|<zone name>=<defence>|..."
+// adventures, no damage, no progress. The user: "11 adventures for no progress should increase the entry level up to the
+// point at which it at least starts to hit things". A fight we didn't win and did no damage in, against a monster whose
+// defence is over our main stat, raises the zone's stat floor (its entry level) to that defence (autokol_noteNoDamage),
+// so a task whose last adventure was there is skipped until we reach it. Until 2026-12-08 this was a hit floor of its
+// own, on the weapon's stat, beside the stat floor (user: "simplify the gate, there is duplication of hit gate and stat
+// gate"). Kept per ascension:
 //   autokol_taskZoneNames  = "<ascension>|<task>=<zone name>|..."   (the zone each task last adventured in)
 
 // Records kept for this life, by key: "<ascension>|<key>=<value>|...". One store for all of them (autokol_lifeMap,
@@ -78,34 +79,7 @@ void autokol_setRec(string prop, string key, string value)
 	autokol_saveLifeMap(prop, m);
 }
 
-int autokol_gateHitStat();
 boolean autokol_cutZoneMl(location loc, string why, boolean death, boolean restSet);
-
-int autokol_hitFloor(location loc)
-{
-	return autokol_rec("autokol_zoneHitFloors", loc.to_string()).to_int();
-}
-
-// Whether our hit stat is below what a zone has shown it needs, buffs left out (autokol_gateHitStat).
-boolean autokol_cantHitIn(location loc)
-{
-	return loc != $location[none] && autokol_gateHitStat() < autokol_hitFloor(loc);
-}
-
-// After a fight we didn't win: no damage done, against a monster whose defence our hit stat is below. A win with no
-// damage (an item, a familiar) says nothing about hitting (user, 2026-11-25: "only raise the gate if the turn wasn't
-// won", after grimwiz's electric boning knife beat the wall of bones and set Tower Level 3's floor at 975).
-void autokol_noteHitFloor(location loc, monster mob, int dealt, string result)
-{
-	if(loc == $location[none] || mob == $monster[none] || dealt > 0 || result == "won" || result == "ended") return;
-	int defence = monster_defense(mob);
-	int hit = autokol_gateHitStat();
-	if(hit >= defence || defence <= autokol_hitFloor(loc)) return;
-	if(autokol_cutZoneMl(loc, "did no damage to " + mob + ": our hit stat " + hit + " is below its defence " + defence, false, false)) return;
-	autokol_setRec("autokol_zoneHitFloors", loc.to_string(), defence.to_string());
-	print("autokol: did no damage to " + mob + " in " + loc + ": our hit stat " + hit + " is below its defence " + defence
-		+ ", so tasks that go there wait until we can hit " + defence + ".", "red");
-}
 
 location autokol_taskZone(string task)
 {
@@ -127,13 +101,28 @@ int autokol_effectStatBonus(stat s);
 int autokol_effectStatBonus();
 int autokol_gateStatNow();
 
+// After a fight we didn't win: no damage done, against a monster whose defence is over our main stat (buffs left out).
+// The zone's stat floor goes to that defence (see "Zones we can't hit in" above), unless the zone has ML to cut. A win
+// with no damage (an item, a familiar) says nothing about hitting (user, 2026-11-25: "only raise the gate if the turn
+// wasn't won", after grimwiz's electric boning knife beat the wall of bones and set Tower Level 3's floor at 975).
+void autokol_noteNoDamage(location loc, monster mob, int dealt, string result)
+{
+	if(loc == $location[none] || mob == $monster[none] || dealt > 0 || result == "won" || result == "ended") return;
+	int defence = monster_defense(mob);
+	int ours = autokol_gateStatNow();
+	if(ours >= defence) return;
+	string why = "did no damage to " + mob + ", whose defence " + defence + " is over our " + my_primestat() + " of " + ours;
+	if(autokol_cutZoneMl(loc, why, false, false)) return;
+	autokol_setStatFloor(loc, defence, why, "its defence");
+}
+
 // autokol's gate on a task: false skips it this turn. The zone the task last went to must pass the stat gate (its
-// recommendation plus deaths, no-damage fights and rests) and the hit floor.
+// recommendation plus deaths, no-damage fights and rests).
 boolean autokol_canHurtGhosts(location loc);
 
 // The tower is autoscend's (user, 2026-11-25: "autokol needs an override for the tower levels, it needs to let go and
 // allow autoscend to handle it without interfering"). That day grimwiz beat the wall of bones with the electric boning
-// knife, which does no damage, so autokol_noteHitFloor set Tower Level 3's hit floor at the wall's defence of 975 and
+// knife, which does no damage, so autokol's hit floor (now autokol_noteNoDamage) put Tower Level 3 at the wall's defence of 975 and
 // autokol_taskAllowed skipped L13_towerAscent from then on: the day ended at turn 936 with 51 adventures left. From the
 // start of the Naughty Sorceress quest until it's finished, autokol gates no task, runs none of its own, records nothing
 // about the zones, farms no HP and leaves the statement, gear, familiar and healing to autoscend.
@@ -169,9 +158,7 @@ boolean autokol_taskAllowed(string task)
 		return autokol_skipTask(task, "stat" + autokol_gateStatNow() + "/" + autokol_statNeededFor(loc), loc + ", which wants "
 			+ autokol_statNeededFor(loc) + " " + my_primestat() + " and we have " + autokol_gateStatNow() + " without buffs.");
 	}
-	if(!autokol_cantHitIn(loc)) return true;
-	return autokol_skipTask(task, autokol_gateHitStat().to_string(), loc + ", where we need a hit stat of "
-		+ autokol_hitFloor(loc) + " and have " + autokol_gateHitStat() + " without buffs.");
+	return true;
 }
 
 // ---- From the grimwiz fork of autoscend, so autokol runs on vanilla (user, 2026-11-22) ----
@@ -563,28 +550,6 @@ int autokol_effectStatBonus()
 int autokol_gateStatNow()
 {
 	return my_buffedstat(my_primestat()) - autokol_effectStatBonus();
-}
-
-// The hit stat for the hit-floor gate, buffs left out like the stat gate's (user, 2026-11-24: "fix the hit
-// calculation"): our class's main stat, less what active effects add to it (user, 2026-12-08: "the gate should check
-// the class's main stat not just muscle"). It was the weapon's stat (Moxie for a ranged weapon, else Muscle), which held
-// autogrim, a Sauceror with 45 Muscle, out of the Dark Neck of the Woods (46) and the Haunted Gallery (52) though it
-// fights with spells, and after its loss to the Bonerdagon would have held the Haert until 100 Muscle. Attacks that
-// can't miss make buffed_hit_stat() Integer.MAX_VALUE; that counts only when it comes from gear or a skill, not from an
-// effect.
-int autokol_gateHitStat()
-{
-	int h = buffed_hit_stat();
-	if(h > 100000)
-	{
-		boolean fromEffect = false;
-		foreach e in my_effects()
-		{
-			if(boolean_modifier(e, "Attacks Can't Miss")) fromEffect = true;
-		}
-		if(!fromEffect) return h;
-	}
-	return autokol_gateStatNow();
 }
 
 // The gate reads our stat in whatever gear the last turn left on, so the floor is set above that too: the stat the gate
@@ -1790,7 +1755,7 @@ boolean autokol_sideQuestHandIns()
 // this order: side quests already started, then the farm target, then starting the side quests on offer and doing them,
 // then Meat while we're short of it, then experience. The zones are the dynamic list of those we can farm with impunity
 // (autokol_safeFarmZones, rechecked as stats and gear change), not a fixed set (user, 2026-11-23: "we removed the 13
-// zones in favour of a dynamic list"), that pass autokol's stat gate and hit floors. There's no turn limit on them
+// zones in favour of a dynamic list"), that pass autokol's stat gate. There's no turn limit on them
 // (autokol_fallbackAdventure). If nothing passes, the easiest of them, or the Noob Cave.
 boolean[location] autokol_safeFarmZones();
 float[location] autokol_farmZoneCost;	// each safe zone's HP lost a turn, from its record (autokol_safeFarmZones)
@@ -1819,7 +1784,7 @@ boolean autokol_zoneOpen(location loc)
 // A zone autokol may send us to: open, and we can fight there.
 boolean autokol_zoneOk(location loc)
 {
-	return autokol_zoneOpen(loc) && !autokol_statsTooLowFor(loc) && !autokol_cantHitIn(loc);
+	return autokol_zoneOpen(loc) && !autokol_statsTooLowFor(loc);
 }
 
 // The side quests' goals count only quests already started (autokol_sideQuestGoals), so with start false this continues
@@ -1932,7 +1897,7 @@ float autokol_zoneScore(location loc, string goal)
 {
 	if(goal == "easiest")
 	{
-		return autokol_zoneOpen(loc) && !autokol_cantHitIn(loc) ? -1.0 * autokol_statNeededFor(loc) : autokol_zoneNone;
+		return autokol_zoneOpen(loc) ? -1.0 * autokol_statNeededFor(loc) : autokol_zoneNone;
 	}
 	if(!autokol_zoneOk(loc)) return autokol_zoneNone;
 	if(goal == "xp") return autokol_zoneExpScore(loc);
@@ -2014,7 +1979,7 @@ boolean autokol_farmTargetOpen()
 // ---- VeracityMeatFarm for autokol's Meat turns (user, 2026-12-04: "autokol calls autoscend. calling vmf can be considered
 // similarly, this may beat the homegrown meat farming when the mall is open"; "Whenever the mall is open") ----
 // A Meat-farming turn (short of Meat in the fallback, or Meat until a purchase fits) goes to VMF in blocks of
-// AUTOKOL_VMF_UNIT turns, in the zone autokol picked (its stat gate and hit floor), through autokol_vmf.ash. Gated until
+// AUTOKOL_VMF_UNIT turns, in the zone autokol picked (its stat gate), through autokol_vmf.ash. Gated until
 // VMF's prerequisites are met (user: "gate vmf until the pre-requisites are met"): VMF's settings check aborts the whole
 // day on a missing one, as it turned autogrim's trial down on 2026-12-04 (no Meat or item familiar, no "Meat Drop" or
 // "Item Drop" outfit, no hat for the tea party). The unit is 20 turns (user: "down the rabbit hole suggests a 20 turn

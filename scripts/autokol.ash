@@ -604,7 +604,8 @@ boolean autokol_betweenTurns()
 		}
 		else if(last.result != "")
 		{
-			if(!tower) autokol_noteHitFloor(last.loc.to_location(), last.encounter.to_monster(), last.dealt, last.result);
+			// the monster as autoscend's combat line names it: "Encounter: The Bonerdagon" reads as the T-Rex who ate it
+			if(!tower) autokol_noteNoDamage(last.loc.to_location(), (last.monster != "" ? last.monster : last.encounter).to_monster(), last.dealt, last.result);
 			if(!tower && last.result == "lost") autokol_noteLostFight(autokol_deathZone(last.loc, last.turn), last.result, last.mainstat);
 			autokol_noteAttackRounds(last.roundAction, last.roundDealt, last.rounds, last.result, last.weapon.to_item(),
 				last.hitStat - last.defence, last.monster.to_monster(), last.defence > 0 && last.hitStat > 0);
