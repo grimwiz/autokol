@@ -101,8 +101,17 @@ int autokol_effectStatBonus(stat s);
 int autokol_effectStatBonus();
 int autokol_gateStatNow();
 
+// The most a bump may raise a zone's floor to: 5 over what the zone wanted before (autokol_raiseStatFloor has the
+// history), uncapped where KoL gives the zone no recommendation (recommended_stat 0, as for the Haert of the Cyrpt).
+int autokol_floorCap(location loc)
+{
+	return loc.recommended_stat > 0 ? autokol_statNeededFor(loc) + 5 : 1000000;
+}
+
 // After a fight we didn't win: no damage done, against a monster whose defence is over our main stat (buffs left out).
-// The zone's stat floor goes to that defence (see "Zones we can't hit in" above), unless the zone has ML to cut. A win
+// The zone's stat floor goes to that defence (see "Zones we can't hit in" above), within the bump's cap
+// (autokol_floorCap; user, 2026-12-08: "the defence based raise must be still capped by the gate cap increase"),
+// unless the zone has ML to cut. A win
 // with no damage (an item, a familiar) says nothing about hitting (user, 2026-11-25: "only raise the gate if the turn
 // wasn't won", after grimwiz's electric boning knife beat the wall of bones and set Tower Level 3's floor at 975).
 void autokol_noteNoDamage(location loc, monster mob, int dealt, string result)
@@ -113,7 +122,8 @@ void autokol_noteNoDamage(location loc, monster mob, int dealt, string result)
 	if(ours >= defence) return;
 	string why = "did no damage to " + mob + ", whose defence " + defence + " is over our " + my_primestat() + " of " + ours;
 	if(autokol_cutZoneMl(loc, why, false, false)) return;
-	autokol_setStatFloor(loc, defence, why, "its defence");
+	int floor = min(defence, autokol_floorCap(loc));
+	autokol_setStatFloor(loc, floor, why, floor < defence ? "its defence, capped at 5 over what the zone wanted" : "its defence");
 }
 
 // autokol's gate on a task: false skips it this turn. The zone the task last went to must pass the stat gate (its
@@ -580,8 +590,7 @@ void autokol_raiseStatFloor(location loc, string why, int seen)
 {
 	int ours = max(autokol_gateStatNow(), get_property("_autokol_gateStat").to_int());
 	int seenGear = seen > 0 ? seen - autokol_effectStat(my_primestat(), true) : 0;
-	int floor = max(seenGear, ours) + 1;
-	if(loc.recommended_stat > 0) floor = min(floor, autokol_statNeededFor(loc) + 5);
+	int floor = min(max(seenGear, ours) + 1, autokol_floorCap(loc));
 	autokol_setStatFloor(loc, floor, why, "one over ours, without buffs");
 }
 
