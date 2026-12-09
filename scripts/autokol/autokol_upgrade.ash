@@ -2560,17 +2560,18 @@ boolean autokol_familiarWears(item it)
 
 // Whether a gear pull is due now (user, 2026-12-09: "at each pull option it grabs the single best so small upgrades can be
 // stopped by reducing the pull frequency so that the usable pulls of daily pulls - (quest pulls + 5) is spread through the
-// run"). The usable ones are the day's 20 less the quest pulls (autokol_questPulls, 13, the median of grimwiz's Ronin days
-// from 2026-11-23 to 12-08, or today's other pulls once they pass it) and the reserve; by now, their share in proportion to
-// the day's turns played, over those played and left (adventures, and 5 a point of stomach and liver room).
+// run"). The usable ones are the day's 20 less the quest pulls made so far today (every pull that wasn't a gear pull: diet,
+// quest items, autoscend's own) and the reserve, which keeps 5 for those still to come; by now, their share in proportion to
+// the day's turns played, over those played and left (adventures, and 5 a point of stomach and liver room). A first version
+// also took off 13 expected quest pulls, the median of grimwiz's Ronin days, which counted the reserve's pulls twice and
+// left 2 (user: "2 free is clearly wrong").
 boolean autokol_gearPullDue(int reserve)
 {
 	if(get_property("_autokol_dayStartTurn") == "") set_property("_autokol_dayStartTurn", my_turncount());
 	int played = my_turncount() - get_property("_autokol_dayStartTurn").to_int();
 	int left = my_adventures() + 5 * (max(0, fullness_limit() - my_fullness()) + max(0, inebriety_limit() - my_inebriety()));
 	int gearPulls = get_property("_autokol_gearPulls").to_int();
-	int questPulls = get_property("autokol_questPulls") == "" ? 13 : get_property("autokol_questPulls").to_int();
-	questPulls = max(questPulls, 20 - pulls_remaining() - gearPulls);
+	int questPulls = max(0, 20 - pulls_remaining() - gearPulls);
 	int usable = 20 - questPulls - reserve;
 	float share = min(1.0, (played + 1) / max(1.0, to_float(played + left)));
 	return gearPulls < ceil(usable * share);
