@@ -666,12 +666,9 @@ int autokol_craftTurns(item it, int n)
 	return 0;
 }
 
-float autokol_pointMeat();
-float autokol_spanShare(item it, float[string] w);
 int autokol_valueCap(item it, float gain, float[string] w);
 int autokol_statSpan(item it, float[string] w);
 float autokol_pullValue();
-float autokol_pullMinScore();
 
 // Meatpasting takes a meat paste (10 Meat) on top of its parts.
 boolean autokol_pasteRecipe(item it)
@@ -1851,22 +1848,20 @@ boolean upgradePass(boolean act)
 		{
 			// Its pulls and crafting turns are costs too (user, 2026-11-30: "each pull incurs a virtual 1000 meat cost, the
 			// 2nd pull to make one item should therefore count as expensive. was there a turn cost crafting too ? that counts
-			// as a cost - even if all the components are free"): each pull at a direct pull's bar (autokol_pullMinScore,
-			// auto_pullValue over a point's Meat), each crafting adventure at a turn's value over a point's Meat. In the
-			// value-per-Meat tests they count as Meat (autokol_routeCost). On 2026-11-30 grimwiz made a Bonerdagon necklace
-			// from 2 pulls priced at nothing.
+			// as a cost - even if all the components are free"): its value in Meat (autokol_valueCap, gain x stat span) has to
+			// cover its Meat, each pull at auto_pullValue and each crafting adventure at a turn's value (user, 2026-12-09: one
+			// measure, "the math looks better"). On 2026-11-30 grimwiz made a Bonerdagon necklace from 2 pulls priced at nothing.
 			int turns = max(0, r.turns - free_crafts());
-			float turnMeat = turns * autokol_turnValue(my_meat());
-			float bar = r.pulls * autokol_pullMinScore() + (turns == 0 ? 0 : autokol_pointMeat() <= 0 ? 999999.0 : turnMeat / autokol_pointMeat());
+			float costs = r.meat + r.pulls * autokol_pullValue() + turns * autokol_turnValue(my_meat());
 			boolean whole = r.how == "NPC" || r.how == "mall";
 			if(whole && (craftSlot contains to_slot(it)))
 			{
 				verdict = text + " - not bought: a crafted upgrade for this slot comes first";
 			}
-			else if(bar > 0 && gain[it] * autokol_spanShare(it, w) < bar)		// its gain over the stat points it serves
+			else if(cap < costs)		// its value doesn't cover its Meat, pulls and crafting turns
 			{
-				verdict = text + " - its pulls and crafting turns need +" + to_string(bar, "%.1f") + " over the stat points it serves ("
-					+ to_string(100 * autokol_spanShare(it, w), "%.0f") + "% of the stat range) to be worth it";
+				verdict = text + " - worth " + cap + " Meat (+" + to_string(gain[it], "%.1f") + " over " + autokol_statSpan(it, w)
+					+ " stat points), less than its " + round(costs) + " in Meat, pulls and crafting turns";
 			}
 			else if(act && !autokol_skillFirst(gain[it], r.cost) && !autokol_valueHeld(gain[it], r.cost))
 			{
@@ -2430,17 +2425,13 @@ void sellWhiskers(int whiskers)
 //   - The familiar slot is scored here, as the fork's familiar pull did, since the maximizer doesn't offer familiar gear
 //     from Hagnk's: the statement's terms on what the item gives, over what the familiar wears.
 //   - A slot with nothing in it counts its gain autokol_emptySlotBonus times (2).
-//   - The gain has to pay for the pull, as the fork had it (auto_pullMinScore): a pull's worth (auto_pullValue, 1,000
-//     Meat) over a point's Meat for the fights left in the run, and at least auto_pullMinScorePerLevel (2) a level.
+//   - The best value is pulled when its value in Meat (gain x autokol_statSpan x autokol_valueMeat) covers a pull's
+//     worth (auto_pullValue, 1,000 Meat) (user, 2026-12-09: "there will be a 'best item' and if it is worthwhile then the
+//     logic should pick it"). It replaced a bar from a point's Meat over the run's fights left and 2 a level, which on
+//     182 logged passes refused 129 best candidates worth over 1,000 (water wings for babies, +74 over 250 stat points).
+//   - Gear pulls are paced through the day (autokol_gearPullDue), so small upgrades don't take them all early.
 //   - auto_levelUpPullReserve (5) pulls are kept for planned pulls; auto_levelUpPulls = false turns it off. The fork's
 //     settings keep their names, so tuned values carry over.
-float autokol_pointMeat()
-{
-	int runTurns = get_property("auto_expectedRunTurns") == "" ? 900 : get_property("auto_expectedRunTurns").to_int();
-	float baseMeat = get_property("auto_baseMeatPerFight") == "" ? 35.0 : get_property("auto_baseMeatPerFight").to_float();
-	return max(0, runTurns - my_turncount()) * 0.93 * baseMeat / 100.0;
-}
-
 // Base-stat requirements (autokol_equip_reqs.txt, equip_reqs.py), for autokol_statSpan.
 stat[item] autokol_reqStat;
 int[item] autokol_reqValue;
@@ -2499,37 +2490,19 @@ int autokol_statSpan(item it, float[string] w)
 // outer limit. In autokol's purchases up to then every useful upgrade cost under 0.6 Meat a unit (sponge helmet +115 at
 // Moxie 85: 10,994 Meat, 0.58) and the wasted ones 86 to 263: the warbear laser bowtie, +7.5 over 240 stat points, took
 // 474,000 Meat of whosits on 2026-12-09 (it was never made).
-int autokol_valueCap(item it, float gain, float[string] w)
+float autokol_valueMeat()
 {
-	float perUnit = get_property("autokol_valueMeat") == "" ? 1.0 : get_property("autokol_valueMeat").to_float();
-	return floor(max(0.0, gain) * autokol_statSpan(it, w) * perUnit);
+	return get_property("autokol_valueMeat") == "" ? 1.0 : get_property("autokol_valueMeat").to_float();
 }
 
-// The share of the full stat range (0 to 250) an upgrade serves, autokol_statSpan / 250: its gain counts for that share
-// against the bars that price a pull or a crafting turn (user, 2026-12-09: "estimating how long something is used is
-// useless"). It replaced a lifespan in turns, from this run's average stat gain a turn (user, 2026-11-30: "the weakness is
-// the gap to the next item in hagnk that will replace it, e.g. when stats rise"); on 138 logged Hagnk's pulls the two
-// differed on 6 marginal ones.
-float autokol_spanShare(item it, float[string] w)
+int autokol_valueCap(item it, float gain, float[string] w)
 {
-	return autokol_statSpan(it, w) / 250.0;
+	return floor(max(0.0, gain) * autokol_statSpan(it, w) * autokol_valueMeat());
 }
 
 float autokol_pullValue()
 {
 	return get_property("auto_pullValue") == "" ? 1000.0 : get_property("auto_pullValue").to_float();
-}
-
-float autokol_pullMinScore()
-{
-	if(get_property("auto_levelUpPullMinScore") != "")
-	{
-		return get_property("auto_levelUpPullMinScore").to_float();
-	}
-	float pullValue = autokol_pullValue();
-	float perLevel = get_property("auto_pullMinScorePerLevel") == "" ? 2.0 : get_property("auto_pullMinScorePerLevel").to_float();
-	float pointMeat = autokol_pointMeat();
-	return pointMeat <= 0 ? 999999.0 : max(pullValue / pointMeat, perLevel * my_level());
 }
 
 // Whether the current familiar can wear an item.
@@ -2539,6 +2512,24 @@ boolean autokol_familiarWears(item it)
 		&& (boolean_modifier(it, "Generic") || familiar_equipment(my_familiar()) == it) && auto_is_valid(it);
 }
 
+// Whether a gear pull is due now (user, 2026-12-09: "at each pull option it grabs the single best so small upgrades can be
+// stopped by reducing the pull frequency so that the usable pulls of daily pulls - (quest pulls + 5) is spread through the
+// run"). The usable ones are the day's 20 less the quest pulls (autokol_questPulls, 13, the median of grimwiz's Ronin days
+// from 2026-11-23 to 12-08, or today's other pulls once they pass it) and the reserve; by now, their share in proportion to
+// the day's turns played, over those played and left (adventures, and 5 a point of stomach and liver room).
+boolean autokol_gearPullDue(int reserve)
+{
+	if(get_property("_autokol_dayStartTurn") == "") set_property("_autokol_dayStartTurn", my_turncount());
+	int played = my_turncount() - get_property("_autokol_dayStartTurn").to_int();
+	int left = my_adventures() + 5 * (max(0, fullness_limit() - my_fullness()) + max(0, inebriety_limit() - my_inebriety()));
+	int gearPulls = get_property("_autokol_gearPulls").to_int();
+	int questPulls = get_property("autokol_questPulls") == "" ? 13 : get_property("autokol_questPulls").to_int();
+	questPulls = max(questPulls, 20 - pulls_remaining() - gearPulls);
+	int usable = 20 - questPulls - reserve;
+	float share = min(1.0, (played + 1) / max(1.0, to_float(played + left)));
+	return gearPulls < ceil(usable * share);
+}
+
 void autokol_gearPull()
 {
 	if(!inRonin() || get_property("auto_levelUpPulls") == "false")
@@ -2546,17 +2537,17 @@ void autokol_gearPull()
 		return;
 	}
 	int reserve = get_property("auto_levelUpPullReserve") == "" ? 5 : get_property("auto_levelUpPullReserve").to_int();
-	if(pulls_remaining() <= reserve)
+	if(pulls_remaining() <= reserve || !autokol_gearPullDue(reserve))
 	{
 		return;
 	}
 	string stmt = autokol_wearStatement() + autokol_kitTerms();
 	float bonus = get_property("autokol_emptySlotBonus") == "" ? 2.0 : get_property("autokol_emptySlotBonus").to_float();
-	float minScore = autokol_pullMinScore();
-	float[string] lw = statementWeights(stmt);		// for each pull's stat span (autokol_spanShare)
+	float minValue = autokol_pullValue();		// a pull's worth in Meat
+	float[string] lw = statementWeights(stmt);		// for each pull's stat span (autokol_statSpan)
 	string best = "";			// what to pull, as the command to run
 	string bestWhat = "";
-	float bestGain = minScore;
+	float bestGain = minValue;	// the best value in Meat so far
 	string runnerUp = "";
 	float runnerUpGain = -999999.0;
 	maximize(stmt, false);		// the best owned gear on first: the suggestions are gains over what's worn
@@ -2581,10 +2572,10 @@ void autokol_gearPull()
 				continue;
 			}
 			boolean empty = equipped_item(sl) == $item[none];
-			float share = autokol_spanShare(entry.item, lw);
-			float gain = entry.score * (empty ? bonus : 1.0) * share;
+			int span = autokol_statSpan(entry.item, lw);
+			float gain = entry.score * (empty ? bonus : 1.0) * span * autokol_valueMeat();		// its value in Meat
 			string what = entry.item + " (" + sl + ", +" + to_string(entry.score, "%.1f") + (empty ? ", an empty slot" : "")
-				+ (share < 1 ? ", " + to_string(100 * share, "%.0f") + "% of the stat range" : "") + ")";
+				+ " over " + span + " stat points: worth " + round(gain) + " Meat)";
 			if(gain > bestGain)
 			{
 				best = entry.command;
@@ -2612,8 +2603,10 @@ void autokol_gearPull()
 		{
 			if(!autokol_familiarWears(it) || available_amount(it) > 0 || pulledToday(it) || !canPull(it)) continue;
 			float raw = gearScore(it, w) - wornScore;
-			float gain = raw * (worn == $item[none] && raw > 0 ? bonus : 1.0) * (raw > 0 ? autokol_spanShare(it, w) : 1.0);
-			string what = it + " (familiar, +" + to_string(raw, "%.1f") + (worn == $item[none] ? ", an empty slot" : "") + ")";
+			int span = autokol_statSpan(it, w);
+			float gain = raw * (worn == $item[none] && raw > 0 ? bonus : 1.0) * (raw > 0 ? span * autokol_valueMeat() : 1.0);
+			string what = it + " (familiar, +" + to_string(raw, "%.1f") + (worn == $item[none] ? ", an empty slot" : "")
+				+ " over " + span + " stat points: worth " + round(gain) + " Meat)";
 			if(gain > bestGain)
 			{
 				best = "pull 1 " + it + "; equip familiar " + it;
@@ -2631,13 +2624,14 @@ void autokol_gearPull()
 	{
 		if(runnerUp != "")
 		{
-			print("autokol: nothing in Hagnk's that autoscend would wear gains enough for a pull (best is " + runnerUp
-				+ ", a pull needs +" + to_string(minScore, "%.1f") + ").", "blue");
+			print("autokol: nothing in Hagnk's that autoscend would wear is worth a pull (best is " + runnerUp
+				+ ", a pull is worth " + round(minValue) + " Meat).", "blue");
 		}
 		return;
 	}
-	print("autokol: pulling from Hagnk's what autoscend would wear: " + bestWhat + ", a pull needs +"
-		+ to_string(minScore, "%.1f") + ". " + (pulls_remaining() - 1) + " pulls left today.", "blue");
+	print("autokol: pulling from Hagnk's what autoscend would wear: " + bestWhat + ", a pull is worth " + round(minValue)
+		+ " Meat. " + (pulls_remaining() - 1) + " pulls left today.", "blue");
+	set_property("_autokol_gearPulls", get_property("_autokol_gearPulls").to_int() + 1);
 	cli_execute(best);
 }
 
