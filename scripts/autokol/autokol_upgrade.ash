@@ -2503,7 +2503,7 @@ void autokol_loadReqs()
 
 // The stat points an item serves (user, 2026-12-09: "estimating how long something is used is useless, use a value for
 // the bonus between that item and the better one times the stat increase it requires to wear"): from its own base-stat
-// requirement (autokol_equip_reqs.txt; none is 0) to the lowest requirement of a better piece for its slot that we hold
+// requirement (autokol_equip_reqs.txt; none is 0; an off-stat one as main stat, autokol_reqMain) to the lowest requirement of a better piece for its slot that we hold
 // or have in Hagnk's and can't wear yet, else to stat 250 ("if nothing owned in that slot is better"). E.g. +10 at a
 // requirement of 7, next replaced by an owned piece needing 15: 8 stat points, a value of 80. An accessory is only pushed
 // out when three better ones can be worn (user, 2026-12-09: "we have 3 slots, so that may need to be measured against not
@@ -2522,6 +2522,18 @@ void autokol_spanReset()
 	autokol_spanPoolBuilt = false;
 }
 
+// A base-stat requirement as the main stat it takes (user, 2026-12-09: "the off-stat limit can be emulated by estimating
+// the main stat required for the off stat to be achieved... i think they're about 1/2"): an off-stat requirement over
+// autokol_offStatRatio (0.5). The combat logs agree: from 2026-11-24 to 12-09 grimwiz's and autogrim's off-stats ran
+// 0.32-0.84 of the main stat, the lower of the two about 0.5. None is 0.
+int autokol_reqMain(item it)
+{
+	if(!(autokol_reqValue contains it)) return 0;
+	if(autokol_reqStat[it] == my_primestat()) return autokol_reqValue[it];
+	float ratio = get_property("autokol_offStatRatio") == "" ? 0.5 : get_property("autokol_offStatRatio").to_float();
+	return ceil(autokol_reqValue[it] / max(0.1, ratio));
+}
+
 int autokol_statSpan(item it, float[string] w)
 {
 	if(autokol_spanCache contains it) return autokol_spanCache[it];
@@ -2532,17 +2544,17 @@ int autokol_statSpan(item it, float[string] w)
 		foreach r in get_storage() if(to_slot(r) != $slot[none]) autokol_spanPool[to_slot(r), r] = true;
 		autokol_spanPoolBuilt = true;
 	}
-	int req = autokol_reqValue contains it ? autokol_reqValue[it] : 0;
+	int req = autokol_reqMain(it);		// in main stat
 	slot sl = to_slot(it);
 	int slots = sl == $slot[acc1] || sl == $slot[acc2] || sl == $slot[acc3] ? 3 : 1;
 	float score = gearScore(it, w);
 	int ahead = 0;		// better ones we can wear now
-	int[int] later;		// the requirements of better ones we can't wear yet
+	int[int] later;		// the requirements of better ones we can't wear yet, in main stat
 	foreach r in autokol_spanPool[sl]
 	{
 		if(r == it || gearScore(r, w) <= score) continue;
 		if(can_equip(r)) ahead += 1;
-		else if(autokol_reqValue contains r) later[count(later)] = autokol_reqValue[r];
+		else if(autokol_reqValue contains r) later[count(later)] = autokol_reqMain(r);
 	}
 	int more = slots - ahead;		// better ones still to come before it's pushed out
 	int span = 0;
