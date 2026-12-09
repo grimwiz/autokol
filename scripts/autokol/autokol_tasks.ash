@@ -2691,7 +2691,10 @@ float autokol_lowHpFightCost(location loc, int hp)
 // too, unless autokol_excludeClanDungeons is true (user, 2026-11-23: "you must not exclude clan dungeons unless a variable
 // is set to exclude them"), for an account the clan's rules keep out of them. The Slime Tube never counts: its fights
 // coat you in slime, a debuff that hits harder every fight, anywhere (user, 2026-12-01: "leave farming the slime tube
-// out of the farm zone, as it's got a debuff, the others should be OK"). Whether a zone is safe at our HP now,
+// out of the farm zone, as it's got a debuff, the others should be OK"). Nor do the CyberRealm's zones: its monsters
+// resist all damage but CyberRealm skills, and autoscend never fights there (user, 2026-12-09: "follow autoscend's advice
+// and avoid combats in there until we learn how to damage the monsters"; grimwiz cast spells at a null container in
+// Cyberzone 1 for 18 rounds without hurting it). Whether a zone is safe at our HP now,
 // passes autokol's gates, and pays, is decided when it's used.
 // Each zone's HP lost a turn (autokol_lowHpFightCost) is kept with it (autokol_farmZoneCost), so the Meat zone's test of
 // its hits against our regen (autokol_hpLossOverRegen) reads it instead of working it out for every zone every turn
@@ -2736,7 +2739,7 @@ boolean[location] autokol_safeFarmZones()
 	boolean noClan = get_property("autokol_excludeClanDungeons").to_boolean();
 	foreach loc in $locations[]
 	{
-		if(!can_adventure(loc) || loc == $location[The Slime Tube]
+		if(!can_adventure(loc) || loc == $location[The Slime Tube] || loc.zone == "Server Room"
 			|| (noClan && (loc.zone == "Clan Basement" || loc.parent == "Clan Basement"))) continue;
 		float cost = autokol_lowHpFightCost(loc, my_maxhp());
 		if(cost < 0) continue;
