@@ -668,6 +668,8 @@ int autokol_craftTurns(item it, int n)
 
 float autokol_pointMeat();
 float autokol_lifeShare(item it, float[string] w);
+int autokol_valueCap(item it, float gain, float[string] w);
+int autokol_statSpan(item it, float[string] w);
 float autokol_pullValue();
 float autokol_pullMinScore();
 
@@ -1802,7 +1804,7 @@ boolean upgradePass(boolean act)
 	{
 		foreach i, it in order
 		{
-			if(!(route contains it)) route[it] = autokol_planGet(it, 1, autokol_budgetFor(gain[it]));
+			if(!(route contains it)) route[it] = autokol_planGet(it, 1, min(autokol_budgetFor(gain[it]), autokol_valueCap(it, gain[it], w)));
 		}
 		float[string] hw = statementWeights(holes);
 		item pick = $item[none];
@@ -1829,7 +1831,8 @@ boolean upgradePass(boolean act)
 	{
 		string verdict;
 		string label = it + " (" + to_slot(it) + ", +" + gain[it] + ")";
-		int budget = autokol_budgetFor(gain[it]);
+		int cap = autokol_valueCap(it, gain[it], w);
+		int budget = min(autokol_budgetFor(gain[it]), cap);
 		if(!(route contains it)) route[it] = autokol_planGet(it, 1, budget);
 		autokol_route r = route[it];
 		string text = autokol_routeText(r);
@@ -1900,6 +1903,16 @@ boolean upgradePass(boolean act)
 		}
 		else		// a purchase waiting for Meat, or for Ronin's pulls, with nothing to farm meanwhile
 		{
+			if(r.meat > cap)		// never fits: what it's worth doesn't grow with our Meat
+			{
+				if(!act && logged < 12)
+				{
+					logged += 1;
+					print("autokol: upgrade " + label + ": " + text + " - worth at most " + cap + " Meat (+" + to_string(gain[it], "%.1f")
+						+ " over " + autokol_statSpan(it, w) + " stat points), so not bought.", "blue");
+				}
+				continue;
+			}
 			if(r.why != "") verdict = text + " - " + r.why;
 			else
 			{
@@ -2438,25 +2451,62 @@ stat[item] autokol_reqStat;
 int[item] autokol_reqValue;
 boolean autokol_reqsLoaded = false;
 
+void autokol_loadReqs()
+{
+	if(autokol_reqsLoaded) return;
+	string[int] lines;
+	file_to_map("autokol/autokol_equip_reqs.txt", lines);
+	foreach i, line in lines
+	{
+		string[int] f = split_string(line, "\\|");
+		item r = f[0].to_int().to_item();
+		if(count(f) < 3 || r == $item[none]) continue;
+		autokol_reqStat[r] = f[1] == "Mus" ? $stat[Muscle] : f[1] == "Mys" ? $stat[Mysticality] : $stat[Moxie];
+		autokol_reqValue[r] = f[2].to_int();
+	}
+	autokol_reqsLoaded = true;
+}
+
+// The stat points an item serves (user, 2026-12-09: "estimating how long something is used is useless, use a value for
+// the bonus between that item and the better one times the stat increase it requires to wear"): from its own base-stat
+// requirement (autokol_equip_reqs.txt; none is 0) to the lowest requirement of a better piece for its slot that we hold
+// or have in Hagnk's and can't wear yet, else to stat 250 ("if nothing owned in that slot is better"). E.g. +10 at a
+// requirement of 7, next replaced by an owned piece needing 15: 8 stat points, a value of 80.
+int autokol_statSpan(item it, float[string] w)
+{
+	autokol_loadReqs();
+	int req = autokol_reqValue contains it ? autokol_reqValue[it] : 0;
+	int next = 250;
+	slot sl = to_slot(it);
+	float score = gearScore(it, w);
+	boolean[item] pool;
+	foreach r in get_inventory() pool[r] = true;
+	foreach r in get_storage() pool[r] = true;
+	foreach r in pool
+	{
+		if(r == it || to_slot(r) != sl || !(autokol_reqValue contains r) || can_equip(r) || gearScore(r, w) <= score) continue;
+		next = min(next, autokol_reqValue[r]);
+	}
+	return max(0, next - req);
+}
+
+// The most Meat an upgrade may cost (user, 2026-12-09: "we want to buy meaningful upgrades but not waste meat"): its value,
+// gain x autokol_statSpan, at autokol_valueMeat (default 1) Meat a unit; autokol_budgetFor's share of our Meat stays the
+// outer limit. In autokol's purchases up to then every useful upgrade cost under 0.6 Meat a unit (sponge helmet +115 at
+// Moxie 85: 10,994 Meat, 0.58) and the wasted ones 86 to 263: the warbear laser bowtie, +7.5 over 240 stat points, took
+// 474,000 Meat of whosits on 2026-12-09 (it was never made).
+int autokol_valueCap(item it, float gain, float[string] w)
+{
+	float perUnit = get_property("autokol_valueMeat") == "" ? 1.0 : get_property("autokol_valueMeat").to_float();
+	return floor(max(0.0, gain) * autokol_statSpan(it, w) * perUnit);
+}
+
 float autokol_lifeShare(item it, float[string] w)
 {
 	int runTurns = get_property("auto_expectedRunTurns") == "" ? 900 : get_property("auto_expectedRunTurns").to_int();
 	int runLeft = runTurns - my_turncount();
 	if(runLeft <= 0) return 1.0;
-	if(!autokol_reqsLoaded)
-	{
-		string[int] lines;
-		file_to_map("autokol/autokol_equip_reqs.txt", lines);
-		foreach i, line in lines
-		{
-			string[int] f = split_string(line, "\\|");
-			item r = f[0].to_int().to_item();
-			if(count(f) < 3 || r == $item[none]) continue;
-			autokol_reqStat[r] = f[1] == "Mus" ? $stat[Muscle] : f[1] == "Mys" ? $stat[Mysticality] : $stat[Moxie];
-			autokol_reqValue[r] = f[2].to_int();
-		}
-		autokol_reqsLoaded = true;
-	}
+	autokol_loadReqs();
 	slot sl = to_slot(it);
 	float score = gearScore(it, w);
 	int life = runLeft;
