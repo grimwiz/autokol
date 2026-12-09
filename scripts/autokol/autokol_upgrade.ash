@@ -592,13 +592,50 @@ int[item] recipeParts(item it)
 	return parts;
 }
 
+// Whether autokol can carry out KoLmafia's way of making an item (its craft_type): smithing, cooking, mixing, meatpasting,
+// or using one or several, with any skill or item the method names held; a Coin Master's trade only while that Coin
+// Master is open to us. Anything else (a Coin Master we can't reach, the Still, the Floundry, Rodoric, jewelry pliers,
+// ...) isn't a recipe for the planners. On 2026-12-09 grimwiz bought 500 warbear whosits (484,269 Meat) for a warbear
+// laser bowtie and 36 Xiblaxian parts (30,080 Meat) for a Xiblaxian residence-cube: the chunk and the cube are trades at
+// a Warbear Black Box and a Xiblaxian 5D printer it doesn't own, so create() made neither (user: "buying items not to
+// use is a deadly bug").
+boolean autokol_canMakeAsMafia(item it)
+{
+	string how = craft_type(it);
+	if(how.starts_with("Coin Master")) return it.seller != $coinmaster[none] && is_accessible(it.seller);
+	boolean known = false;
+	foreach base in $strings[Meatsmithing, Cooking, Mixing, Meatpasting, multi-use, single-use]
+	{
+		if(how.starts_with(base)) known = true;
+	}
+	if(!known) return false;
+	matcher m = create_matcher("\\(([^)]*)\\)", how);
+	while(m.find())
+	{
+		string note = m.group(1);
+		if($strings[fancy, not Innabox, not untinkerable, Unavailable in Beecore] contains note) continue;	// the oven and kit are planTool's
+		if(note.contains_text("only")) return false;	// males or females only
+		skill sk = note.to_skill();
+		item tool = note.to_item();
+		if(sk != $skill[none]) { if(!have_skill(sk)) return false; }
+		else if(tool != $item[none]) { if(available_amount(tool) == 0) return false; }
+		else return false;		// a need we can't check
+	}
+	return true;
+}
+
 // An item's parts for the planners: autokol's gear recipes first (mafia hides smithing from get_ingredients without a
 // hammer), else whatever KoLmafia can make it from, so a part of a part is planned however it's made (user, 2026-11-26:
 // "planners need to be iterative"). The Sandcastle is 20 bricks of sand, and a brick is 5 handfuls of sand (MUSE), which
 // the house planner, reading only a dwelling's own parts, never got down to.
+//
+// KoLmafia's recipe counts only when autokol can carry out its method (autokol_canMakeAsMafia); otherwise the item has no
+// parts, and only buying it whole or farming it are left.
 int[item] autokol_partsOf(item it)
 {
 	if(autokol_recipes contains it) return recipeParts(it);
+	int[item] none;
+	if(!autokol_canMakeAsMafia(it)) return none;
 	return get_ingredients(it);
 }
 
@@ -607,7 +644,7 @@ string autokol_recipeMethod(item it)
 {
 	if(autokol_recipes contains it) return split_string(autokol_recipes[it], "\\|")[0];
 	string how = craft_type(it);
-	if(how.contains_text("Smithing")) return "SMITH";
+	if(how.to_lower_case().contains_text("smithing")) return "SMITH";		// KoLmafia's "Meatsmithing"
 	if(how.contains_text("Cooking")) return "COOK";
 	if(how.contains_text("Mixing")) return "MIX";
 	if(how.contains_text("Meatpasting")) return "COMBINE";
@@ -649,6 +686,7 @@ record autokol_plan
 	int stacks;			// meat stacks to make
 	int[item] farm;		// parts to farm
 	int[item] pull;		// parts to take from Hagnk's (in Ronin, a pull each)
+	int[item] closet;	// parts to take from the closet (create() won't: autoSatisfyWithCloset is off)
 	boolean[item] tools;	// the hammer, oven or cocktail kit its recipes need and we lack, planned once as parts
 	int turns;			// crafting adventures, before free crafts (autokol_craftTurns)
 };
@@ -674,6 +712,11 @@ void planPart(item it, int n, int depth, int[item] claimed, autokol_plan plan)
 	int use = min(have, n);
 	claimed[it] += use;
 	n -= use;
+	if(n <= 0) return;
+	// then the closet: a part we have there is not short, so it's neither bought nor made
+	int closeted = min(n, max(0, closet_amount(it) - plan.closet[it]));
+	plan.closet[it] += closeted;
+	n -= closeted;
 	if(n <= 0) return;
 	// Parts in Hagnk's come first after what we hold (user, 2026-11-19: grimwiz has eel skins, brass gears and tophats
 	// there by the hundred). Hardcore can't pull.
@@ -1100,6 +1143,16 @@ boolean smithManual(item it)
 
 boolean makeCraft(item it, autokol_plan plan)
 {
+	foreach part, n in plan.closet
+	{
+		int before = item_amount(part);
+		take_closet(n, part);
+		if(item_amount(part) < before + n)
+		{
+			print("autokol: couldn't take " + n + " " + part + " from the closet.", "red");
+			return false;
+		}
+	}
 	foreach part, n in plan.pull
 	{
 		int before = item_amount(part);
