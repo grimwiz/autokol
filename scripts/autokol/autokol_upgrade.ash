@@ -2466,23 +2466,32 @@ void autokol_loadReqs()
 // the bonus between that item and the better one times the stat increase it requires to wear"): from its own base-stat
 // requirement (autokol_equip_reqs.txt; none is 0) to the lowest requirement of a better piece for its slot that we hold
 // or have in Hagnk's and can't wear yet, else to stat 250 ("if nothing owned in that slot is better"). E.g. +10 at a
-// requirement of 7, next replaced by an owned piece needing 15: 8 stat points, a value of 80.
+// requirement of 7, next replaced by an owned piece needing 15: 8 stat points, a value of 80. An accessory is only pushed
+// out when three better ones can be worn (user, 2026-12-09: "we have 3 slots, so that may need to be measured against not
+// just the next, but the 2nd one after that"): better ones we can wear already count towards the three.
 int autokol_statSpan(item it, float[string] w)
 {
 	autokol_loadReqs();
 	int req = autokol_reqValue contains it ? autokol_reqValue[it] : 0;
-	int next = 250;
 	slot sl = to_slot(it);
+	int slots = sl == $slot[acc1] || sl == $slot[acc2] || sl == $slot[acc3] ? 3 : 1;
 	float score = gearScore(it, w);
 	boolean[item] pool;
 	foreach r in get_inventory() pool[r] = true;
 	foreach r in get_storage() pool[r] = true;
+	int ahead = 0;		// better ones we can wear now
+	int[int] later;		// the requirements of better ones we can't wear yet
 	foreach r in pool
 	{
-		if(r == it || to_slot(r) != sl || !(autokol_reqValue contains r) || can_equip(r) || gearScore(r, w) <= score) continue;
-		next = min(next, autokol_reqValue[r]);
+		if(r == it || to_slot(r) != sl || gearScore(r, w) <= score) continue;
+		if(can_equip(r)) ahead += 1;
+		else if(autokol_reqValue contains r) later[count(later)] = autokol_reqValue[r];
 	}
-	return max(0, next - req);
+	int more = slots - ahead;		// better ones still to come before it's pushed out
+	if(more <= 0) return 0;
+	sort later by value;
+	int next = count(later) >= more ? later[more - 1] : 250;
+	return max(0, min(250, next) - req);
 }
 
 // The most Meat an upgrade may cost (user, 2026-12-09: "we want to buy meaningful upgrades but not waste meat"): its value,
