@@ -2592,9 +2592,12 @@ boolean autokol_gearPull(boolean spare)
 	{
 		return false;
 	}
+	string chanceTerms = spare ? "" : get_property("_autokol_pullChanceTerms");		// a need's terms (autokol_addNeed)
 	remove_property("_autokol_pullChance");		// one pull's chance, taken or not
+	remove_property("_autokol_pullChanceTerms");
 	if(spare) cli_execute("checkpoint");
 	string stmt = autokol_wearStatement() + autokol_kitTerms();
+	if(chanceTerms != "" && !contains_text(stmt, chanceTerms)) stmt += "," + chanceTerms;		// the need, before autoscend wears it
 	float bonus = get_property("autokol_emptySlotBonus") == "" ? 2.0 : get_property("autokol_emptySlotBonus").to_float();
 	float minValue = autokol_pullValue();		// a pull's worth in Meat
 	float[string] lw = statementWeights(stmt);		// for each pull's stat span (autokol_statSpan)

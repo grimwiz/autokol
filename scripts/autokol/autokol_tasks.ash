@@ -145,10 +145,16 @@ boolean autokol_inTower()
 // A task skipped this turn, said once per key (the reason and the figures it turns on).
 // A gate or a death is a good time for a pull (user, 2026-12-09: "when a gate triggers or a death, maybe thats a good time
 // for a pull"): autokol_gearPull takes one outside the day's pacing at its next check, still keeping the reserve and
-// only for gear worth a pull.
-void autokol_pullChance(string why)
+// only for gear worth a pull. terms: what a need asks for (autokol_addNeed), added to the statement that pull is scored with.
+void autokol_pullChance(string why, string terms)
 {
 	set_property("_autokol_pullChance", why);
+	set_property("_autokol_pullChanceTerms", terms);
+}
+
+void autokol_pullChance(string why)
+{
+	autokol_pullChance(why, "");
 }
 
 boolean autokol_skipTask(string task, string key, string why)
@@ -792,6 +798,8 @@ void autokol_addNeed(location loc, string task, string terms, string why)
 	autokol_saveLifeMap("autokol_zoneNeedTerms", needs);
 	set_property("_autokol_needAdded", why);
 	print("autokol: " + why + ", so " + terms + " goes in the maximizer statement until " + loc + " is done.", "blue");
+	// one pull to try to meet it (user, 2026-12-09: "if an addneed fails, do one pull to try and solve it")
+	autokol_pullChance(why, terms);
 }
 
 // Stuck needs (user, 2026-11-28: "the code that was added to prioritise magic damage needs to be a generic 'stuck
