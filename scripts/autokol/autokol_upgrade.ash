@@ -667,7 +667,7 @@ int autokol_craftTurns(item it, int n)
 }
 
 float autokol_pointMeat();
-float autokol_lifeShare(item it, float[string] w);
+float autokol_spanShare(item it, float[string] w);
 int autokol_valueCap(item it, float gain, float[string] w);
 int autokol_statSpan(item it, float[string] w);
 float autokol_pullValue();
@@ -1863,10 +1863,10 @@ boolean upgradePass(boolean act)
 			{
 				verdict = text + " - not bought: a crafted upgrade for this slot comes first";
 			}
-			else if(bar > 0 && gain[it] * autokol_lifeShare(it, w) < bar)		// its gain for as long as it lasts
+			else if(bar > 0 && gain[it] * autokol_spanShare(it, w) < bar)		// its gain over the stat points it serves
 			{
-				verdict = text + " - its pulls and crafting turns need +" + to_string(bar, "%.1f") + " for as long as it lasts ("
-					+ to_string(100 * autokol_lifeShare(it, w), "%.0f") + "% of the run) to be worth it";
+				verdict = text + " - its pulls and crafting turns need +" + to_string(bar, "%.1f") + " over the stat points it serves ("
+					+ to_string(100 * autokol_spanShare(it, w), "%.0f") + "% of the stat range) to be worth it";
 			}
 			else if(act && !autokol_skillFirst(gain[it], r.cost) && !autokol_valueHeld(gain[it], r.cost))
 			{
@@ -2441,12 +2441,7 @@ float autokol_pointMeat()
 	return max(0, runTurns - my_turncount()) * 0.93 * baseMeat / 100.0;
 }
 
-// An upgrade's lifespan (user, 2026-11-30: "autokol's upgrades measure how something is better than what is worn, the
-// weakness is the gap to the next item in hagnk that will replace it, e.g. when stats rise"): the turns until a better
-// piece for its slot that we hold or have in Hagnk's, kept off now by its base-stat requirement (autokol_equip_reqs.txt,
-// equip_reqs.py), becomes wearable at this run's average gain of that stat a turn; else the rest of the run. Its gain
-// counts for that share of the run, against the bars that price a pull or a crafting turn over the whole run
-// (autokol_pointMeat). On 2026-11-30 grimwiz wore a Bonerdagon necklace, 2 pulls, on 13% of the day's turns.
+// Base-stat requirements (autokol_equip_reqs.txt, equip_reqs.py), for autokol_statSpan.
 stat[item] autokol_reqStat;
 int[item] autokol_reqValue;
 boolean autokol_reqsLoaded = false;
@@ -2501,28 +2496,14 @@ int autokol_valueCap(item it, float gain, float[string] w)
 	return floor(max(0.0, gain) * autokol_statSpan(it, w) * perUnit);
 }
 
-float autokol_lifeShare(item it, float[string] w)
+// The share of the full stat range (0 to 250) an upgrade serves, autokol_statSpan / 250: its gain counts for that share
+// against the bars that price a pull or a crafting turn (user, 2026-12-09: "estimating how long something is used is
+// useless"). It replaced a lifespan in turns, from this run's average stat gain a turn (user, 2026-11-30: "the weakness is
+// the gap to the next item in hagnk that will replace it, e.g. when stats rise"); on 138 logged Hagnk's pulls the two
+// differed on 6 marginal ones.
+float autokol_spanShare(item it, float[string] w)
 {
-	int runTurns = get_property("auto_expectedRunTurns") == "" ? 900 : get_property("auto_expectedRunTurns").to_int();
-	int runLeft = runTurns - my_turncount();
-	if(runLeft <= 0) return 1.0;
-	autokol_loadReqs();
-	slot sl = to_slot(it);
-	float score = gearScore(it, w);
-	int life = runLeft;
-	boolean[item] pool;
-	foreach r in get_inventory() pool[r] = true;
-	foreach r in get_storage() pool[r] = true;
-	foreach r in pool
-	{
-		if(r == it || to_slot(r) != sl || !(autokol_reqValue contains r) || can_equip(r)) continue;
-		stat st = autokol_reqStat[r];
-		int short = autokol_reqValue[r] - my_basestat(st);
-		float rate = my_basestat(st) / max(1.0, my_turncount().to_float());
-		if(short <= 0 || rate <= 0 || gearScore(r, w) <= score) continue;
-		life = min(life, ceil(short / rate));
-	}
-	return life / to_float(runLeft);
+	return autokol_statSpan(it, w) / 250.0;
 }
 
 float autokol_pullValue()
@@ -2563,7 +2544,7 @@ void autokol_gearPull()
 	string stmt = autokol_wearStatement() + autokol_kitTerms();
 	float bonus = get_property("autokol_emptySlotBonus") == "" ? 2.0 : get_property("autokol_emptySlotBonus").to_float();
 	float minScore = autokol_pullMinScore();
-	float[string] lw = statementWeights(stmt);		// for each pull's lifespan (autokol_lifeShare)
+	float[string] lw = statementWeights(stmt);		// for each pull's stat span (autokol_spanShare)
 	string best = "";			// what to pull, as the command to run
 	string bestWhat = "";
 	float bestGain = minScore;
@@ -2591,10 +2572,10 @@ void autokol_gearPull()
 				continue;
 			}
 			boolean empty = equipped_item(sl) == $item[none];
-			float share = autokol_lifeShare(entry.item, lw);
+			float share = autokol_spanShare(entry.item, lw);
 			float gain = entry.score * (empty ? bonus : 1.0) * share;
 			string what = entry.item + " (" + sl + ", +" + to_string(entry.score, "%.1f") + (empty ? ", an empty slot" : "")
-				+ (share < 1 ? ", lasting " + to_string(100 * share, "%.0f") + "% of the run" : "") + ")";
+				+ (share < 1 ? ", " + to_string(100 * share, "%.0f") + "% of the stat range" : "") + ")";
 			if(gain > bestGain)
 			{
 				best = entry.command;
@@ -2622,7 +2603,7 @@ void autokol_gearPull()
 		{
 			if(!autokol_familiarWears(it) || available_amount(it) > 0 || pulledToday(it) || !canPull(it)) continue;
 			float raw = gearScore(it, w) - wornScore;
-			float gain = raw * (worn == $item[none] && raw > 0 ? bonus : 1.0) * (raw > 0 ? autokol_lifeShare(it, w) : 1.0);
+			float gain = raw * (worn == $item[none] && raw > 0 ? bonus : 1.0) * (raw > 0 ? autokol_spanShare(it, w) : 1.0);
 			string what = it + " (familiar, +" + to_string(raw, "%.1f") + (worn == $item[none] ? ", an empty slot" : "") + ")";
 			if(gain > bestGain)
 			{
