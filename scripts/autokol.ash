@@ -1057,6 +1057,20 @@ boolean autokol_inValhalla()
 	return to_string(my_class()) == "Astral Spirit" || get_property("autokol_valhallaAt") == get_property("knownAscensions");
 }
 
+// A perm pick: "Skill" takes autokol_ascendPermType; "Skill:hc" or "Skill:sc" sets its own (user, 2026-12-09: a hardcore
+// pick and softcore perms in one Valhalla).
+skill autokol_permSkill(string name)
+{
+	return (name.ends_with(":hc") || name.ends_with(":sc") ? name.substring(0, length(name) - 3) : name).to_skill();
+}
+
+boolean autokol_permHardcore(string name)
+{
+	if(name.ends_with(":hc")) return true;
+	if(name.ends_with(":sc")) return false;
+	return get_property("autokol_ascendPermType").to_lower_case() == "hardcore";
+}
+
 void autokol_ascend()
 {
 	string[int] perms = split_string(get_property("autokol_ascendPerms"), "\\|");
@@ -1077,7 +1091,7 @@ void autokol_ascend()
 		// things to perm: a perm pick of this class that isn't known yet is bought from the guild
 		foreach i, name in perms
 		{
-			skill sk = name.to_skill();
+			skill sk = autokol_permSkill(name);
 			if(sk == $skill[none]) abort("autokol ascend: no skill called " + name + ".");
 			if(!have_skill(sk) && sk.class == my_class() && sk.level <= my_level() && sk.traincost > 0)
 			{
@@ -1106,8 +1120,8 @@ void autokol_ascend()
 		set_property("autokol_valhallaShopped", get_property("knownAscensions"));
 		foreach i, name in perms
 		{
-			skill sk = name.to_skill();
-			boolean hc = get_property("autokol_ascendPermType").to_lower_case() == "hardcore";
+			skill sk = autokol_permSkill(name);
+			boolean hc = autokol_permHardcore(name);
 			string page = visit_url("afterlife.php?action=" + (hc ? "hcperm" : "scperm") + "&whichskill=" + sk.to_int(), true);
 			print("autokol ascend: " + (hc ? "hardcore" : "softcore") + " perm " + sk + ": " + (page.contains_text("enough Karma") ? "not enough Karma" : "done")
 				+ " (banked Karma " + get_property("bankedKarma") + ")", "blue");
