@@ -966,6 +966,7 @@ void autokol_play()
 		bedtime = doBedtime();
 		if(bedtime)
 		{
+			while(autokol_gearPull(true)) {}	// spare pulls: the best gear worth a pull first, then Meat
 			autokol_sparePullsForMeat();	// after bedtime's own pulls (the grimwiz fork did this in its bedtime)
 			auto_log_info("Done for today (" + my_daycount() + "), beep boop");
 		}

@@ -2577,17 +2577,21 @@ boolean autokol_gearPullDue(int reserve)
 	return gearPulls < ceil(usable * share);
 }
 
-void autokol_gearPull()
+// spare: after bedtime (user, 2026-12-09: "if a day ends with spare pulls, after bedtime, then use them"): no pacing and no
+// reserve, since pulls don't carry over, and the rollover gear bedtime put on is put back after (checkpoint). True when it
+// pulled.
+boolean autokol_gearPull(boolean spare)
 {
 	if(!inRonin() || get_property("auto_levelUpPulls") == "false")
 	{
-		return;
+		return false;
 	}
 	int reserve = get_property("auto_levelUpPullReserve") == "" ? 5 : get_property("auto_levelUpPullReserve").to_int();
-	if(pulls_remaining() <= reserve || !autokol_gearPullDue(reserve))
+	if(spare ? pulls_remaining() <= 0 : (pulls_remaining() <= reserve || !autokol_gearPullDue(reserve)))
 	{
-		return;
+		return false;
 	}
+	if(spare) cli_execute("checkpoint");
 	string stmt = autokol_wearStatement() + autokol_kitTerms();
 	float bonus = get_property("autokol_emptySlotBonus") == "" ? 2.0 : get_property("autokol_emptySlotBonus").to_float();
 	float minValue = autokol_pullValue();		// a pull's worth in Meat
@@ -2597,6 +2601,8 @@ void autokol_gearPull()
 	float bestGain = minValue;	// the best value in Meat so far
 	string runnerUp = "";
 	float runnerUpGain = -999999.0;
+	try
+	{
 	maximize(stmt, false);		// the best owned gear on first: the suggestions are gains over what's worn
 	string mallSetting = get_property("autoSatisfyWithMall");
 	set_property("autoSatisfyWithMall", "false");
@@ -2674,12 +2680,19 @@ void autokol_gearPull()
 			print("autokol: nothing in Hagnk's that autoscend would wear is worth a pull (best is " + runnerUp
 				+ ", a pull is worth " + round(minValue) + " Meat).", "blue");
 		}
-		return;
+		return false;
 	}
-	print("autokol: pulling from Hagnk's what autoscend would wear: " + bestWhat + ", a pull is worth " + round(minValue)
-		+ " Meat. " + (pulls_remaining() - 1) + " pulls left today.", "blue");
+	print("autokol: pulling from Hagnk's what autoscend would wear" + (spare ? ", with a spare pull after bedtime" : "") + ": "
+		+ bestWhat + ", a pull is worth " + round(minValue) + " Meat. " + (pulls_remaining() - 1) + " pulls left today.", "blue");
 	set_property("_autokol_gearPulls", get_property("_autokol_gearPulls").to_int() + 1);
+	int before = pulls_remaining();
 	cli_execute(best);
+	return pulls_remaining() < before;
+	}
+	finally
+	{
+		if(spare) cli_execute("outfit checkpoint");		// bedtime's rollover gear back on
+	}
 }
 
 void autokol_upgrade()
@@ -2689,7 +2702,7 @@ void autokol_upgrade()
 	buyPermanent();
 	autokol_stashPoisonousGear();		// before anything is scored, so the maximizer and the bars never see it
 	craftAndPlanUpgrades();
-	autokol_gearPull();		// after the upgrade check, so gear made or bought this check raises the bar
+	autokol_gearPull(false);		// after the upgrade check, so gear made or bought this check raises the bar
 }
 
 // ---- Speed-run preparation (`autokol speedprep`) ----
