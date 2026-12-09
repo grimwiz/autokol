@@ -1742,6 +1742,50 @@ boolean autokol_farmRoute(autokol_route r, string what, int budget)
 	return autokol_fallbackAdventure(zone);
 }
 
+// The GOAT, greatest of all time (user, 2026-12-09: "each run should remember the goat - greatest of all time - that cant
+// be afforded during the run because of lack of meat but can be bought after the king"): of the upgrades whose value in
+// Meat (autokol_valueCap) covers their cost but whose cost our Meat doesn't, the one of greatest value, kept for this
+// ascension in autokol_goat (ascension|item id|value|Meat). autokol_buyGoat gets it once Hagnk's Meat is ours.
+void autokol_noteGoat(item it, int value, int meat)
+{
+	if(meat <= 0 || meat > value) return;
+	string[int] f = split_string(get_property("autokol_goat"), "\\|");
+	boolean thisRun = count(f) >= 4 && f[0].to_int() == my_ascensions();
+	if(thisRun && f[2].to_int() >= value) return;
+	if(!thisRun || f[1].to_int() != it.to_int())
+	{
+		print("autokol: the GOAT so far this run: " + it + ", worth " + value + " Meat, costing " + meat
+			+ " that we don't have yet: bought after the King if still unowned.", "blue");
+	}
+	set_property("autokol_goat", my_ascensions() + "|" + it.to_int() + "|" + value + "|" + meat);
+}
+
+// After the King (Hagnk's emptied): get this run's GOAT if it's still unowned and its route costs no more than its value.
+// Tried once: the record is cleared after.
+void autokol_buyGoat()
+{
+	if(!can_interact()) return;
+	string[int] f = split_string(get_property("autokol_goat"), "\\|");
+	if(count(f) < 4 || f[0].to_int() != my_ascensions()) return;
+	item it = f[1].to_int().to_item();
+	int value = f[2].to_int();
+	remove_property("autokol_goat");
+	if(it == $item[none]) return;
+	if(available_amount(it) + closet_amount(it) + storage_amount(it) + display_amount(it) + shop_amount(it) > 0)
+	{
+		print("autokol: this run's GOAT, " + it + ", is owned already.", "blue");
+		return;
+	}
+	autokol_route r = autokol_planGet(it, 1, value);
+	if(!r.ok || !r.now || r.meat > value)
+	{
+		print("autokol: this run's GOAT, " + it + " (worth " + value + " Meat), not got: " + (r.ok ? autokol_routeText(r) : r.why) + ".", "blue");
+		return;
+	}
+	print("autokol: getting this run's GOAT, " + it + " (worth " + value + " Meat): " + autokol_routeText(r) + ".", "blue");
+	if(!autokol_doGet(it, 1, r)) print("autokol: couldn't get this run's GOAT, " + it + ".", "red");
+}
+
 boolean upgradePass(boolean act)
 {
 	autokol_budget = my_meat();
@@ -1842,6 +1886,7 @@ boolean upgradePass(boolean act)
 		else if(r.how != "farm" && r.meat > my_meat() + 1000)		// aspirational: not listed, but it sets the value bar
 		{
 			autokol_noteWaiting(gain[it], r.meat);
+			autokol_noteGoat(it, cap, r.meat);
 			continue;
 		}
 		else if(r.now)
@@ -1912,6 +1957,7 @@ boolean upgradePass(boolean act)
 			else
 			{
 				autokol_noteWaiting(gain[it], r.meat);
+				autokol_noteGoat(it, cap, r.meat);
 				verdict = text + " - waiting for it to fit the budget (" + budget + ")";
 			}
 		}
