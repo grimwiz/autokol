@@ -143,6 +143,14 @@ boolean autokol_inTower()
 }
 
 // A task skipped this turn, said once per key (the reason and the figures it turns on).
+// A gate or a death is a good time for a pull (user, 2026-12-09: "when a gate triggers or a death, maybe thats a good time
+// for a pull"): autokol_gearPull takes one outside the day's pacing at its next check, still keeping the reserve and
+// only for gear worth a pull.
+void autokol_pullChance(string why)
+{
+	set_property("_autokol_pullChance", why);
+}
+
 boolean autokol_skipTask(string task, string key, string why)
 {
 	string logged = get_property("_autokol_skipLogged");
@@ -165,6 +173,12 @@ boolean autokol_taskAllowed(string task)
 	}
 	if(loc != $location[none] && autokol_statsTooLowFor(loc))
 	{
+		string gated = get_property("_autokol_gatePullTasks");		// once a task a day, not on every refusal
+		if(!contains_text("," + gated + ",", "," + task + ","))
+		{
+			set_property("_autokol_gatePullTasks", gated + (gated == "" ? "" : ",") + task);
+			autokol_pullChance(task + " held back by " + loc + "'s stat gate");
+		}
 		return autokol_skipTask(task, "stat" + autokol_gateStatNow() + "/" + autokol_statNeededFor(loc), loc + ", which wants "
 			+ autokol_statNeededFor(loc) + " " + my_primestat() + " and we have " + autokol_gateStatNow() + " without buffs.");
 	}
@@ -179,6 +193,7 @@ boolean autokol_taskAllowed(string task)
 void autokol_bumpGate(location loc, string why, int seen, boolean death, boolean restSet)
 {
 	if(!autokol_cutZoneMl(loc, why, death, restSet)) autokol_raiseStatFloor(loc, why, seen);
+	autokol_pullChance(loc + ": " + why);
 }
 
 // The same abort at the same turn isn't worked around twice: true the first time a key is seen.

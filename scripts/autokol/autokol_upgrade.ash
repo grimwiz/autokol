@@ -2587,10 +2587,12 @@ boolean autokol_gearPull(boolean spare)
 		return false;
 	}
 	int reserve = get_property("auto_levelUpPullReserve") == "" ? 5 : get_property("auto_levelUpPullReserve").to_int();
-	if(spare ? pulls_remaining() <= 0 : (pulls_remaining() <= reserve || !autokol_gearPullDue(reserve)))
+	string chance = spare ? "" : get_property("_autokol_pullChance");		// a gate or a death (autokol_pullChance)
+	if(spare ? pulls_remaining() <= 0 : (pulls_remaining() <= reserve || (chance == "" && !autokol_gearPullDue(reserve))))
 	{
 		return false;
 	}
+	remove_property("_autokol_pullChance");		// one pull's chance, taken or not
 	if(spare) cli_execute("checkpoint");
 	string stmt = autokol_wearStatement() + autokol_kitTerms();
 	float bonus = get_property("autokol_emptySlotBonus") == "" ? 2.0 : get_property("autokol_emptySlotBonus").to_float();
@@ -2682,7 +2684,8 @@ boolean autokol_gearPull(boolean spare)
 		}
 		return false;
 	}
-	print("autokol: pulling from Hagnk's what autoscend would wear" + (spare ? ", with a spare pull after bedtime" : "") + ": "
+	print("autokol: pulling from Hagnk's what autoscend would wear" + (spare ? ", with a spare pull after bedtime"
+		: chance != "" ? " (" + chance + ")" : "") + ": "
 		+ bestWhat + ", a pull is worth " + round(minValue) + " Meat. " + (pulls_remaining() - 1) + " pulls left today.", "blue");
 	set_property("_autokol_gearPulls", get_property("_autokol_gearPulls").to_int() + 1);
 	int before = pulls_remaining();
