@@ -668,6 +668,7 @@ int autokol_craftTurns(item it, int n)
 
 int autokol_valueCap(item it, float gain, float[string] w);
 int autokol_statSpan(item it, float[string] w);
+void autokol_spanReset();
 float autokol_pullValue();
 
 // Meatpasting takes a meat paste (10 Meat) on top of its parts.
@@ -1788,6 +1789,7 @@ void autokol_buyGoat()
 
 boolean upgradePass(boolean act)
 {
+	autokol_spanReset();		// this pass's owned gear and weights
 	autokol_budget = my_meat();
 	autokol_waitingRate = 0;
 	clear(autokol_barCache);		// what the last pass made or bought raises the bar
@@ -2506,29 +2508,52 @@ void autokol_loadReqs()
 // requirement of 7, next replaced by an owned piece needing 15: 8 stat points, a value of 80. An accessory is only pushed
 // out when three better ones can be worn (user, 2026-12-09: "we have 3 slots, so that may need to be measured against not
 // just the next, but the 2nd one after that"): better ones we can wear already count towards the three.
+// The owned gear by slot (inventory and Hagnk's) and each item's span, built once a check (user, 2026-12-09: "trim
+// repeated work"): every candidate of the upgrade check and the gear pull read both again before. autokol_spanReset
+// starts a check: the weights and what we own may differ from the last one.
+boolean[slot, item] autokol_spanPool;
+int[item] autokol_spanCache;
+boolean autokol_spanPoolBuilt = false;
+
+void autokol_spanReset()
+{
+	clear(autokol_spanPool);
+	clear(autokol_spanCache);
+	autokol_spanPoolBuilt = false;
+}
+
 int autokol_statSpan(item it, float[string] w)
 {
+	if(autokol_spanCache contains it) return autokol_spanCache[it];
 	autokol_loadReqs();
+	if(!autokol_spanPoolBuilt)
+	{
+		foreach r in get_inventory() if(to_slot(r) != $slot[none]) autokol_spanPool[to_slot(r), r] = true;
+		foreach r in get_storage() if(to_slot(r) != $slot[none]) autokol_spanPool[to_slot(r), r] = true;
+		autokol_spanPoolBuilt = true;
+	}
 	int req = autokol_reqValue contains it ? autokol_reqValue[it] : 0;
 	slot sl = to_slot(it);
 	int slots = sl == $slot[acc1] || sl == $slot[acc2] || sl == $slot[acc3] ? 3 : 1;
 	float score = gearScore(it, w);
-	boolean[item] pool;
-	foreach r in get_inventory() pool[r] = true;
-	foreach r in get_storage() pool[r] = true;
 	int ahead = 0;		// better ones we can wear now
 	int[int] later;		// the requirements of better ones we can't wear yet
-	foreach r in pool
+	foreach r in autokol_spanPool[sl]
 	{
-		if(r == it || to_slot(r) != sl || gearScore(r, w) <= score) continue;
+		if(r == it || gearScore(r, w) <= score) continue;
 		if(can_equip(r)) ahead += 1;
 		else if(autokol_reqValue contains r) later[count(later)] = autokol_reqValue[r];
 	}
 	int more = slots - ahead;		// better ones still to come before it's pushed out
-	if(more <= 0) return 0;
-	sort later by value;
-	int next = count(later) >= more ? later[more - 1] : 250;
-	return max(0, min(250, next) - req);
+	int span = 0;
+	if(more > 0)
+	{
+		sort later by value;
+		int next = count(later) >= more ? later[more - 1] : 250;
+		span = max(0, min(250, next) - req);
+	}
+	autokol_spanCache[it] = span;
+	return span;
 }
 
 // The most Meat an upgrade may cost (user, 2026-12-09: "we want to buy meaningful upgrades but not waste meat"): its value,
@@ -2596,6 +2621,7 @@ boolean autokol_gearPull(boolean spare)
 	remove_property("_autokol_pullChance");		// one pull's chance, taken or not
 	remove_property("_autokol_pullChanceTerms");
 	if(spare) cli_execute("checkpoint");
+	autokol_spanReset();		// this check's owned gear and weights
 	string stmt = autokol_wearStatement() + autokol_kitTerms();
 	if(chanceTerms != "" && !contains_text(stmt, chanceTerms)) stmt += "," + chanceTerms;		// the need, before autoscend wears it
 	float bonus = get_property("autokol_emptySlotBonus") == "" ? 2.0 : get_property("autokol_emptySlotBonus").to_float();
