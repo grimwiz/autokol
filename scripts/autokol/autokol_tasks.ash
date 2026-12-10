@@ -3749,12 +3749,14 @@ string autokol_islandTask(string task)
 }
 
 // The Palindome's wet stunt nut stew (user, 2026-12-02, choosing the quest state as the signal): from step 3, with no
-// Mega Gem and no stew held, out of Ronin, L11_palindome goes to autokol_palindomeStew (autokol_upgrade.ash: the stew
-// crafted like a wanted upgrade). autoscend buys a wet stew outright or goes without, and without one aborts ("We have
-// made too much progress in the Palindome"). In Ronin autoscend pulls it; in hardcore it farms Whitey's Grove itself.
+// Mega Gem and no stew held, L11_palindome goes to autokol_palindomeStew (autokol_upgrade.ash: the stew crafted like a
+// wanted upgrade). autoscend buys a wet stew outright or goes without, and without one aborts ("We have made too much
+// progress in the Palindome"). Out of Ronin from 2026-12-02; in Ronin and hardcore too from 2026-12-10 (user: "add the
+// palindrome fix for wet stew (autoscend vanilla often aborts)"): the getter pulls a stored stew or makes one, and once
+// one part drops in Whitey's Grove buys the other (where it can).
 string autokol_palindomeTask(string task)
 {
-	if(task != "L11_palindome" || !can_interact()) return task;
+	if(task != "L11_palindome") return task;
 	int step = internalQuestStatus("questL11Palindome");
 	if(step < 3 || step >= 9999 || possessEquipment($item[Mega Gem]) || available_amount($item[wet stunt nut stew]) > 0) return task;
 	return "autokol_palindomeStew";
