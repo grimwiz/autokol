@@ -2013,11 +2013,7 @@ boolean putUpDwelling(item d)
 {
 	print("autokol: putting up the " + d + ".", "blue");
 	use(1, d);
-	if(get_dwelling() == d)
-	{
-		set_property("autokol_dwellingUsed", my_ascensions() + "|" + d.to_int());		// replaced after the King (autokol_replaceDwelling)
-		return true;
-	}
+	if(get_dwelling() == d) return true;
 	print("autokol: using the " + d + " didn't make it our dwelling (still " + get_dwelling() + ").", "red");
 	return false;
 }
