@@ -2583,6 +2583,95 @@ int autokol_valueCap(item it, float gain, float[string] w)
 	return floor(max(0.0, gain) * autokol_statSpan(it, w) * autokol_valueMeat());
 }
 
+// ---- Recovery and ML in Meat, for the gear pull (user, 2026-12-10: "score ml and mana regen. you suggested hp regen -
+// consider where recovery is paid for to weight"; "recovery is never free. you are only deferring cost") ----
+// grimwiz's run 114 bought all its MP (203 Galaktik tonics, about 5.5 Meat an MP), restored HP mostly with Disco Nap
+// on that MP, and spent 38% of it on ML buffs (Ur-Kel's, Puffin, Drescher's), while autoscend's statement weighs MP
+// regen at its own 8 and HP regen not at all. So the pull scores a turn of regen at what the same MP or HP costs from
+// the cheapest paid source, and a point of ML at what the cheapest ML buff costs a turn, always (regen beyond today's
+// spending still saves recovery later). Each is put in statement points through the statement's own Meat term: 1 point
+// is 1% Meat Drop, a hundredth of the base Meat a fight where we adventure (at least 20).
+
+// Base Meat a fight's hundredth where we adventure: what a point of the statement is worth a turn.
+float autokol_pointMeatPerTurn()
+{
+	float meat = 0;
+	float fights = 0;
+	foreach mob, rate in appearance_rates(my_location(), false)
+	{
+		if(mob == $monster[none] || rate <= 0) continue;
+		meat += rate * meat_drop(mob);
+		fights += rate;
+	}
+	return max(20.0, fights > 0 ? meat / fights : 0.0) / 100.0;
+}
+
+// Meat an HP costs from the cheapest paid source: an NPC's restore (autokol_meatPerHp), or a healing skill's MP at what
+// MP costs (Disco Nap 8 MP for 20 HP; a full heal counts up to max HP). 0 if neither is priced.
+float autokol_meatPerHpPaid()
+{
+	float best = autokol_meatPerHp();
+	float mp = autokol_meatPerMp();
+	if(mp <= 0) return best;
+	foreach name, m in __restoration_methods()
+	{
+		if(m.type != "skill" || m.hp_restored <= 0) continue;
+		skill sk = name.to_skill();
+		if(sk == $skill[none] || !auto_have_skill(sk) || mp_cost(sk) <= 0) continue;
+		float per = mp_cost(sk) * mp / min(m.hp_restored, max(1, my_maxhp()));
+		if(best <= 0 || per < best) best = per;
+	}
+	return best;
+}
+
+// Meat a turn of one point of ML costs from the cheapest ML buff we can cast (its MP at what MP costs, over its ML and
+// turns): Ur-Kel's at level 10 is 30 MP for 20 ML over 10 turns. 0 if we have none.
+float autokol_meatPerMlTurn()
+{
+	float mp = autokol_meatPerMp();
+	float best = 0;
+	if(mp <= 0) return best;
+	foreach sk in $skills[]
+	{
+		if(!sk.buff || mp_cost(sk) <= 0 || turns_per_cast(sk) <= 0 || !auto_have_skill(sk)) continue;
+		float ml = numeric_modifier(sk.to_effect(), "Monster Level");
+		if(ml <= 0) continue;
+		float per = mp_cost(sk) * mp / (ml * turns_per_cast(sk));
+		if(best <= 0 || per < best) best = per;
+	}
+	return best;
+}
+
+// The statement the gear pull scores with: autoscend's, its MP and HP regen terms replaced by their Meat weights, and a
+// positive ML term by ML's, keeping autoscend's cap (an ML term it left out, or a negative one, stays as it is). A cost
+// with no price (nothing sold, no buff) keeps autoscend's term. autokol_pricedWhy says what the weights are.
+string autokol_pricedWhy = "";
+string autokol_pricedStatement(string stmt)
+{
+	float point = autokol_pointMeatPerTurn();
+	float mp = autokol_meatPerMp();
+	float hp = autokol_meatPerHpPaid();
+	float ml = autokol_meatPerMlTurn();
+	string out = "";
+	string extra = "";
+	foreach i, raw in split_string(stmt, ",")
+	{
+		autokol_term t = autokol_parseTerm(raw);
+		if(t.ok && ((t.key == "mp regen" && mp > 0) || (t.key == "hp regen" && hp > 0))) continue;
+		if(t.ok && t.key == "ml" && t.weight > 0 && ml > 0)
+		{
+			extra += "," + to_string(ml / point, "%.2f") + "ml" + (t.capped ? " " + round(t.cap) + "max" : "");
+			continue;
+		}
+		out += (out == "" ? "" : ",") + raw;
+	}
+	if(mp > 0) extra += "," + to_string(mp / point, "%.2f") + "mp regen";
+	if(hp > 0) extra += "," + to_string(hp / point, "%.2f") + "hp regen";
+	autokol_pricedWhy = "a point " + to_string(point, "%.2f") + " Meat a turn; MP " + to_string(mp, "%.1f") + ", HP "
+		+ to_string(hp, "%.1f") + ", ML " + to_string(ml, "%.2f") + " Meat a turn";
+	return out + extra;
+}
+
 float autokol_pullValue()
 {
 	return get_property("auto_pullValue") == "" ? 1000.0 : get_property("auto_pullValue").to_float();
@@ -2638,7 +2727,8 @@ boolean autokol_gearPull(boolean spare)
 	if(chanceTerms != "" && !contains_text(stmt, chanceTerms)) stmt += "," + chanceTerms;		// the need, before autoscend wears it
 	float bonus = get_property("autokol_emptySlotBonus") == "" ? 2.0 : get_property("autokol_emptySlotBonus").to_float();
 	float minValue = autokol_pullValue();		// a pull's worth in Meat
-	float[string] lw = statementWeights(stmt);		// for each pull's stat span (autokol_statSpan)
+	string priced = autokol_pricedStatement(stmt);	// what each suggestion is worth (regen, ML in Meat)
+	float[string] lw = statementWeights(priced);		// for each pull's stat span (autokol_statSpan)
 	string best = "";			// what to pull, as the command to run
 	string bestWhat = "";
 	float bestGain = minValue;	// the best value in Meat so far
@@ -2651,6 +2741,12 @@ boolean autokol_gearPull(boolean spare)
 	set_property("autoSatisfyWithMall", "false");
 	try
 	{
+		// the gains at the priced weights, over the same worn gear; autoscend's own list below still decides what's worn
+		float[item] pricedGain;
+		foreach i, entry in maximize(priced, 0, 0, 2, "equip")
+		{
+			if(entry.item != $item[none] && entry.score > pricedGain[entry.item]) pricedGain[entry.item] = entry.score;
+		}
 		foreach i, entry in maximize(stmt, 0, 0, 2, "equip")
 		{
 			// one pull of each item a day (KoLmafia refuses a second), never a purchase
@@ -2667,10 +2763,12 @@ boolean autokol_gearPull(boolean spare)
 			{
 				continue;
 			}
+			if(!(pricedGain contains entry.item)) continue;		// no gain at the priced weights
+			float score = pricedGain[entry.item];
 			boolean empty = equipped_item(sl) == $item[none];
 			int span = autokol_statSpan(entry.item, lw);
-			float gain = entry.score * (empty ? bonus : 1.0) * span * autokol_valueMeat();		// its value in Meat
-			string what = entry.item + " (" + sl + ", +" + to_string(entry.score, "%.1f") + (empty ? ", an empty slot" : "")
+			float gain = score * (empty ? bonus : 1.0) * span * autokol_valueMeat();		// its value in Meat
+			string what = entry.item + " (" + sl + ", +" + to_string(score, "%.1f") + (empty ? ", an empty slot" : "")
 				+ " over " + span + " stat points: worth " + round(gain) + " Meat)";
 			if(gain > bestGain)
 			{
@@ -2692,12 +2790,15 @@ boolean autokol_gearPull(boolean spare)
 	// the familiar slot, which the maximizer doesn't offer from Hagnk's
 	if(my_familiar() != $familiar[none])
 	{
-		float[string] w = statementWeights(stmt);
+		float[string] aw = statementWeights(stmt);		// autoscend's, for whether it would wear it
+		float[string] w = statementWeights(priced);
 		item worn = equipped_item($slot[familiar]);
 		float wornScore = gearScore(worn, w);
+		float wornOwn = gearScore(worn, aw);
 		foreach it, n in get_storage()
 		{
-			if(!autokol_familiarWears(it) || available_amount(it) > 0 || pulledToday(it) || !canPull(it)) continue;
+			if(!autokol_familiarWears(it) || available_amount(it) > 0 || pulledToday(it) || !canPull(it)
+				|| gearScore(it, aw) <= wornOwn) continue;
 			float raw = gearScore(it, w) - wornScore;
 			int span = autokol_statSpan(it, w);
 			float gain = raw * (worn == $item[none] && raw > 0 ? bonus : 1.0) * (raw > 0 ? span * autokol_valueMeat() : 1.0);
@@ -2721,13 +2822,14 @@ boolean autokol_gearPull(boolean spare)
 		if(runnerUp != "")
 		{
 			print("autokol: nothing in Hagnk's that autoscend would wear is worth a pull (best is " + runnerUp
-				+ ", a pull is worth " + round(minValue) + " Meat).", "blue");
+				+ ", a pull is worth " + round(minValue) + " Meat; " + autokol_pricedWhy + ").", "blue");
 		}
 		return false;
 	}
 	print("autokol: pulling from Hagnk's what autoscend would wear" + (spare ? ", with a spare pull after bedtime"
 		: chance != "" ? " (" + chance + ")" : "") + ": "
-		+ bestWhat + ", a pull is worth " + round(minValue) + " Meat. " + (pulls_remaining() - 1) + " pulls left today.", "blue");
+		+ bestWhat + ", a pull is worth " + round(minValue) + " Meat (" + autokol_pricedWhy + "). " + (pulls_remaining() - 1)
+		+ " pulls left today.", "blue");
 	set_property("_autokol_gearPulls", get_property("_autokol_gearPulls").to_int() + 1);
 	int before = pulls_remaining();
 	cli_execute(best);
