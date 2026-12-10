@@ -1428,8 +1428,8 @@ boolean autokol_buyBeatsFarm(item p, int n, location z, float chance, int price,
 // item: the gear upgrades (upgradePass), the dwelling (planDwelling), a quest's set (autokol_getSet) and a quest's
 // crafted item (autokol_getCrafted). They differ only in the budget they pass. For n of an item:
 //   1. held, then the closet, then Hagnk's (in Ronin a pull each, one of each item a day: autokol_pullableToday).
-//   2. bought whole: an NPC store, else the mall (out of Ronin outright; in Ronin into Hagnk's and pulled, a pull each
-//      and paid with Hagnk's Meat; never in hardcore). Where something we reach drops it, buying must also beat farming.
+//   2. bought whole: an NPC store, else the mall (out of Ronin outright; in Ronin into Hagnk's and pulled, a pull each,
+//      as KoLmafia's pull does it; never in hardcore). Where something we reach drops it, buying must also beat farming.
 //   3. made from its parts (planCraft, every step down, each part the same way): a part some zone drops is farmed unless
 //      buying it beats farming; one nothing drops is bought.
 //   4. farmed: the item itself, or the parts a craft still farms, whichever takes fewer turns.
@@ -1467,26 +1467,23 @@ int autokol_mallPrice(item it)
 	return max(0, mall_price(it));
 }
 
-// Why Ronin stops the mall units and Hagnk's pulls a route takes today, or "": Hagnk's gives one of each item a day, and
-// each takes a pull, paid with Hagnk's Meat.
+// Why Ronin stops the mall units and Hagnk's pulls a route takes today, or "": the pulls it takes against those left,
+// and Hagnk's one of each item a day, as KoLmafia reports them (pulls_remaining, pulledToday). What pays for a purchase
+// isn't second-guessed (user, 2026-12-10: "Don't guess controls that are
+// part of the tool, carry out the call and handle the result"): autokol refused every mall buy while Hagnk's held 12
+// Meat, by its own rule, where KoLmafia was never asked.
 string autokol_roninBlocks(item it, int n, autokol_route r)
 {
 	if(!inRonin()) return "";
-	int units = 0;
-	int mallMeat = 0;
 	foreach p, q in r.mallParts
 	{
 		if(q > 1 || pulledToday(p)) return "it needs " + q + " " + p + " through Hagnk's, which gives one of each item a day in Ronin";
-		units += q;
-		mallMeat += autokol_mallPrice(p) * q;
 	}
 	if(r.how == "mall")
 	{
 		if(n > 1 || pulledToday(it)) return "Hagnk's gives one of each item a day in Ronin";
-		mallMeat += r.meat;
 	}
 	if(r.pulls > pulls_remaining()) return "it needs " + r.pulls + " pulls and " + pulls_remaining() + " are left today";
-	if(mallMeat > my_storage_meat()) return "the mall part costs " + mallMeat + " Meat and Hagnk's has " + my_storage_meat();
 	return "";
 }
 
@@ -1629,7 +1626,7 @@ autokol_route autokol_planGet(item it, int n, int budget)
 					{
 						autokol_route b;
 						b.how = "mall"; b.meat = pp * q; b.pulls = inRonin() ? q : 0;
-						firstGot = autokol_roninBlocks(p, q, b) == "";		// buyable now (in Ronin: a pull and Hagnk's Meat)
+						firstGot = autokol_roninBlocks(p, q, b) == "";		// buyable now (in Ronin: a pull)
 					}
 				}
 				if(pz == $location[none] || firstGot || autokol_buyBeatsFarm(p, q, pz, pc, pp, budget - c.meat, ref, bias))
@@ -1720,7 +1717,7 @@ boolean autokol_doGet(item it, int n, autokol_route r)
 			else buy(q, p, max(autokol_mallPrice(p) * 6 / 5, autokol_mallPrice(p) + 10));
 			if(item_amount(p) < before + q)
 			{
-				print("autokol: couldn't buy " + q + " " + p + ".", "red");
+				print("autokol: KoLmafia couldn't buy " + q + " " + p + " (its reason is in the CLI output above).", "red");
 				return false;
 			}
 		}
