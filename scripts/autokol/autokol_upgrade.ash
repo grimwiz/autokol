@@ -2841,11 +2841,50 @@ boolean autokol_gearPull(boolean spare)
 	}
 }
 
+// Items autoscend fetches for itself, got through the getter first so making, pulling or buying is decided in one place
+// (user, 2026-12-10: "fetch items in preparation for autoscend as recommended", with the fork's auto_craftInsteadOfPull
+// gone: it made run 114's cottage from 2 pulled parts against the getter's plan of 1 pull). Only what the getter can get
+// now (held, Hagnk's, a store, the mall, or made from those); farming is left to autoscend's own ways (its clover in the
+// Castle basement for the Wand, Whitey's Grove for the stew's parts).
+boolean autokol_prefetch(item it, string what)
+{
+	if(available_amount(it) > 0) return false;
+	autokol_route r = autokol_planGet(it, 1, max(0, my_meat() - meatReserve()));
+	if(!r.ok || !r.now || r.how == "held" || r.how == "farm") return false;
+	print("autokol: the " + what + ", ahead of autoscend: " + autokol_routeText(r) + ".", "blue");
+	return autokol_doGet(it, 1, r);
+}
+
+// Mr. Alarm's wet stew, which autoscend's day pulls fetch (the fork's auto_pullWetStew), while the Mega Gem is still to
+// come; at each upgrade check.
+void autokol_prefetchWetStew()
+{
+	if(in_hardcore() || possessEquipment($item[Mega Gem]) || internalQuestStatus("questL11Palindome") >= 9999
+		|| available_amount($item[wet stunt nut stew]) > 0)
+	{
+		return;
+	}
+	autokol_prefetch($item[wet stew], "wet stew for Mr. Alarm's stunt nut stew");
+}
+
+// The Wand of Nagamar, once the Sorceress's third form sends autoscend for it (auto_wandOfNagamar), before its
+// L13_towerNSNagamar pulls WA and ND.
+void autokol_prefetchWand()
+{
+	if(!get_property("auto_wandOfNagamar").to_boolean() || internalQuestStatus("questL13Final") < 11
+		|| internalQuestStatus("questL13Final") > 12)
+	{
+		return;
+	}
+	autokol_prefetch($item[Wand of Nagamar], "Wand of Nagamar for the Sorceress");
+}
+
 void autokol_upgrade()
 {
 	openContainers();
 	hatchNewFamiliars();
 	buyPermanent();
+	autokol_prefetchWetStew();
 	autokol_stashPoisonousGear();		// before anything is scored, so the maximizer and the bars never see it
 	craftAndPlanUpgrades();
 	autokol_gearPull(false);		// after the upgrade check, so gear made or bought this check raises the bar

@@ -3876,6 +3876,11 @@ boolean autokol_processTasks()
 		{
 			continue;
 		}
+		if(task_function == "L13_towerNSNagamar")		// the getter before autoscend's pulls (autokol_upgrade.ash)
+		{
+			string prefetch = "autokol_prefetchWand";
+			call void prefetch();
+		}
 		if(task_function == "LX_attemptPowerLevel" && isAboutToPowerlevel() && !tower)
 		{
 			return autokol_fallbackTask(true);
