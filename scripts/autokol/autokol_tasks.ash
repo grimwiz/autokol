@@ -168,9 +168,27 @@ boolean autokol_skipTask(string task, string key, string why)
 	return false;
 }
 
+// Whether a task waits for the losses that got its zone refused (autokol_noteRefusal) to wear off.
+boolean autokol_debuffWaits(string task)
+{
+	string[int] w = split_string(get_property("_autokol_debuffWait"), "\\|");
+	if(count(w) < 2 || w[0] != task) return false;
+	foreach i, id in split_string(w[1], ",")
+	{
+		if(have_effect(id.to_int().to_effect()) > 0) return true;
+	}
+	remove_property("_autokol_debuffWait");
+	return false;
+}
+
 boolean autokol_taskAllowed(string task)
 {
 	if(autokol_inTower()) return true;
+	if(autokol_debuffWaits(task))
+	{
+		return autokol_skipTask(task, "debuff", "a zone that turned us away while effects lowered our " + my_primestat()
+			+ "; it waits for them to wear off.");
+	}
 	location loc = autokol_taskZone(task);
 	if(loc != $location[none] && !autokol_canHurtGhosts(loc))
 	{
@@ -554,7 +572,8 @@ int autokol_zoneStatFloor(location loc)
 // normal unlock in 5 turns-ish": on 2026-11-23 grimwiz, buffed to 358 Muscle, set the Arid Desert's floor at 359, and
 // on 2026-11-24 never got above 321, so the desert and the pyramid after it waited all day). The gate stat is the main
 // stat less what active effects add, flat and as a percent of the base stat (Beaten Up's loss is added back the same
-// way); gear, passive skills and the familiar stay in.
+// way); gear, passive skills and the familiar stay in. A loss that gets a zone refused waits instead (autokol_noteRefusal:
+// the Hidden Apartment's curse is wanted there, and KoL let autogrim in at 101 against 135).
 // What active effects add to a stat: all of them, or (gainsOnly) just those that raise it, the buffs without the losses a
 // fight leaves.
 int autokol_effectStat(stat s, boolean gainsOnly)
@@ -661,8 +680,37 @@ int autokol_refusedZoneStat(location loc)
 // the Castle Basement (130) with 121 buffed Muscle thirty times; else after 3 refusals in a row, with its floor set to
 // the disguised zone's recommendation or one over our stat, as when autogrim's L12_islandWar tried to start the war in
 // the Wartime Hippy Camp (165 in the frat outfit, 128 Muscle) thirty times, twice, and halted for no progress.
+// Unless active losses explain it: with their stat loss gone our stat would reach the zone's recommendation. Then the task
+// waits for those effects to wear off (_autokol_debuffWait, autokol_debuffWaits) and the rest of the run carries on,
+// without a gate or a cure (user, 2026-12-10: "if a zone is refused when a debuff is active maybe this should head into
+// a debuff solving state (curing or waiting)"). Waiting, because autoscend keeps such effects on purpose: on 2026-12-10
+// autogrim's Thrice-Cursed (-30, from the Cursed Punch the Hidden Apartment's boss needs) got The Oasis (135) refused at
+// 115 Mysticality, and autoscend's negative-effect list was empty while it was on.
+string autokol_lossEffects()
+{
+	string names = "";
+	foreach e in my_effects()
+	{
+		stat s = my_primestat();
+		if(numeric_modifier(e, s.to_string()) + my_basestat(s) * numeric_modifier(e, s.to_string() + " Percent") / 100 < 0)
+		{
+			names += (names == "" ? "" : ",") + e.to_int();
+		}
+	}
+	return names;
+}
+
 void autokol_noteRefusal(string task, location loc)
 {
+	int loss = autokol_effectStat(my_primestat(), true) - autokol_effectStat(my_primestat(), false);	// what losses take
+	if(loss > 0 && my_buffedstat(my_primestat()) + loss >= autokol_refusedZoneStat(loc))
+	{
+		set_property("_autokol_debuffWait", task + "|" + autokol_lossEffects());
+		remove_property("_autokol_refusals");
+		print("autokol: KoL turned " + task + " away from " + loc + " at " + my_buffedstat(my_primestat()) + " "
+			+ my_primestat() + ", " + loss + " under it from effects that will wear off, so " + task + " waits for them.", "red");
+		return;
+	}
 	if(autokol_statsTooLowFor(loc))
 	{
 		autokol_noteTaskZone(task, loc);
@@ -679,6 +727,27 @@ void autokol_noteRefusal(string task, location loc)
 	int floor = max(autokol_refusedZoneStat(loc), autokol_gateStatNow() + 1);
 	autokol_setStatFloor(loc, floor, "KoL turned " + task + " away from " + loc + " 3 times in a row",
 		floor > autokol_gateStatNow() + 1 ? "its recommendation in disguise" : "one over ours, without buffs");
+}
+
+// An abort during a turn that KoL turned away for low stats ("Your stats are too low for this location": KoLmafia makes
+// no adventure, and some autoscend code aborts on that, as L11_aridDesert does for The Oasis): autokol's pre-adventure
+// script ran for this turn there (_autokol_preAdv), no turn went by, and our stat is under the zone's recommendation.
+// It's a refusal like any other (autokol_noteRefusal: the task waits for the losses behind it to wear off, or the zone
+// goes on the task's record and the gate holds the task), and autostart runs again, so autokol plays elsewhere until
+// the stat is there (user, 2026-12-10: "it should not abort but hunt elsewhere"). The same abort at the same turn
+// again isn't worked around.
+boolean autokol_noteRefusedAbort()
+{
+	location loc = my_location();
+	string[int] aborted = split_string(get_property("_autokol_abortedTask"), "\\|");
+	string task = count(aborted) == 2 && aborted[0].to_int() == my_turncount() ? aborted[1] : "";
+	if(task == "" || loc == $location[none] || get_property("_autokol_preAdv") != my_turncount() + "@" + loc) return false;
+	if(my_buffedstat(my_primestat()) >= autokol_refusedZoneStat(loc)) return false;
+	if(!autokol_firstAbort(my_turncount() + "@refused@" + loc)) return false;
+	print("autokol: KoL turned " + task + " away from " + loc + " (it wants " + autokol_refusedZoneStat(loc) + " "
+		+ my_primestat() + ", we have " + my_buffedstat(my_primestat()) + ") and autoscend stopped; the gate holds it now.", "red");
+	autokol_noteRefusal(task, loc);
+	return true;
 }
 
 // The fork's Billiards pool drinks wait for The Ode to Booze, which costs 50 MP (billiardsOdeReady: it equips for max MP

@@ -1012,7 +1012,7 @@ void autokol_playWrapped(int level)
 			// _autokol_currentTask, and _autokol_lastTask is set only when a task returns
 			set_property("_autokol_abortedTask", my_turncount() + "|" + get_property("_autokol_currentTask"));
 			if(autokol_noteGaveUpFight() || autokol_noteAbortedTurn() || autokol_noteLostFightAbort() || autokol_noteRestoreFailure() || autokol_noteAmnesia()
-				|| autokol_noteGaveUpFreeFight() || autokol_noteQuestTurnCap())
+				|| autokol_noteGaveUpFreeFight() || autokol_noteQuestTurnCap() || autokol_noteRefusedAbort())
 			{
 				set_property("_autokol_restart", true);		// an abort autokol works around: run again
 			}
