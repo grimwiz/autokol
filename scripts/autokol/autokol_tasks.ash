@@ -4121,6 +4121,30 @@ void autokol_replaceBartender()
 	}
 }
 
+// Once the King is freed, replace the dwelling this run put up (putUpDwelling), as the bartender, so the next ascension
+// finds one in Hagnk's (user, 2026-12-10: "in the same way that we buy a bartender after the king, some cottages should
+// be put in stock for the next run"): run 114 used a cottage on day 1. retrieve_item makes it from parts on hand or buys
+// it.
+void autokol_replaceDwelling()
+{
+	string[int] used = split_string(get_property("autokol_dwellingUsed"), "\\|");
+	if(!can_interact() || count(used) < 2 || used[0].to_int() != my_ascensions() || autokol_thisLife("autokol_dwellingReplaced"))
+	{
+		return;
+	}
+	set_property("autokol_dwellingReplaced", my_ascensions());
+	item d = used[1].to_int().to_item();
+	if(d == $item[none]) return;
+	if(retrieve_item(item_amount(d) + 1, d))
+	{
+		print("autokol: got a " + d + " for the next ascension, replacing the one this run put up.", "blue");
+	}
+	else
+	{
+		print("autokol: couldn't get a " + d + " to replace the one this run put up.", "red");
+	}
+}
+
 // The fork's shopping list (data/autoscend_shopping_<name>.txt, which the fork's pre-adventure script writes: gear a zone
 // or level wanted that wasn't owned), bought once the King is freed so the next ascension finds it in Hagnk's. An item
 // is bought when none is owned anywhere and its mall price is no more than the list's value for it (its meat column) or
@@ -4219,6 +4243,7 @@ void autokol_outOfRoninTasks()
 	// empties hagnk, I guess it didn't fire")
 	autokol_emptyStorageWhenFree();
 	autokol_replaceBartender();
+	autokol_replaceDwelling();
 	autokol_buyShoppingList();
 	autokol_knucklebonesToDiet();
 }
