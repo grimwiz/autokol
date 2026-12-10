@@ -4149,7 +4149,7 @@ void autokol_bartenderHandle()
 // 2026-12-10: "cap 10% spend limit when doing the shop"; auto_shoppingListBuyMax overrides it), and never the Meat past
 // autoscend's reserve: the stock first, then the wish list with what's left. auto_shoppingListBuy = false turns it off.
 //   - The wish list (autokol_buyWishes, autokol_upgrade.ash): gear this run would have worn if it had owned it, captured
-//     through the run. It replaces the fork's zone-by-zone file (autoscend_shopping_<name>.txt) and the GOAT's own buy.
+//     through the run. It replaces the fork's zone-by-zone file (autoscend_shopping_<name>.txt).
 //   - The stock: one each of the items a run otherwise makes from two pulled parts, kept where the next ascension can pull
 //     it whole (inventory, closet or Hagnk's) (user, 2026-12-10: "craft a cottage and other things which can be crafted to
 //     save a pull. this is the whole list that you found. maybe with ND too"; "you have an approved list of things to

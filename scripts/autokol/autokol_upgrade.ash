@@ -1814,10 +1814,9 @@ boolean autokol_farmRoute(autokol_route r, string what, int budget)
 // The wish list (user, 2026-12-10: "items identified as would have been used if it had been owned through the ascension
 // should be captured through the run and affordable ones can be obtained here rather than the separate buying function"):
 // gear we don't own whose value in Meat (gain x stat span x autokol_valueMeat, as every upgrade) covers its price and a
-// pull, kept for this ascension in autokol_wishList ("<ascension>|<id>:<value>:<price>,...", each item at its best
-// value). Two sources: every upgrade the pass found worth its cost and didn't get (Meat short, Ronin's pulls, waiting
-// behind a better buy, farming it), which replaces the GOAT (user, 2026-12-09, "each run should remember the goat"),
-// and the mall's gear the maximizer would wear on the baseline statement, asked once a level (autokol_noteWishes).
+// pull, kept for this ascension in autokol_wishList ("<ascension>|<id>:<value>:<price>:<gain>:<main stat when seen>,...",
+// each item at its best value). Two sources: every upgrade the pass found worth its cost and didn't get (Meat short, Ronin's pulls, waiting
+// behind a better buy, farming it), and the mall's gear the maximizer would wear on the baseline statement, asked once a level (autokol_noteWishes).
 // The set is limited to gear costing at most a tenth of all our Meat, Hagnk's included (user, 2026-12-10: "limit this
 // set on 10% of total meat because when the king is freed and the purchase is queued we have hagnk's meat to buy it
 // with which opens the idea of buying things for a run which cant be purchased during it"). The baseline, not a zone's statement: the fork's zone-by-zone list
