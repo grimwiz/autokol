@@ -3928,9 +3928,10 @@ boolean autokol_processTasks()
 // Pull something from Hagnk's that autosells for a lot and sell it (user, 2026-11-23: "auto pearl should be a generic pull
 // and sell expensive item in autokol"; from the fork's auto_pullForMeat). One pull of an unblemished pearl gives 11,037
 // Meat, where pulling Meat itself takes a pull per 1,000; runs bank such items too (a gold wedding ring 11,000, a solid
-// gold bowling ball 5,000). Takes the stored item with the highest autosell of at least auto_pullForMeatMin (4,000),
-// skipping quest items and collectibles (the mall values them at over five times their autosell), and leaves
-// auto_pullForMeatKeep (3) of each in Hagnk's. auto_pearlForMeat = false turns it off. The fork's settings keep their
+// gold bowling ball 5,000). Takes the stored item with the highest autosell of at least auto_pullForMeatMin (5,000) x the
+// run's day (user, 2026-12-10: "set each day's meat pull minimum to 5k x <day>"), skipping quest items, and leaves
+// auto_pullForMeatKeep (3) of each in Hagnk's. No mall-price filter: it hid the unblemished pearls the sea farms for
+// the run (mall 60,000, autosell 11,037; user: "filtering them out was your overreach"). auto_pearlForMeat = false turns it off. The fork's settings keep their
 // names, so tuned values carry over.
 boolean autokol_pullItemForMeat(string why)
 {
@@ -3938,14 +3939,14 @@ boolean autokol_pullItemForMeat(string why)
 	{
 		return false;
 	}
-	int minSell = get_property("auto_pullForMeatMin") == "" ? 4000 : get_property("auto_pullForMeatMin").to_int();
+	int minSell = (get_property("auto_pullForMeatMin") == "" ? 5000 : get_property("auto_pullForMeatMin").to_int()) * max(1, my_daycount());
 	int keep = get_property("auto_pullForMeatKeep") == "" ? 3 : get_property("auto_pullForMeatKeep").to_int();
 	item best = $item[none];
 	foreach it, n in get_storage()
 	{
 		int sell = autosell_price(it);
 		if(n <= keep || sell < minSell || it.quest || (best != $item[none] && sell <= autosell_price(best))
-			|| (it.tradeable && historical_price(it) > 5 * sell) || pulledToday(it) || !canPull(it))
+			|| pulledToday(it) || !canPull(it))
 		{
 			continue;
 		}
