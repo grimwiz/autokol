@@ -2257,7 +2257,7 @@ float autokol_elementFactor(element dmg, monster mob)
 }
 
 // A weapon hit's damage, critical hits averaged in. Melee: Muscle less its defence; ranged: three quarters of Moxie less
-// its defence; barehanded: a quarter of Muscle. Then the weapon's roll (10-20% of its power, 1 barehanded) times the
+// its defence; barehanded: a quarter of Muscle; the stat being whichever KoL hits with now. Then the weapon's roll (10-20% of its power, 1 barehanded) times the
 // attack's weapon multiplier, doubled on a critical, plus flat Weapon Damage (and Ranged Damage), all times the percent
 // bonus and cut by the monster's physical resistance; elemental weapon damage on top, by element. statMult and wdMult
 // are a skill's multipliers (Lunging Thrust-Smack: 1.25 or 1.3 and 3), extra its flat damage (Lunge Smack's 5).
@@ -2266,7 +2266,9 @@ float autokol_weaponHitDamage(monster mob, float statMult, float wdMult, float e
 	item w = equipped_item($slot[weapon]);
 	boolean ranged = w != $item[none] && weapon_type(w) == $stat[Moxie];
 	float factor = w == $item[none] ? 0.25 : (ranged ? 0.75 : 1.0);
-	stat s = ranged ? $stat[Moxie] : $stat[Muscle];
+	// the stat KoL hits with now (KoLmafia's current_hit_stat): Muscle or a ranged weapon's Moxie, or another where a
+	// class or effect says so (Spirit of Rigatoni's Mysticality)
+	stat s = current_hit_stat();
 	float statPart = max(0, floor(my_buffedstat(s) * statMult * factor) - monster_defense(mob));
 	float roll = w == $item[none] ? 1.0 : max(1.0, get_power(w) * 0.15);
 	float phys = (statPart + roll * wdMult * (1 + autokol_critChance()) + numeric_modifier("Weapon Damage")
