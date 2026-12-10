@@ -1962,7 +1962,7 @@ boolean upgradePass(boolean act)
 	autokol_askMaximizer();			// and changes what the maximizer would pick
 	float[string] w = autokol_weights;
 	float[item] gain;
-	boolean[item] fromStore;		// bought whole (an NPC store or the mall): listed after crafted and farmed gear
+	boolean[item] fromStore;		// bought whole (an NPC store or the mall): for the log's store-not-open note
 	// Every piece of gear we could get, by any route, in one loop (user, 2026-12-10: "add mall-only gear as in-run
 	// possibilities, the update should be generic without blind spots"): the getter picks each one's way (made, farmed,
 	// an NPC store, the mall). Until then only autokol's own recipes, NPC store gear and gear we can farm were looked at,
@@ -1998,9 +1998,10 @@ boolean upgradePass(boolean act)
 	}
 	item[int] order;
 	foreach it in gain order[count(order)] = it;
-	// Crafts first, and gear a non-combat gives, best gain first; store gear after them all (user, 2026-11-19: craft over
-	// buy, since the parts can be farmed, which early on is far better value for Meat than buying).
-	sort order by (fromStore[value] ? 1000000.0 : 0.0) - gain[value];
+	// Best gain first, however it's got: crafted and farmed gear earn their place by costing less, as parts usually do
+	// (user, 2026-12-10: "they should not need an artificial tweak"). Until then bought-whole gear was listed after all
+	// of it, and a slot with a craft on the way bought nothing whole.
+	sort order by -gain[value];
 	if(!act)
 	{
 		print("autokol: " + count(order) + " upgrades over the best we own.", "blue");
@@ -2041,7 +2042,6 @@ boolean upgradePass(boolean act)
 		}
 	}
 	boolean[item] watch;		// parts the listed upgrades are short of: a drop of one reruns the check at once
-	boolean[slot] craftSlot;	// slots with a craft (or gear to farm) on the way: no gear is bought whole for them
 	foreach i, it in order
 	{
 		string verdict;
@@ -2072,13 +2072,7 @@ boolean upgradePass(boolean act)
 			// measure, "the math looks better"). On 2026-11-30 grimwiz made a Bonerdagon necklace from 2 pulls priced at nothing.
 			int turns = max(0, r.turns - free_crafts());
 			float costs = r.meat + r.pulls * autokol_pullValue() + turns * autokol_turnValue(my_meat());
-			boolean whole = r.how == "NPC" || r.how == "mall";
-			if(whole && (craftSlot contains to_slot(it)))
-			{
-				verdict = text + " - not bought: a crafted upgrade for this slot comes first";
-				if(cap >= costs) autokol_noteWish(it, cap, r.meat, gain[it]);
-			}
-			else if(cap < costs)		// its value doesn't cover its Meat, pulls and crafting turns
+			if(cap < costs)		// its value doesn't cover its Meat, pulls and crafting turns
 			{
 				verdict = text + " - worth " + cap + " Meat (+" + to_string(gain[it], "%.1f") + " over " + autokol_statSpan(it, w)
 					+ " stat points), less than its " + round(costs) + " in Meat, pulls and crafting turns";
@@ -2141,10 +2135,6 @@ boolean upgradePass(boolean act)
 				autokol_noteWish(it, cap, r.meat, gain[it]);
 				verdict = text + " - waiting for it to fit the budget (" + budget + ")";
 			}
-		}
-		if(!fromStore[it] && r.ok)
-		{
-			craftSlot[to_slot(it)] = true;
 		}
 		if(!act && logged < 12 && (r.ok || fromStore[it]))	// the unreachable ones are noise
 		{
