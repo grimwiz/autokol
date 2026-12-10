@@ -1221,9 +1221,9 @@ void main(string... input)
 		// (autokol_nemesisTask) leaves only the volcano lair; our nemesis.ash fork (github.com/grimwiz/nemesis) fights
 		// the boss, where the original stops. Called for now ("just call it for the moment"); its changes may move into
 		// autokol later. It can't keep to a turn limit itself, so a limited run stops when it returns (below).
-		// what autokol does once Ronin ends (the bartender's replacement, the shopping list for the next run) runs in its
-		// turn loop, which this branch never reaches: on 2026-12-02 grimwiz freed the King, ran the Nemesis and autosea
-		// and ascended with neither done (auto_bartenderReplaced and auto_shoppingListBought still at 110 in run 111)
+		// what autokol does once Ronin ends (the shopping list and stock for the next run) runs in its turn loop, which
+		// this branch never reaches: on 2026-12-02 grimwiz freed the King, ran the Nemesis and autosea and ascended
+		// without it (auto_shoppingListBought still at 110 in run 111)
 		autokol_outOfRoninTasks();	// empties Hagnk's first
 		autokol_buyGoat();
 		// A turn limit counts from here, so the Nemesis's turns count towards it, and the run stops when nemesis.ash

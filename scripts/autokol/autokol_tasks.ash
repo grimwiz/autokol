@@ -4139,31 +4139,8 @@ void autokol_bartenderHandle()
 				continue;
 			}
 		}
-		if(use(1, box))
-		{
-			set_property("auto_bartenderUsed", my_ascensions());
-		}
+		use(1, box);
 		return;
-	}
-}
-
-// Once the King is freed, make a bartender-in-the-box to replace the one this run used, so the next ascension finds one
-// in Hagnk's.
-void autokol_replaceBartender()
-{
-	if(!can_interact() || !autokol_thisLife("auto_bartenderUsed") || autokol_thisLife("auto_bartenderReplaced"))
-	{
-		return;
-	}
-	set_property("auto_bartenderReplaced", my_ascensions());
-	item box = $item[bartender-in-the-box];
-	if(retrieve_item(item_amount(box) + 1, box))
-	{
-		print("autokol: made a bartender-in-the-box for the next ascension, replacing the one this run used.", "blue");
-	}
-	else
-	{
-		print("autokol: couldn't make a bartender-in-the-box to replace the one this run used.", "red");
 	}
 }
 
@@ -4177,7 +4154,9 @@ void autokol_replaceBartender()
 // bought whole, whichever is cheapest) (user, 2026-12-10: "craft a cottage and other things which can be crafted to save
 // a pull. this is the whole list that you found. maybe with ND too"; "you have an approved list of things to ensure are
 // in stock"): a cottage, a wet stew and WA, which the fork's auto_craftInsteadOfPull made from pulled parts in runs up to
-// 114, and ND, the Wand's other half.
+// 114, and ND, the Wand's other half; and a bartender-in-the-box, which a run uses up (autokol_bartenderHandle installs
+// it once the cocktail kit is in), so its replacement stops being a function of its own (user: "bartender function
+// should also have been obsoleted").
 record autokol_shopItem
 {
 	float score;
@@ -4228,7 +4207,7 @@ void autokol_buyShoppingList()
 		}
 	}
 	string getNow = "autokol_getNow";		// autokol_upgrade.ash
-	foreach it in $items[cottage, wet stew, WA, ND]
+	foreach it in $items[cottage, wet stew, WA, ND, bartender-in-the-box]
 	{
 		if(item_amount(it) + closet_amount(it) + storage_amount(it) > 0) continue;
 		call boolean getNow(it, min(cap, my_meat() - meatReserve()), it + " for the next ascension's stock");
@@ -4276,7 +4255,6 @@ void autokol_outOfRoninTasks()
 	// halt skips, so the shopping list was paid from Meat on hand and Hagnk's stayed full (user: "Fix the code that
 	// empties hagnk, I guess it didn't fire")
 	autokol_emptyStorageWhenFree();
-	autokol_replaceBartender();
 	autokol_buyShoppingList();
 	autokol_knucklebonesToDiet();
 }
