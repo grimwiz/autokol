@@ -4121,6 +4121,27 @@ void autokol_replaceBartender()
 	}
 }
 
+// Once the King is freed, make one of each item a run would otherwise make from two pulled parts, from the parts on hand,
+// so the next ascension pulls the made one (one pull) (user, 2026-12-10: "craft a cottage and other things which can be
+// crafted to save a pull. this is the whole list that you found. maybe with ND too"). The fork's
+// auto_craftInsteadOfPull made cottages, wet stews and WA from parts in Hagnk's in runs up to 114; ND is the Wand's
+// other half. Its turn of cooking, if any, is spent out of Ronin.
+void autokol_stockCrafted()
+{
+	if(!can_interact())
+	{
+		return;
+	}
+	foreach it in $items[cottage, wet stew, WA, ND]
+	{
+		if(item_amount(it) + closet_amount(it) + storage_amount(it) > 0 || creatable_amount(it) < 1) continue;
+		if(create(1, it) && item_amount(it) > 0)
+		{
+			print("autokol: made a " + it + " for the next ascension to pull, instead of pulling its parts.", "blue");
+		}
+	}
+}
+
 // The fork's shopping list (data/autoscend_shopping_<name>.txt, which the fork's pre-adventure script writes: gear a zone
 // or level wanted that wasn't owned), bought once the King is freed so the next ascension finds it in Hagnk's. An item
 // is bought when none is owned anywhere and its mall price is no more than the list's value for it (its meat column) or
@@ -4219,6 +4240,7 @@ void autokol_outOfRoninTasks()
 	// empties hagnk, I guess it didn't fire")
 	autokol_emptyStorageWhenFree();
 	autokol_replaceBartender();
+	autokol_stockCrafted();
 	autokol_buyShoppingList();
 	autokol_knucklebonesToDiet();
 }
