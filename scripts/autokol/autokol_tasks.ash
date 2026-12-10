@@ -4144,30 +4144,17 @@ void autokol_bartenderHandle()
 	}
 }
 
-// The fork's shopping list (data/autoscend_shopping_<name>.txt, which the fork's pre-adventure script writes: gear a zone
-// or level wanted that wasn't owned), bought once the King is freed so the next ascension finds it in Hagnk's. An item
-// is bought when none is owned anywhere and its mall price is no more than the list's value for it (its meat column) or
-// auto_shoppingListBuyMax (100,000). Made items are left alone. Without the file (vanilla autoscend) only the stock below
-// is kept. auto_shoppingListBuy = false turns it off.
-// The stock: one each of the items a run otherwise makes from two pulled parts, kept where the next ascension can pull it
-// whole (inventory, closet or Hagnk's), got through the getter (autokol_getNow: made from parts on hand or bought, or
-// bought whole, whichever is cheapest) (user, 2026-12-10: "craft a cottage and other things which can be crafted to save
-// a pull. this is the whole list that you found. maybe with ND too"; "you have an approved list of things to ensure are
-// in stock"): a cottage, a wet stew and WA, which the fork's auto_craftInsteadOfPull made from pulled parts in runs up to
-// 114, and ND, the Wand's other half; and a bartender-in-the-box, which a run uses up (autokol_bartenderHandle installs
-// it once the cocktail kit is in), so its replacement stops being a function of its own (user: "bartender function
-// should also have been obsoleted").
-record autokol_shopItem
-{
-	float score;
-	int meat;
-	int price;
-	string how;
-	string slot;
-	int seen;
-	string last;
-};
-
+// What the next ascension should find in Hagnk's, got once the King is freed (Hagnk's emptied first), through the getter
+// (autokol_getNow: made or bought, whichever is cheapest), within auto_shoppingListBuyMax (100,000) an item and the Meat
+// past autoscend's reserve. auto_shoppingListBuy = false turns it off.
+//   - The wish list (autokol_buyWishes, autokol_upgrade.ash): gear this run would have worn if it had owned it, captured
+//     through the run. It replaces the fork's zone-by-zone file (autoscend_shopping_<name>.txt) and the GOAT's own buy.
+//   - The stock: one each of the items a run otherwise makes from two pulled parts, kept where the next ascension can pull
+//     it whole (inventory, closet or Hagnk's) (user, 2026-12-10: "craft a cottage and other things which can be crafted to
+//     save a pull. this is the whole list that you found. maybe with ND too"; "you have an approved list of things to
+//     ensure are in stock"): a cottage, a wet stew and WA, which the fork's auto_craftInsteadOfPull made from pulled parts
+//     in runs up to 114, ND, the Wand's other half, and a bartender-in-the-box, which a run uses up (user: "bartender
+//     function should also have been obsoleted").
 void autokol_buyShoppingList()
 {
 	if(!can_interact() || get_property("auto_shoppingListBuy") == "false"
@@ -4176,49 +4163,14 @@ void autokol_buyShoppingList()
 		return;
 	}
 	set_property("auto_shoppingListBought", my_ascensions());
-	autokol_shopItem[item] list;
-	file_to_map("autoscend_shopping_" + my_name() + ".txt", list);
 	int cap = get_property("auto_shoppingListBuyMax") == "" ? 100000 : get_property("auto_shoppingListBuyMax").to_int();
-	string bought = "";
-	string skipped = "";
-	int spent = 0;
-	foreach it, rec in list
-	{
-		if(rec.how == "make" || available_amount(it) + closet_amount(it) + storage_amount(it) + display_amount(it) + shop_amount(it) > 0)
-		{
-			continue;
-		}
-		int price = mall_price(it);
-		int limit = min(cap, rec.meat);
-		if(price <= 0 || price > limit)
-		{
-			skipped += (skipped == "" ? "" : ", ") + it + " (" + (price <= 0 ? "not in the mall" : price + " Meat, worth " + rec.meat) + ")";
-			continue;
-		}
-		int before = my_meat();
-		if(buy(1, it, limit) > 0)
-		{
-			spent += before - my_meat();
-			bought += (bought == "" ? "" : ", ") + it + " (" + (before - my_meat()) + " Meat)";
-		}
-		else
-		{
-			skipped += (skipped == "" ? "" : ", ") + it + " (couldn't buy it for " + limit + " or less)";
-		}
-	}
-	string getNow = "autokol_getNow";		// autokol_upgrade.ash
+	string buyWishes = "autokol_buyWishes";		// autokol_upgrade.ash
+	call void buyWishes(cap);
+	string getNow = "autokol_getNow";
 	foreach it in $items[cottage, wet stew, WA, ND, bartender-in-the-box]
 	{
 		if(item_amount(it) + closet_amount(it) + storage_amount(it) > 0) continue;
 		call boolean getNow(it, min(cap, my_meat() - meatReserve()), it + " for the next ascension's stock");
-	}
-	if(bought != "")
-	{
-		print("autokol: bought the shopping list for the next ascension: " + bought + ", " + spent + " Meat in all.", "blue");
-	}
-	if(skipped != "")
-	{
-		print("autokol: shopping list items not bought: " + skipped + ".", "blue");
 	}
 }
 

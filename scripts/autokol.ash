@@ -954,7 +954,6 @@ void autokol_play()
 	if(inAftercore())
 	{
 		autokol_outOfRoninTasks();	// empties Hagnk's first (autokol_emptyStorageWhenFree); doTasks stops before it when overdrunk
-		autokol_buyGoat();
 	}
 	int sealsAllowed = autokol_sealsWorthSummoning();
 	int sealsBefore = get_property("_sealsSummoned").to_int();
@@ -1225,7 +1224,6 @@ void main(string... input)
 		// this branch never reaches: on 2026-12-02 grimwiz freed the King, ran the Nemesis and autosea and ascended
 		// without it (auto_shoppingListBought still at 110 in run 111)
 		autokol_outOfRoninTasks();	// empties Hagnk's first
-		autokol_buyGoat();
 		// A turn limit counts from here, so the Nemesis's turns count towards it, and the run stops when nemesis.ash
 		// returns past it (user, 2026-12-05: "there should be a turn limit, in case it runs away", then "if you set a turn
 		// limit and nemesis runs then returns to autokol that is when it stops"): the turn loop's first check halts there.

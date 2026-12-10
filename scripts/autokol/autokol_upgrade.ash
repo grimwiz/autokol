@@ -670,6 +670,10 @@ int autokol_valueCap(item it, float gain, float[string] w);
 int autokol_statSpan(item it, float[string] w);
 void autokol_spanReset();
 float autokol_pullValue();
+float autokol_valueMeat();
+void autokol_loadReqs();
+int autokol_reqMain(item it);
+boolean autokol_getNow(item it, int budget, string what);
 
 // Meatpasting takes a meat paste (10 Meat) on top of its parts.
 boolean autokol_pasteRecipe(item it)
@@ -1806,48 +1810,114 @@ boolean autokol_farmRoute(autokol_route r, string what, int budget)
 	return autokol_fallbackAdventure(zone);
 }
 
-// The GOAT, greatest of all time (user, 2026-12-09: "each run should remember the goat - greatest of all time - that cant
-// be afforded during the run because of lack of meat but can be bought after the king"): of the upgrades whose value in
-// Meat (autokol_valueCap) covers their cost but whose cost our Meat doesn't, the one of greatest value, kept for this
-// ascension in autokol_goat (ascension|item id|value|Meat). autokol_buyGoat gets it once Hagnk's Meat is ours.
-void autokol_noteGoat(item it, int value, int meat)
+// The wish list (user, 2026-12-10: "items identified as would have been used if it had been owned through the ascension
+// should be captured through the run and affordable ones can be obtained here rather than the separate buying function"):
+// gear we don't own whose value in Meat (gain x stat span x autokol_valueMeat, as every upgrade) covers its price and a
+// pull, kept for this ascension in autokol_wishList ("<ascension>|<id>:<value>:<price>,...", each item at its best
+// value). Two sources: the upgrade pass's upgrades our Meat can't pay for yet (the GOAT, which this list replaces: user,
+// 2026-12-09, "each run should remember the goat"), and the mall's gear the maximizer would wear on the baseline
+// statement, asked once a level (autokol_noteWishes). The baseline, not a zone's statement: the fork's zone-by-zone list
+// valued a 262 Meat tin foil hat at 2.1 million from one zone's own terms. Gear a need gate wants is got in the run as
+// the need arises (user: "that happens in the run - meat allowing"). Bought after the King by autokol_buyWishes.
+void autokol_noteWish(item it, int value, int price)
 {
-	if(meat <= 0 || meat > value) return;
-	string[int] f = split_string(get_property("autokol_goat"), "\\|");
-	boolean thisRun = count(f) >= 4 && f[0].to_int() == my_ascensions();
-	if(thisRun && f[2].to_int() >= value) return;
-	if(!thisRun || f[1].to_int() != it.to_int())
+	if(it == $item[none] || price <= 0 || value < price + autokol_pullValue()) return;
+	string[int] f = split_string(get_property("autokol_wishList"), "\\|");
+	string list = count(f) == 2 && f[0].to_int() == my_ascensions() ? f[1] : "";
+	string out = "";
+	boolean found = false;
+	foreach i, e in split_string(list, ",")
 	{
-		print("autokol: the GOAT so far this run: " + it + ", worth " + value + " Meat, costing " + meat
-			+ " that we don't have yet: bought after the King if still unowned.", "blue");
+		string[int] p = split_string(e, ":");
+		if(count(p) < 3) continue;
+		if(p[0].to_int() == it.to_int())
+		{
+			found = true;
+			if(p[1].to_int() < value) e = it.to_int() + ":" + value + ":" + price;
+		}
+		out += (out == "" ? "" : ",") + e;
 	}
-	set_property("autokol_goat", my_ascensions() + "|" + it.to_int() + "|" + value + "|" + meat);
+	if(!found)
+	{
+		out += (out == "" ? "" : ",") + it.to_int() + ":" + value + ":" + price;
+		print("autokol: wish list: " + it + " (" + to_slot(it) + "), worth " + value + " Meat, " + price
+			+ " to buy: got after the King if still unowned.", "blue");
+	}
+	set_property("autokol_wishList", my_ascensions() + "|" + out);
 }
 
-// After the King (Hagnk's emptied): get this run's GOAT if it's still unowned and its route costs no more than its value.
-// Tried once: the record is cleared after.
-void autokol_buyGoat()
+// The mall's part of the wish list: once a level in Ronin, the maximizer is asked what it would buy and wear on the
+// baseline statement (price caps of 10,000 and 100,000, so each slot names its best at each), over the best owned gear,
+// and each suggestion is valued as a gear pull is (an empty slot's gain twice).
+void autokol_noteWishes()
 {
-	if(!can_interact()) return;
-	string[int] f = split_string(get_property("autokol_goat"), "\\|");
-	if(count(f) < 4 || f[0].to_int() != my_ascensions()) return;
-	item it = f[1].to_int().to_item();
-	int value = f[2].to_int();
-	remove_property("autokol_goat");
-	if(it == $item[none]) return;
-	if(available_amount(it) + closet_amount(it) + storage_amount(it) + display_amount(it) + shop_amount(it) > 0)
+	string key = my_ascensions() + ":" + my_level();
+	if(!inRonin() || in_hardcore() || get_property("autokol_wishLevel") == key) return;
+	set_property("autokol_wishLevel", key);
+	autokol_spanReset();
+	string stmt = autokol_baselineStatement();
+	float[string] w = statementWeights(stmt);
+	float bonus = get_property("autokol_emptySlotBonus") == "" ? 2.0 : get_property("autokol_emptySlotBonus").to_float();
+	string mallSetting = get_property("autoSatisfyWithMall");
+	set_property("autoSatisfyWithMall", "true");
+	try
 	{
-		print("autokol: this run's GOAT, " + it + ", is owned already.", "blue");
-		return;
+		maximize(stmt, false);		// the best owned gear on first: the suggestions are gains over it
+		foreach cap in $ints[10000, 100000]
+		foreach i, entry in maximize(stmt, cap, 1, 2, "equip")
+		{
+			if(entry.item == $item[none] || entry.score <= 0 || !(entry.command.starts_with("buy") || entry.command.starts_with("acquire")))
+			{
+				continue;
+			}
+			matcher m = create_matcher("equip (\\S+) ", entry.command);
+			slot sl = m.find() ? m.group(1).to_slot() : $slot[none];
+			if(sl == $slot[none] || (sl == $slot[familiar] && my_familiar() == $familiar[none])) continue;
+			boolean empty = equipped_item(sl) == $item[none];
+			int value = floor(entry.score * (empty ? bonus : 1.0) * autokol_statSpan(entry.item, w) * autokol_valueMeat());
+			autokol_noteWish(entry.item, value, mall_price(entry.item));
+		}
 	}
-	autokol_route r = autokol_planGet(it, 1, value);
-	if(!r.ok || !r.now || r.meat > value)
+	finally
 	{
-		print("autokol: this run's GOAT, " + it + " (worth " + value + " Meat), not got: " + (r.ok ? autokol_routeText(r) : r.why) + ".", "blue");
-		return;
+		set_property("autoSatisfyWithMall", mallSetting);
 	}
-	print("autokol: getting this run's GOAT, " + it + " (worth " + value + " Meat): " + autokol_routeText(r) + ".", "blue");
-	if(!autokol_doGet(it, 1, r)) print("autokol: couldn't get this run's GOAT, " + it + ".", "red");
+}
+
+// After the King (Hagnk's emptied): the wish list's gear still unowned, most valuable first, each through the getter
+// within its value, cap and the Meat past autoscend's reserve. Capped (user, 2026-12-10: "we should also cap the list"):
+// one per slot (three accessories) for each 25 main-stat points of requirement (an off-stat one as main stat,
+// autokol_reqMain), so near-equal gear for the same levels isn't bought twice. Tried once: the list is cleared after.
+void autokol_buyWishes(int cap)
+{
+	string[int] f = split_string(get_property("autokol_wishList"), "\\|");
+	if(count(f) < 2 || f[0].to_int() != my_ascensions()) return;
+	remove_property("autokol_wishList");
+	autokol_loadReqs();
+	int[item] worth;
+	item[int] order;
+	foreach i, e in split_string(f[1], ",")
+	{
+		string[int] p = split_string(e, ":");
+		item it = count(p) >= 3 ? p[0].to_int().to_item() : $item[none];
+		if(it == $item[none] || available_amount(it) + closet_amount(it) + storage_amount(it) + display_amount(it) + shop_amount(it) > 0) continue;
+		worth[it] = p[1].to_int();
+		order[count(order)] = it;
+	}
+	sort order by -worth[value];
+	int[string] taken;
+	foreach i, it in order
+	{
+		slot s = to_slot(it);
+		boolean acc = $slots[acc1, acc2, acc3] contains s;
+		string band = (acc ? "acc" : s.to_string()) + "#" + autokol_reqMain(it) / 25;
+		if(taken[band] >= (acc ? 3 : 1)) continue;
+		if(autokol_getNow(it, min(min(worth[it], cap), my_meat() - meatReserve()),
+			it + " from the wish list (worth " + worth[it] + " Meat) for the next ascension"))
+		{
+			taken[band] += 1;
+		}
+	}
 }
 
 boolean upgradePass(boolean act)
@@ -1951,7 +2021,7 @@ boolean upgradePass(boolean act)
 		else if(r.how != "farm" && r.meat > my_meat() + 1000)		// aspirational: not listed, but it sets the value bar
 		{
 			autokol_noteWaiting(gain[it], r.meat);
-			autokol_noteGoat(it, cap, r.meat);
+			autokol_noteWish(it, cap, r.meat);
 			continue;
 		}
 		else if(r.now)
@@ -2022,7 +2092,7 @@ boolean upgradePass(boolean act)
 			else
 			{
 				autokol_noteWaiting(gain[it], r.meat);
-				autokol_noteGoat(it, cap, r.meat);
+				autokol_noteWish(it, cap, r.meat);
 				verdict = text + " - waiting for it to fit the budget (" + budget + ")";
 			}
 		}
@@ -2921,6 +2991,7 @@ void autokol_upgrade()
 	autokol_stashPoisonousGear();		// before anything is scored, so the maximizer and the bars never see it
 	craftAndPlanUpgrades();
 	autokol_gearPull(false);		// after the upgrade check, so gear made or bought this check raises the bar
+	autokol_noteWishes();			// the mall's gear for the wish list, once a level
 }
 
 // ---- Speed-run preparation (`autokol speedprep`) ----
