@@ -1455,6 +1455,32 @@ float autokol_routeCost(autokol_route r)
 	return r.meat + r.pulls * autokol_pullValue() + max(0, r.turns - free_crafts()) * autokol_turnValue(my_meat());
 }
 
+// Every part of an item's recipes, all the way down (as the planners walk them: depth 8).
+void autokol_allParts(item it, int depth, boolean[item] seen)
+{
+	if(depth > 8) return;
+	foreach p in autokol_partsOf(it)
+	{
+		if(seen contains p) continue;
+		seen[p] = true;
+		autokol_allParts(p, depth + 1, seen);
+	}
+}
+
+// Whether a monster in a zone drops an item.
+boolean autokol_zoneDrops(location z, item it)
+{
+	foreach mob, rate in appearance_rates(z, false)
+	{
+		if(mob == $monster[none] || rate <= 0) continue;
+		foreach i, d in item_drops_array(mob)
+		{
+			if(d.drop == it) return true;
+		}
+	}
+	return false;
+}
+
 autokol_route autokol_planGet(item it, int n, int budget)
 {
 	autokol_route r;
@@ -1516,13 +1542,36 @@ autokol_route autokol_planGet(item it, int n, int budget)
 			c.pulls = pullsNeeded(plan);
 			float[location] zoneTurns;
 			float partChance = 0;
+			boolean[item] allParts;
+			if(count(plan.farm) > 0) autokol_allParts(it, 0, allParts);
 			foreach p, q in plan.farm
 			{
 				location pz = bestDropZone(p, itemBonus);
 				float pc = autokol_lastDropChance;
 				string pnc = autokol_lastNcPick;
 				int pp = autokol_mallPrice(p);
-				if(pz == $location[none] || autokol_buyBeatsFarm(p, q, pz, pc, pp, budget - c.meat, ref, bias))
+				// Another part of this recipe that the same zone drops is already had (dropped, held or got another way): the
+				// zone was for both, and the rest is bought as soon as it can be (user, 2026-12-10: "an opportunity to get the
+				// first and buy the second"; "it should leap to the buy and pull path when the first item drops, if its
+				// affordable"). Waiting for both drops in one zone takes far longer than for either: about 16.7 turns against 5.5
+				// for a wet stew's bird rib and lion oil at +70% item. On 2026-12-02/03 autogrim farmed 18 more turns in Whitey's
+				// Grove for a 2,500 Meat bird rib after its lion oil dropped, with up to 88,098 Meat, since autokol_buyBeatsFarm
+				// counts only the Meat and experience a turn there gives up. The same part wanted twice farms on as before.
+				boolean firstGot = false;
+				if(pz != $location[none] && pp > 0 && pp * q <= budget - c.meat)
+				{
+					foreach sib in allParts
+					{
+						if(sib != p && !(plan.farm contains sib) && autokol_zoneDrops(pz, sib)) firstGot = true;
+					}
+					if(firstGot)
+					{
+						autokol_route b;
+						b.how = "mall"; b.meat = pp * q; b.pulls = inRonin() ? q : 0;
+						firstGot = autokol_roninBlocks(p, q, b) == "";		// buyable now (in Ronin: a pull and Hagnk's Meat)
+					}
+				}
+				if(pz == $location[none] || firstGot || autokol_buyBeatsFarm(p, q, pz, pc, pp, budget - c.meat, ref, bias))
 				{
 					if(pp <= 0) { c.ok = false; whyNot = "nothing we can reach drops " + p + " and nothing sells it"; break; }
 					c.mallParts[p] = q;
