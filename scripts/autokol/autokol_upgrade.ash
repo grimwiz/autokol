@@ -674,6 +674,7 @@ float autokol_valueMeat();
 void autokol_loadReqs();
 int autokol_reqMain(item it);
 boolean autokol_getNow(item it, int budget, string what);
+int autokol_totalMeat();
 
 // Meatpasting takes a meat paste (10 Meat) on top of its parts.
 boolean autokol_pasteRecipe(item it)
@@ -1814,14 +1815,17 @@ boolean autokol_farmRoute(autokol_route r, string what, int budget)
 // should be captured through the run and affordable ones can be obtained here rather than the separate buying function"):
 // gear we don't own whose value in Meat (gain x stat span x autokol_valueMeat, as every upgrade) covers its price and a
 // pull, kept for this ascension in autokol_wishList ("<ascension>|<id>:<value>:<price>,...", each item at its best
-// value). Two sources: the upgrade pass's upgrades our Meat can't pay for yet (the GOAT, which this list replaces: user,
-// 2026-12-09, "each run should remember the goat"), and the mall's gear the maximizer would wear on the baseline
-// statement, asked once a level (autokol_noteWishes). The baseline, not a zone's statement: the fork's zone-by-zone list
+// value). Two sources: every upgrade the pass found worth its cost and didn't get (Meat short, Ronin's pulls, waiting
+// behind a better buy, farming it), which replaces the GOAT (user, 2026-12-09, "each run should remember the goat"),
+// and the mall's gear the maximizer would wear on the baseline statement, asked once a level (autokol_noteWishes).
+// The set is limited to gear costing at most a tenth of all our Meat, Hagnk's included (user, 2026-12-10: "limit this
+// set on 10% of total meat because when the king is freed and the purchase is queued we have hagnk's meat to buy it
+// with which opens the idea of buying things for a run which cant be purchased during it"). The baseline, not a zone's statement: the fork's zone-by-zone list
 // valued a 262 Meat tin foil hat at 2.1 million from one zone's own terms. Gear a need gate wants is got in the run as
 // the need arises (user: "that happens in the run - meat allowing"). Bought after the King by autokol_buyWishes.
 void autokol_noteWish(item it, int value, int price)
 {
-	if(it == $item[none] || price <= 0 || value < price + autokol_pullValue()) return;
+	if(it == $item[none] || price <= 0 || value < price + autokol_pullValue() || price > autokol_totalMeat() / 10) return;
 	string[int] f = split_string(get_property("autokol_wishList"), "\\|");
 	string list = count(f) == 2 && f[0].to_int() == my_ascensions() ? f[1] : "";
 	string out = "";
@@ -1847,7 +1851,8 @@ void autokol_noteWish(item it, int value, int price)
 }
 
 // The mall's part of the wish list: once a level in Ronin, the maximizer is asked what it would buy and wear on the
-// baseline statement (price caps of 10,000 and 100,000, so each slot names its best at each), over the best owned gear,
+// baseline statement (price caps of 10,000 and a tenth of all our Meat, so each slot names its best at each: with no cap
+// it names gear listed for hundreds of millions), over the best owned gear,
 // and each suggestion is valued as a gear pull is (an empty slot's gain twice).
 void autokol_noteWishes()
 {
@@ -1863,7 +1868,8 @@ void autokol_noteWishes()
 	try
 	{
 		maximize(stmt, false);		// the best owned gear on first: the suggestions are gains over it
-		foreach cap in $ints[10000, 100000]
+		int[int] caps = {0: 10000, 1: max(10000, autokol_totalMeat() / 10)};
+		foreach c, cap in caps
 		foreach i, entry in maximize(stmt, cap, 1, 2, "equip")
 		{
 			if(entry.item == $item[none] || entry.score <= 0 || !(entry.command.starts_with("buy") || entry.command.starts_with("acquire")))
@@ -2037,6 +2043,7 @@ boolean upgradePass(boolean act)
 			if(whole && (craftSlot contains to_slot(it)))
 			{
 				verdict = text + " - not bought: a crafted upgrade for this slot comes first";
+				if(cap >= costs) autokol_noteWish(it, cap, r.meat);
 			}
 			else if(cap < costs)		// its value doesn't cover its Meat, pulls and crafting turns
 			{
@@ -2053,6 +2060,7 @@ boolean upgradePass(boolean act)
 			{
 				verdict = text + (autokol_skillFirst(gain[it], r.cost) ? " - waiting: " + autokol_skillPick + " from the guild is more per Meat"
 					: autokol_valueHeld(gain[it], r.cost) ? " - waiting: an upgrade worth more per Meat comes first" : "");
+				autokol_noteWish(it, cap, r.meat);
 			}
 		}
 		else if(r.how == "farm")
@@ -2063,6 +2071,7 @@ boolean upgradePass(boolean act)
 			if(r.waitMeat > 0)
 			{
 				autokol_noteWaiting(gain[it], r.waitMeat);
+				autokol_noteWish(it, cap, r.waitMeat);
 				verdict += " - buying it for " + r.waitMeat + " Meat once " + (r.why != "" ? "Ronin allows (" + r.why + ")" : "it fits the budget (" + budget + ")");
 			}
 			if(!act && !farmSet)
@@ -2088,7 +2097,11 @@ boolean upgradePass(boolean act)
 				}
 				continue;
 			}
-			if(r.why != "") verdict = text + " - " + r.why;
+			if(r.why != "")
+			{
+				verdict = text + " - " + r.why;
+				autokol_noteWish(it, cap, r.meat);		// Ronin's pulls: bought after the King if still unowned
+			}
 			else
 			{
 				autokol_noteWaiting(gain[it], r.meat);

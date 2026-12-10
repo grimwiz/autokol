@@ -4145,8 +4145,9 @@ void autokol_bartenderHandle()
 }
 
 // What the next ascension should find in Hagnk's, got once the King is freed (Hagnk's emptied first), through the getter
-// (autokol_getNow: made or bought, whichever is cheapest), within auto_shoppingListBuyMax (100,000) an item and the Meat
-// past autoscend's reserve. auto_shoppingListBuy = false turns it off.
+// (autokol_getNow: made or bought, whichever is cheapest), within a tenth of all our Meat an item (the wish list's own
+// limit; auto_shoppingListBuyMax overrides it) and the Meat past autoscend's reserve. auto_shoppingListBuy = false turns
+// it off.
 //   - The wish list (autokol_buyWishes, autokol_upgrade.ash): gear this run would have worn if it had owned it, captured
 //     through the run. It replaces the fork's zone-by-zone file (autoscend_shopping_<name>.txt) and the GOAT's own buy.
 //   - The stock: one each of the items a run otherwise makes from two pulled parts, kept where the next ascension can pull
@@ -4163,7 +4164,8 @@ void autokol_buyShoppingList()
 		return;
 	}
 	set_property("auto_shoppingListBought", my_ascensions());
-	int cap = get_property("auto_shoppingListBuyMax") == "" ? 100000 : get_property("auto_shoppingListBuyMax").to_int();
+	int cap = get_property("auto_shoppingListBuyMax") == "" ? (my_meat() + my_closet_meat() + my_storage_meat()) / 10
+		: get_property("auto_shoppingListBuyMax").to_int();
 	string buyWishes = "autokol_buyWishes";		// autokol_upgrade.ash
 	call void buyWishes(cap);
 	string getNow = "autokol_getNow";
