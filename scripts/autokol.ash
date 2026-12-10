@@ -150,12 +150,7 @@ record autokol_turn
 	int dealt;			// damage done to the monster
 	int taken;			// hit points lost
 	int hitRounds;		// rounds in which we damaged the monster: 1 is a single-hit kill
-	int[int] roundDealt;	// damage done to the monster, by round
-	string[int] roundAction;	// our action in each round: "attack" or the skill's name (its damage shows the next round)
-	int weapon;			// the weapon worn for the turn (item id), from autoscend's equipment line
-	int hitStat;		// our buffed hit stat for that weapon (Moxie for a ranged one, else Muscle) before the turn
-	int defence;		// the monster's defence as the fight began, from autoscend's "auto_combat initialized" line
-	string monster;		// the monster's name from that line ("Encounter:" can add "the")
+	string monster;		// the monster's name, from autoscend's "auto_combat initialized" line ("Encounter:" can add "the")
 	int healed;			// hit points gained during the adventure (a familiar's heal, in a fight)
 	int mainstat;		// our buffed main stat before the turn, from autoscend's status line ("mus: 42+17."), 0 if none
 	int meat;
@@ -183,8 +178,6 @@ autokol_turn parseTurn(string section)
 	boolean beatenUp = false;	// autoscend said we were beaten up, after the turn's adventure began
 	int lastHitRound = -1;		// the last round we damaged the monster in
 	boolean[int] restTurns;		// the rests' turn numbers: a free rest shares the next turn's
-	int mus = 0;
-	int mox = 0;
 	foreach i, raw in split_string(section, "\n")
 	{
 		string line = create_matcher("\r$", raw).replace_all("");
@@ -192,16 +185,14 @@ autokol_turn parseTurn(string section)
 		if(line.contains_text("time to explode!")) { deciding = false; t.notes = ""; continue; }
 		if(line.contains_text("Delay between adventures")) { deciding = true; continue; }
 		if(line.contains_text("Starting preadventure script")) { deciding = false; continue; }
-		matcher stats = create_matcher("mus: (\\d+)\\+(\\d+)\\. mys: (\\d+)\\+(\\d+)\\. mox: (\\d+)\\+(\\d+)", line);
+		// base and buff, which can be a loss ("mys: 129-5"): until 2026-12-10 only "+" was read, so a debuffed turn left
+		// the main stat at 0 for the lost-fight gate bump
+		matcher stats = create_matcher("mus: (\\d+)([+-]\\d+)\\. mys: (\\d+)([+-]\\d+)\\. mox: (\\d+)([+-]\\d+)", line);
 		if(stats.find())
 		{
 			int g = my_primestat() == $stat[Muscle] ? 1 : (my_primestat() == $stat[Mysticality] ? 3 : 5);
 			t.mainstat = stats.group(g).to_int() + stats.group(g + 1).to_int();
-			mus = stats.group(1).to_int() + stats.group(2).to_int();
-			mox = stats.group(5).to_int() + stats.group(6).to_int();
 		}
-		matcher worn = create_matcher("\\bweapon=\\[(.*?)\\]\\.", line);
-		if(worn.find()) t.weapon = worn.group(1).to_item().to_int();
 		if(deciding && (line.starts_with("> [INFO] ") || line.starts_with("> [WARNING] ")))
 		{
 			t.notes += (t.notes == "" ? "" : " | ") + line.substring(line.index_of("] ") + 2);
@@ -237,23 +228,7 @@ autokol_turn parseTurn(string section)
 		if(!adventure) continue;
 		if(line.contains_text("Running auto_post_adv")) { adventure = false; continue; }
 		matcher began = create_matcher("auto_combat initialized fighting \\[(.*)\\]: atk = -?\\d+\\. def = (-?\\d+)", line);
-		if(began.find())
-		{
-			t.monster = began.group(1);
-			t.defence = began.group(2).to_int();
-		}
-		matcher acted = create_matcher("(?i)^Round (\\d+): " + my_name() + " (attacks!|casts (.*)!)$", line);
-		if(acted.find())
-		{
-			if(acted.group(2).to_lower_case() == "attacks!")
-			{
-				t.roundAction[acted.group(1).to_int()] = "attack";
-			}
-			else if(acted.group(3).to_skill() != $skill[none])	// not our runaway ("casts RETURN!")
-			{
-				t.roundAction[acted.group(1).to_int()] = acted.group(3).to_skill().to_string();
-			}
-		}
+		if(began.find()) t.monster = began.group(1);
 		if(line.starts_with("Encounter: ")) t.encounter = line.substring(11);
 		else if(line.starts_with("Took choice ")) t.choice = line.substring(12);
 		else if(line.contains_text("wins the fight")) t.result = "won";
@@ -268,7 +243,6 @@ autokol_turn parseTurn(string section)
 		if(hit.find())
 		{
 			t.dealt += hit.group(2).to_int();
-			t.roundDealt[hit.group(1).to_int()] += hit.group(2).to_int();
 			// a delayed hit (a mortar shell) lands in the same round as the next one: still one hit's worth
 			if(hit.group(1).to_int() != lastHitRound) t.hitRounds += 1;
 			lastHitRound = hit.group(1).to_int();
@@ -316,7 +290,6 @@ autokol_turn parseTurn(string section)
 		if(n != t.turn) t.rests += 1;		// a paid rest took a turn of its own
 	}
 	remove t.drops[$item[none]];
-	t.hitStat = weapon_type(t.weapon.to_item()) == $stat[Moxie] ? mox : mus;
 	return t;
 }
 
@@ -619,10 +592,6 @@ boolean autokol_betweenTurns()
 			// the monster as autoscend's combat line names it: "Encounter: The Bonerdagon" reads as the T-Rex who ate it
 			if(!tower) autokol_noteNoDamage(last.loc.to_location(), (last.monster != "" ? last.monster : last.encounter).to_monster(), last.dealt, last.result);
 			if(!tower && last.result == "lost") autokol_noteLostFight(autokol_deathZone(last.loc, last.turn), last.result, last.mainstat);
-			autokol_noteAttackRounds(last.roundAction, last.roundDealt, last.rounds, last.result, last.weapon.to_item(),
-				last.hitStat - last.defence, last.monster.to_monster(), last.defence > 0 && last.hitStat > 0);
-			if(!tower) autokol_noteOneHitRecord(last.loc.to_location(), last.encounter.to_monster(), last.result, last.hitRounds);
-			if(!tower) autokol_noteOneHitFight(last.loc.to_location(), last.result, last.hitRounds);	// after the record it reads
 			autokol_notePetHeal(my_familiar(), last.result, last.healed, last.hitRounds);	// the familiar it was fought with, until the next pre-adventure
 		}
 		if(last.turn > 0 && !tower)

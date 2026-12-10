@@ -217,40 +217,26 @@ void autokol_noteLostFight(location loc, string result, int seen)
 }
 
 // Single-hit kill zones (user, 2026-11-22: "if a zone is very easy, you can prioritise regen safely", very easy being a
-// single-hit kill zone, done per zone, and "once a zone is marked single hit leave it marked"). A zone is marked once at
-// least 3 of its last 4 recorded fights were won with all our damage in one round (user, 2026-11-23: "you can use 3 out
-// of 4 fights to identify single shot zones"; one fight marked the Hidden Park, whose pygmies then took 3-5 rounds), from
-// autokol_oneHitRecord, and stays marked for the ascension. autokol_pre_adv.ash
-// adds the regen terms for the zone actually being entered, never from the last one (user: gear picked for an easy zone
-// could lose a fight in a harder one and bump its gate). Marked by name (user, 2026-11-22: "mark by zone name"): 58 zones,
-// the Haert of the Cyrpt among them, have no location number, so a number would mark them all at once. Names can hold
-// commas, never "|": autokol_singleShotZones, a record with the zone as its key (autokol_lifeMap).
+// single-hit kill zone, done per zone): every monster there, none of them a boss, dies to our best attack's first round,
+// by the fight model (autokol_bestPerRound) on our stats and gear now, so a zone is one again or no longer one as they
+// change (user, 2026-12-10: "the one hit zone marking can be simplified if we can trivially recalculate"). Until then a
+// zone was marked from 3 of its last 4 recorded fights (autokol_oneHitRecord, autokol_singleShotZones) and stayed marked.
+// autokol_pre_adv.ash adds the regen terms for the zone actually being entered, never from the last one (user: gear
+// picked for an easy zone could lose a fight in a harder one and bump its gate).
 string autokol_regenTerms = "6mp regen,4hp regen";	// vanilla's heaviest regen weights (Ed's MP, Dark Gyffte's HP)
 
-string autokol_oneHitResults(location loc);
-boolean autokol_oneHitZone(location loc);
-
-// Called after autokol_noteOneHitRecord has recorded the fight.
-void autokol_noteOneHitFight(location loc, string result, int hitRounds)
-{
-	if(loc == $location[none] || result != "won" || hitRounds != 1 || autokol_oneHitZone(loc)) return;
-	string results = autokol_oneHitResults(loc);
-	if(length(results) < 4) return;
-	results = substring(results, length(results) - 4);
-	int ones = 0;
-	for(int i = 0; i < 4; i++)
-	{
-		if(char_at(results, i) == "1") ones += 1;
-	}
-	if(ones < 3) return;
-	autokol_setRec("autokol_singleShotZones", loc.to_string(), "1");
-	print("autokol: " + loc + " dies to a single hit (" + ones + " of our last 4 fights there), so from now on we wear regen ("
-		+ autokol_regenTerms + ") there.", "blue");
-}
-
+float autokol_bestPerRound(monster mob);
 boolean autokol_oneHitZone(location loc)
 {
-	return loc != $location[none] && (autokol_lifeMap("autokol_singleShotZones") contains loc.to_string());
+	if(loc == $location[none]) return false;
+	boolean any = false;
+	foreach mob, rate in appearance_rates(loc, false)
+	{
+		if(mob == $monster[none] || rate <= 0) continue;
+		if(mob.boss || monster_hp(mob) <= 0 || autokol_bestPerRound(mob) < monster_hp(mob)) return false;
+		any = true;
+	}
+	return any;
 }
 
 // Called by autokol_pre_adv.ash for the zone being entered. autoscend builds this turn's statement (auto_maximize_current)
@@ -298,8 +284,7 @@ void autokol_addZoneRegen(location loc)
 }
 
 // Max HP is worth something only where we can be hurt (user, 2026-11-23: "if you are one shot killing then the value of hp
-// is 0, this is very situational and sometimes hp is valuable"). In a single-hit kill zone (autokol_oneHitZone: 3 of 4
-// fights won with one hit) where no monster's hit comes to a quarter of our max HP, the statement's max HP terms ("0.4hp", "hp 500max", not "hp regen") come out for this turn,
+// is 0, this is very situational and sometimes hp is valuable"). In a single-hit kill zone (autokol_oneHitZone) where no monster's hit comes to a quarter of our max HP, the statement's max HP terms ("0.4hp", "hp 500max", not "hp regen") come out for this turn,
 // so the gear that's worn, and the gear pulls and upgrades judged with this statement (auto_maximize_current), aren't
 // pulled towards HP that does nothing here. Everywhere else they stay at autoscend's weight. Called by autokol_pre_adv.ash
 // for the zone being entered; the next loop's resetMaximize puts them back.
@@ -2201,68 +2186,14 @@ boolean autokol_fallbackTask(boolean viaAutoscend)
 // has just earned.
 
 
-// ---- What each attack does (user, 2026-11-24: "your damage estimate method is flawed, does not take zone and stats
-// into account ... you need to both have a better starting estimate and also recalculate for different zones and stats
-// from equipment") ----
-// From the session log (autostart's parseTurn), so it works on vanilla: each round of our action, under its action and
-// weapon, with our hit stat over the monster's defence as the fight began (the margin), the HP the next round shows it
-// taking, and the monster, the last 60 per key, newest last, kept across ascensions (the margin carries the stats):
-//   autokol_attackSeen = "<action>@<weapon id>=<margin>/<damage>/<monster id>,...|..."
-// The fork's combat keeps the same record from inside the fight (auto_attackSeen) and reads it the same way.
-string autokol_addAttackRounds(string seen, string[int] roundAction, int[int] roundDealt, int rounds, string result,
-	item weapon, int margin, monster mob, boolean known)
-{
-	if(!known || mob == $monster[none] || count(roundAction) == 0) return seen;
-	foreach r, act in roundAction
-	{
-		if(act == "" || create_matcher("[=|,/@;]", act).find()) continue;
-		// the round after shows what it did; an action in the fight's last round that didn't win it has no round after
-		if(r >= rounds && result != "won") continue;
-		int dealt = roundDealt[r + 1];
-		string key = act + "@" + weapon.to_int();
-		// a skill that never does damage (a banish, a copy) isn't kept
-		if(act != "attack" && dealt == 0 && !contains_text("|" + seen, "|" + key + "=")) continue;
-		string point = margin + "/" + dealt + "/" + mob.to_int();
-		string out = "";
-		boolean found = false;
-		foreach i, entry in split_string(seen, "\\|")
-		{
-			int eq = index_of(entry, "=");
-			if(eq <= 0) continue;
-			if(substring(entry, 0, eq) == key)
-			{
-				string[int] old = split_string(substring(entry, eq + 1), ",");
-				string vals = "";
-				for(int j = max(0, count(old) - 59); j < count(old); j++)
-				{
-					if(old[j] != "") vals += old[j] + ",";
-				}
-				entry = key + "=" + vals + point;
-				found = true;
-			}
-			out += (out == "" ? "" : "|") + entry;
-		}
-		if(!found) out += (out == "" ? "" : "|") + key + "=" + point;
-		seen = out;
-	}
-	return seen;
-}
-
-void autokol_noteAttackRounds(string[int] roundAction, int[int] roundDealt, int rounds, string result, item weapon,
-	int margin, monster mob, boolean known)
-{
-	set_property("autokol_attackSeen", autokol_addAttackRounds(get_property("autokol_attackSeen"), roundAction, roundDealt,
-		rounds, result, weapon, margin, mob, known));
-}
-
 // ---- The fight model (user, 2026-12-10: "the logs should drive a fight model that is in autokol, so that you can input
 // the monsters stats and the player's stats and know how things will happen without having to parse anything on the
 // fly"; "when a stat changes, and it does regularly, the old data is mostly worthless") ----
 // KoL's own combat formulas, from the wiki (wiki_cache: Hit_Chance, Weapon_Damage, Calculating_Spell_Damage,
 // Critical_Hit_Chance, Fumble_Chance, Elements, Lunge_Smack, Saucestorm, Saucegeyser), on the monster's stats as KoLmafia
-// gives them (its ML included) and ours now. The rounds autokol_attackSeen keeps are for checking these at design time;
-// nothing reads them during play. Until then every estimate walked that record (22 KB on grimwiz) for every monster of
-// every zone, and the farm-zone scan took about 38 seconds.
+// gives them (its ML included) and ours now; checked against the session logs at design time (autokol/fight_check.py).
+// Until then every estimate walked a record of past rounds (autokol_attackSeen, 22 KB on grimwiz, kept from each turn's
+// log) for every monster of every zone, and the farm-zone scan took about 38 seconds.
 
 // The chance a regular attack lands. KoL's roll: X = our hit stat - its defence, H = X + rand(-R, R) with R = 5 + one
 // for every 20 of defence over 200, T = rand(-5, 5); a hit when H >= T, else a glancing blow, which a critical hit
@@ -2429,24 +2360,6 @@ int autokol_freeAttackRounds(monster mob)
 boolean autokol_hitsCostNothing(location loc, monster mob)
 {
 	return expected_damage(mob) <= 0 || autokol_monsterHitChance(mob) < 0.01;
-}
-
-// Kills by zone this life, from the fork's auto_oneHitKills (5a9511b1, 23a2c80f): after each won fight that did damage,
-// against a monster that isn't a boss, the number of rounds we hit it in (9 for 9 or more), the last 10 per zone. An
-// older entry of 0 meant more than one, and counts as too many for any check. A zone at the edge of our damage shows a low share, where one estimate across all fights would call it one
-// hit. Name-keyed, since 58 zones share location number -1.
-//   autokol_oneHitRecord = "<ascension>|<zone>=<results>|..."
-string autokol_oneHitResults(location loc)
-{
-	return autokol_rec("autokol_oneHitRecord", loc.to_string());
-}
-
-void autokol_noteOneHitRecord(location loc, monster mob, string result, int hitRounds)
-{
-	if(loc == $location[none] || result != "won" || hitRounds == 0 || mob.boss) return;
-	string results = autokol_oneHitResults(loc) + min(hitRounds, 9);
-	if(length(results) > 10) results = substring(results, length(results) - 10);
-	autokol_setRec("autokol_oneHitRecord", loc.to_string(), results);
 }
 
 // HP an HP-restoring familiar gave back in each of its last 10 fights this life (in-combat HP gains from the session log,
