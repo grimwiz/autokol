@@ -1588,13 +1588,8 @@ boolean autokol_doGet(item it, int n, autokol_route r)
 		take_closet(need, it);
 		break;
 	case "Hagnk's":
-		// the stored item itself, as planned: the fork's pullXWhenHaveY may make it from pulled parts instead
-		// (auto_craftInsteadOfPull), which made run 114's cottage from 2 pulls of cottage cheese and anticheese with a
-		// cottage in Hagnk's (user, 2026-12-10: "next time it should be one pull - the cottage")
-		if(take_storage(need, it) && inRonin())
-		{
-			for(int i = 0; i < need; ++i) handleTracker(it, "auto_pulls");
-		}
+		if(inRonin()) pullXWhenHaveY(it, need, item_amount(it));
+		else take_storage(need, it);
 		break;
 	case "NPC":
 		buy(need, it);
