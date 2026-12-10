@@ -1467,20 +1467,6 @@ void autokol_allParts(item it, int depth, boolean[item] seen)
 	}
 }
 
-// Whether a monster in a zone drops an item.
-boolean autokol_zoneDrops(location z, item it)
-{
-	foreach mob, rate in appearance_rates(z, false)
-	{
-		if(mob == $monster[none] || rate <= 0) continue;
-		foreach i, d in item_drops_array(mob)
-		{
-			if(d.drop == it) return true;
-		}
-	}
-	return false;
-}
-
 autokol_route autokol_planGet(item it, int n, int budget)
 {
 	autokol_route r;
@@ -1542,27 +1528,55 @@ autokol_route autokol_planGet(item it, int n, int budget)
 			c.pulls = pullsNeeded(plan);
 			float[location] zoneTurns;
 			float partChance = 0;
+			// Different parts of this recipe that one zone drops (user, 2026-12-10: "it should have been one farm and one
+			// fetch"): waiting there for both takes far longer than for either, about 16.7 turns against 5.5 for a wet
+			// stew's bird rib and lion oil at +70% item. With none of them held, the zone is farmed until the first drops,
+			// even where Hagnk's or the mall has them (grimwiz's run 114 pulled both, 2 pulls, at turn 238); once one is held
+			// the rest are fetched: pulled from Hagnk's as planned, or bought as soon as that can be done (user: "it should
+			// leap to the buy and pull path when the first item drops, if its affordable"). On 2026-12-02/03 autogrim farmed
+			// 18 more turns in Whitey's Grove for a 2,500 Meat bird rib after its lion oil dropped, with up to 88,098 Meat,
+			// since autokol_buyBeatsFarm counts only the Meat and experience a turn there gives up. The same part wanted
+			// twice farms on as before.
 			boolean[item] allParts;
-			if(count(plan.farm) > 0) autokol_allParts(it, 0, allParts);
+			if(count(plan.farm) + count(plan.pull) > 0) autokol_allParts(it, 0, allParts);
+			float[location] firstChance;
+			string[location] firstParts;
+			foreach p in allParts
+			{
+				if(!(plan.farm contains p) && !(plan.pull contains p)) continue;
+				location pz = bestDropZone(p, itemBonus);
+				if(pz == $location[none]) continue;
+				firstChance[pz] += autokol_lastDropChance;
+				firstParts[pz] += (firstParts[pz] == "" ? "" : " or ") + p;
+			}
+			foreach fz, chance in firstChance
+			{
+				boolean heldOne = false;
+				foreach sib in allParts if(item_amount(sib) > 0 && bestDropZone(sib, itemBonus) == fz) heldOne = true;
+				if(heldOne || !contains_text(firstParts[fz], " or ")) continue;
+				c.how = "farm"; c.zone = fz; c.farmTurns = 1 / max(chance, 0.0001); c.farms = firstParts[fz] + " in " + fz;
+				foreach p in allParts
+				{
+					if(((plan.farm contains p) || (plan.pull contains p)) && c.part == $item[none] && bestDropZone(p, itemBonus) == fz)
+					{
+						c.part = p;
+					}
+				}
+				c.cost = autokol_routeCost(c);
+				return c;
+			}
 			foreach p, q in plan.farm
 			{
 				location pz = bestDropZone(p, itemBonus);
 				float pc = autokol_lastDropChance;
 				string pnc = autokol_lastNcPick;
 				int pp = autokol_mallPrice(p);
-				// Another part of this recipe that the same zone drops is already had (dropped, held or got another way): the
-				// zone was for both, and the rest is bought as soon as it can be (user, 2026-12-10: "an opportunity to get the
-				// first and buy the second"; "it should leap to the buy and pull path when the first item drops, if its
-				// affordable"). Waiting for both drops in one zone takes far longer than for either: about 16.7 turns against 5.5
-				// for a wet stew's bird rib and lion oil at +70% item. On 2026-12-02/03 autogrim farmed 18 more turns in Whitey's
-				// Grove for a 2,500 Meat bird rib after its lion oil dropped, with up to 88,098 Meat, since autokol_buyBeatsFarm
-				// counts only the Meat and experience a turn there gives up. The same part wanted twice farms on as before.
-				boolean firstGot = false;
+				boolean firstGot = false;		// another part from the same zone held: the rest is fetched (above)
 				if(pz != $location[none] && pp > 0 && pp * q <= budget - c.meat)
 				{
 					foreach sib in allParts
 					{
-						if(sib != p && !(plan.farm contains sib) && autokol_zoneDrops(pz, sib)) firstGot = true;
+						if(sib != p && item_amount(sib) > 0 && bestDropZone(sib, itemBonus) == pz) firstGot = true;
 					}
 					if(firstGot)
 					{
@@ -2655,24 +2669,6 @@ float autokol_pointMeatPerTurn()
 	return max(20.0, fights > 0 ? meat / fights : 0.0) / 100.0;
 }
 
-// Meat an HP costs from the cheapest paid source: an NPC's restore (autokol_meatPerHp), or a healing skill's MP at what
-// MP costs (Disco Nap 8 MP for 20 HP; a full heal counts up to max HP). 0 if neither is priced.
-float autokol_meatPerHpPaid()
-{
-	float best = autokol_meatPerHp();
-	float mp = autokol_meatPerMp();
-	if(mp <= 0) return best;
-	foreach name, m in __restoration_methods()
-	{
-		if(m.type != "skill" || m.hp_restored <= 0) continue;
-		skill sk = name.to_skill();
-		if(sk == $skill[none] || !auto_have_skill(sk) || mp_cost(sk) <= 0) continue;
-		float per = mp_cost(sk) * mp / min(m.hp_restored, max(1, my_maxhp()));
-		if(best <= 0 || per < best) best = per;
-	}
-	return best;
-}
-
 // Meat a turn of one point of ML costs from the cheapest ML buff we can cast (its MP at what MP costs, over its ML and
 // turns): Ur-Kel's at level 10 is 30 MP for 20 ML over 10 turns. 0 if we have none.
 float autokol_meatPerMlTurn()
@@ -2699,7 +2695,7 @@ string autokol_pricedStatement(string stmt)
 {
 	float point = autokol_pointMeatPerTurn();
 	float mp = autokol_meatPerMp();
-	float hp = autokol_meatPerHpPaid();
+	float hp = autokol_meatPerHp();
 	float ml = autokol_meatPerMlTurn();
 	string out = "";
 	string extra = "";
@@ -2890,42 +2886,24 @@ boolean autokol_gearPull(boolean spare)
 	}
 }
 
-// Items autoscend fetches for itself, got through the getter first so making, pulling or buying is decided in one place
-// (user, 2026-12-10: "fetch items in preparation for autoscend as recommended", with the fork's auto_craftInsteadOfPull
-// gone: it made run 114's cottage from 2 pulled parts against the getter's plan of 1 pull). Only what the getter can get
-// now (held, Hagnk's, a store, the mall, or made from those); farming is left to autoscend's own ways (its clover in the
-// Castle basement for the Wand, Whitey's Grove for the stew's parts).
-boolean autokol_prefetch(item it, string what)
-{
-	if(available_amount(it) > 0) return false;
-	autokol_route r = autokol_planGet(it, 1, max(0, my_meat() - meatReserve()));
-	if(!r.ok || !r.now || r.how == "held" || r.how == "farm") return false;
-	print("autokol: the " + what + ", ahead of autoscend: " + autokol_routeText(r) + ".", "blue");
-	return autokol_doGet(it, 1, r);
-}
-
-// Mr. Alarm's wet stew, which autoscend's day pulls fetch (the fork's auto_pullWetStew), while the Mega Gem is still to
-// come; at each upgrade check.
-void autokol_prefetchWetStew()
-{
-	if(in_hardcore() || possessEquipment($item[Mega Gem]) || internalQuestStatus("questL11Palindome") >= 9999
-		|| available_amount($item[wet stunt nut stew]) > 0)
-	{
-		return;
-	}
-	autokol_prefetch($item[wet stew], "wet stew for Mr. Alarm's stunt nut stew");
-}
-
-// The Wand of Nagamar, once the Sorceress's third form sends autoscend for it (auto_wandOfNagamar), before its
-// L13_towerNSNagamar pulls WA and ND.
+// The Wand of Nagamar, which autoscend's L13_towerNSNagamar pulls as WA and ND, got through the getter first once the
+// Sorceress's third form sends autoscend for it (auto_wandOfNagamar), so making or pulling is decided in one place (user,
+// 2026-12-10: "fetch items in preparation for autoscend as recommended", with the fork's auto_craftInsteadOfPull gone).
+// Only what the getter can get now (held, Hagnk's, a store, the mall, or made from those); farming the letters stays
+// autoscend's, with its clover in the Castle basement. Mr. Alarm's stew goes the same way from the Palindome's step
+// (autokol_palindomeTask).
 void autokol_prefetchWand()
 {
+	item wand = $item[Wand of Nagamar];
 	if(!get_property("auto_wandOfNagamar").to_boolean() || internalQuestStatus("questL13Final") < 11
-		|| internalQuestStatus("questL13Final") > 12)
+		|| internalQuestStatus("questL13Final") > 12 || available_amount(wand) > 0)
 	{
 		return;
 	}
-	autokol_prefetch($item[Wand of Nagamar], "Wand of Nagamar for the Sorceress");
+	autokol_route r = autokol_planGet(wand, 1, max(0, my_meat() - meatReserve()));
+	if(!r.ok || !r.now || r.how == "held" || r.how == "farm") return;
+	print("autokol: the Wand of Nagamar for the Sorceress, ahead of autoscend: " + autokol_routeText(r) + ".", "blue");
+	autokol_doGet(wand, 1, r);
 }
 
 void autokol_upgrade()
@@ -2933,7 +2911,6 @@ void autokol_upgrade()
 	openContainers();
 	hatchNewFamiliars();
 	buyPermanent();
-	autokol_prefetchWetStew();
 	autokol_stashPoisonousGear();		// before anything is scored, so the maximizer and the bars never see it
 	craftAndPlanUpgrades();
 	autokol_gearPull(false);		// after the upgrade check, so gear made or bought this check raises the bar
