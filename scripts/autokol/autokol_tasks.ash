@@ -4007,7 +4007,10 @@ void autokol_bartenderHandle()
 //     function should also have been obsoleted").
 void autokol_buyShoppingList()
 {
-	if(!can_interact() || get_property("auto_shoppingListBuy") == "false"
+	// once the King is freed, not merely out of Ronin (user, 2026-12-10: "it may have levelled so slowly that ronin has
+	// ended, which is ok for buying things but before the king is freed the updates happen not the shopping list"):
+	// autogrim, past 1,000 turns, ran the shop mid-run and cleared its wish list with 7 of 9 items unbought
+	if(!can_interact() || !get_property("kingLiberated").to_boolean() || get_property("auto_shoppingListBuy") == "false"
 		|| autokol_thisLife("auto_shoppingListBought"))
 	{
 		return;
