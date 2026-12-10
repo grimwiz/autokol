@@ -3961,11 +3961,11 @@ boolean autokol_pullItemForMeat(string why)
 	return autosell(1, best);
 }
 
-// When low on Meat in Ronin: below auto_pearlMeatBelow, 10,000 (user, 2026-11-29: "pull and sell a pearl if less than
-// 10k meat"; it was 2,000).
+// When low on Meat in Ronin: below auto_pearlMeatBelow (5,000) x the run's day (user, 2026-12-10: "set each day's meat
+// pull minimum to 5k x <day>"; it was a flat 10,000 from 2026-11-29, 2,000 before).
 boolean autokol_pullForMeat()
 {
-	int below = get_property("auto_pearlMeatBelow") == "" ? 10000 : get_property("auto_pearlMeatBelow").to_int();
+	int below = (get_property("auto_pearlMeatBelow") == "" ? 5000 : get_property("auto_pearlMeatBelow").to_int()) * max(1, my_daycount());
 	if(my_meat() >= below) return false;
 	if(autokol_pullItemForMeat("only " + my_meat() + " Meat")) return true;
 	// nothing worth more to pull: 1,000 Meat itself, a pull's worth (user, 2026-12-05: "it can pull 1000 meat if it
