@@ -2892,6 +2892,16 @@ boolean autokol_gearPull(boolean spare)
 // Only what the getter can get now (held, Hagnk's, a store, the mall, or made from those); farming the letters stays
 // autoscend's, with its clover in the Castle basement. Mr. Alarm's stew goes the same way from the Palindome's step
 // (autokol_palindomeTask).
+// One of an item through the getter, only by a route it can take now (held, Hagnk's, a store, the mall, or made from
+// those), never by farming; what names it in the log. True when it got one. autokol_tasks.ash reaches it with `call`.
+boolean autokol_getNow(item it, int budget, string what)
+{
+	autokol_route r = autokol_planGet(it, 1, max(0, budget));
+	if(!r.ok || !r.now || r.how == "held" || r.how == "farm") return false;
+	print("autokol: the " + what + ": " + autokol_routeText(r) + ".", "blue");
+	return autokol_doGet(it, 1, r);
+}
+
 void autokol_prefetchWand()
 {
 	item wand = $item[Wand of Nagamar];
@@ -2900,10 +2910,7 @@ void autokol_prefetchWand()
 	{
 		return;
 	}
-	autokol_route r = autokol_planGet(wand, 1, max(0, my_meat() - meatReserve()));
-	if(!r.ok || !r.now || r.how == "held" || r.how == "farm") return;
-	print("autokol: the Wand of Nagamar for the Sorceress, ahead of autoscend: " + autokol_routeText(r) + ".", "blue");
-	autokol_doGet(wand, 1, r);
+	autokol_getNow(wand, my_meat() - meatReserve(), "Wand of Nagamar for the Sorceress, ahead of autoscend");
 }
 
 void autokol_upgrade()
