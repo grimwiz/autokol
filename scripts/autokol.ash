@@ -461,7 +461,19 @@ void reportTurn(autokol_turn t)
 		+ (t.levels > 0 ? ", gained a level" : "")
 		+ (count(t.drops) > 0 ? "; drops: " + dropsText(t.drops) : "")
 		+ (t.effects != "" ? "; effects: " + t.effects : ""));
-	print("autostart: " + what + (t.notes != "" ? ". autoscend: " + t.notes : ""), "blue");
+	// the turn's time, from the last turn mark (user, 2026-12-10: "add the timing"): autokol's pre-adventure part and
+	// autoscend's pre-adventure script (_autokol_preAdvMs), and within it the maximizer's runs (the fork's
+	// equipMaximizedGear adds them up in _auto_maximizeMs and _auto_maximizeRuns)
+	string timing = "";
+	if(get_property("_autokol_turnStartMs") != "")
+	{
+		string[int] pre = split_string(get_property("_autokol_preAdvMs"), "\\|");
+		timing = " [" + (now_to_int() - get_property("_autokol_turnStartMs").to_int()) + " ms"
+			+ (count(pre) == 2 ? "; pre-adventure: autokol " + pre[0] + ", autoscend " + pre[1] : "")
+			+ (get_property("_auto_maximizeRuns") != "" ? ", maximizer " + get_property("_auto_maximizeMs") + " ms in "
+			+ get_property("_auto_maximizeRuns") + " runs" : "") + "]";
+	}
+	print("autostart: " + what + timing + (t.notes != "" ? ". autoscend: " + t.notes : ""), "blue");
 	string file = "autokol_turns_" + my_name() + "_" + my_ascensions() + "_" + my_daycount() + ".txt";
 	string[int] rows;
 	file_to_map(file, rows);
@@ -658,6 +670,10 @@ boolean autokol_betweenTurns()
 	}
 	set_property("_autokol_beatenUpCount", get_property("auto_beatenUpCount").to_int());
 	print(TURN_MARK + my_turncount() + ".", "blue");
+	set_property("_autokol_turnStartMs", now_to_int());
+	remove_property("_autokol_preAdvMs");
+	remove_property("_auto_maximizeMs");
+	remove_property("_auto_maximizeRuns");
 	return true;
 }
 

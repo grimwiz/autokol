@@ -25,6 +25,7 @@ boolean autokol_ownsAnyFamiliar()
 
 void main()
 {
+	int started = now_to_int();		// timed (user, 2026-12-10: "add the timing"): autokol's part, then autoscend's
 	// an adventure was tried this turn, here (autokol_refusedHere tells a refused one from a no-turn task)
 	set_property("_autokol_preAdv", my_turncount() + "@" + my_location());
 	// With no familiar at all, autoscend's pre-adventure script aborts before the fight: preAdvUpdateFamiliar finds
@@ -45,5 +46,8 @@ void main()
 		autokol_lowHpFamiliar();
 		autokol_healToThreshold();
 	}
+	int ours = now_to_int() - started;
+	int before = now_to_int();
 	cli_execute("call scripts/autoscend/auto_pre_adv.ash");
+	set_property("_autokol_preAdvMs", ours + "|" + (now_to_int() - before));
 }
