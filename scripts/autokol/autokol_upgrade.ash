@@ -2921,6 +2921,19 @@ boolean autokol_gearPullDue(int reserve)
 	return gearPulls < ceil(usable * share);
 }
 
+// What an item adds to a need's terms over what its slot wears now, at the need's own weights and caps.
+float autokol_needGain(item it, slot sl, float[string] needW, float[string] needCaps)
+{
+	float[string] keep;
+	foreach k, v in autokol_caps keep[k] = v;
+	clear(autokol_caps);
+	foreach k, v in needCaps autokol_caps[k] = v;
+	float g = gearScore(it, needW) - gearScore(equipped_item(sl), needW);
+	clear(autokol_caps);
+	foreach k, v in keep autokol_caps[k] = v;
+	return g;
+}
+
 // spare: after bedtime (user, 2026-12-09: "if a day ends with spare pulls, after bedtime, then use them"): no pacing and no
 // reserve, since pulls don't carry over, and the rollover gear bedtime put on is put back after (checkpoint). True when it
 // pulled.
@@ -2946,10 +2959,21 @@ boolean autokol_gearPull(boolean spare)
 	float bonus = get_property("autokol_emptySlotBonus") == "" ? 2.0 : get_property("autokol_emptySlotBonus").to_float();
 	float minValue = autokol_pullValue();		// a pull's worth in Meat
 	string priced = autokol_pricedStatement(stmt);	// what each suggestion is worth (regen, ML in Meat)
+	// A need's chance pull goes to what helps the need most (user, 2026-12-10: "ensure that a need pull doesnt get shadowed
+	// by good gear"): its terms alone rank the suggestions, with no bar of a pull's worth, so gear worth more in general
+	// can't take the pull the need earned, nor can a small need gain miss it for want of general value.
+	boolean needMode = chanceTerms != "";
+	float[string] needW;
+	float[string] needCaps;
+	if(needMode)
+	{
+		needW = statementWeights(chanceTerms);
+		foreach k, v in autokol_caps needCaps[k] = v;
+	}
 	float[string] lw = statementWeights(priced);		// for each pull's stat span (autokol_statSpan)
 	string best = "";			// what to pull, as the command to run
 	string bestWhat = "";
-	float bestGain = minValue;	// the best value in Meat so far
+	float bestGain = needMode ? 0.0 : minValue;	// the best value in Meat so far, or a need's gain
 	string runnerUp = "";
 	float runnerUpGain = -999999.0;
 	try
@@ -2981,13 +3005,18 @@ boolean autokol_gearPull(boolean spare)
 			{
 				continue;
 			}
-			if(!(pricedGain contains entry.item)) continue;		// no gain at the priced weights
+			if(!needMode && !(pricedGain contains entry.item)) continue;		// no gain at the priced weights
 			float score = pricedGain[entry.item];
 			boolean empty = equipped_item(sl) == $item[none];
 			int span = autokol_statSpan(entry.item, lw);
 			float gain = score * (empty ? bonus : 1.0) * span * autokol_valueMeat();		// its value in Meat
 			string what = entry.item + " (" + sl + ", +" + to_string(score, "%.1f") + (empty ? ", an empty slot" : "")
 				+ " over " + span + " stat points: worth " + round(gain) + " Meat)";
+			if(needMode)
+			{
+				gain = autokol_needGain(entry.item, sl, needW, needCaps);
+				what = entry.item + " (" + sl + ", +" + to_string(gain, "%.1f") + " to the need's " + chanceTerms + ")";
+			}
 			if(gain > bestGain)
 			{
 				best = entry.command;
@@ -3022,6 +3051,11 @@ boolean autokol_gearPull(boolean spare)
 			float gain = raw * (worn == $item[none] && raw > 0 ? bonus : 1.0) * (raw > 0 ? span * autokol_valueMeat() : 1.0);
 			string what = it + " (familiar, +" + to_string(raw, "%.1f") + (worn == $item[none] ? ", an empty slot" : "")
 				+ " over " + span + " stat points: worth " + round(gain) + " Meat)";
+			if(needMode)
+			{
+				gain = autokol_needGain(it, $slot[familiar], needW, needCaps);
+				what = it + " (familiar, +" + to_string(gain, "%.1f") + " to the need's " + chanceTerms + ")";
+			}
 			if(gain > bestGain)
 			{
 				best = "pull 1 " + it + "; equip familiar " + it;
@@ -3037,7 +3071,12 @@ boolean autokol_gearPull(boolean spare)
 	}
 	if(best == "")
 	{
-		if(runnerUp != "")
+		if(needMode)
+		{
+			print("autokol: nothing in Hagnk's that autoscend would wear helps the need's " + chanceTerms
+				+ (runnerUp == "" ? "" : " (best is " + runnerUp + ")") + ", so its pull isn't taken.", "blue");
+		}
+		else if(runnerUp != "")
 		{
 			print("autokol: nothing in Hagnk's that autoscend would wear is worth a pull (best is " + runnerUp
 				+ ", a pull is worth " + round(minValue) + " Meat; " + autokol_pricedWhy + ").", "blue");
