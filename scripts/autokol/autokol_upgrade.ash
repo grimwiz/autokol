@@ -1955,38 +1955,54 @@ void autokol_buyWishes(int budget)
 	if(spent > 0) print("autokol: the wish list cost " + spent + " Meat of the shop's " + budget + ".", "blue");
 }
 
-// Every item that goes in an equipment slot, built once a session.
+// The gear an upgrade check can consider at all, built once a session (user, 2026-12-10: "acquiring the list should be
+// done once, and out of scope items can be filtered out, and static calculations can be done once"): every item for a
+// slot other than the familiar's (scored apart, in the gear pull) that this path allows and that some route can give us,
+// whether made (KoLmafia or autokol knows a recipe), sold (the mall, an NPC store), dropped by a monster or given by a
+// non-combat. About 3,000 of KoLmafia's items go in a slot; what no route gives, quest gear and the like, never comes up.
 item[int] autokol_allGearList;
 item[int] autokol_allGear()
 {
-	if(count(autokol_allGearList) == 0)
+	if(count(autokol_allGearList) > 0) return autokol_allGearList;
+	boolean[item] drops;
+	foreach mob in $monsters[]
 	{
-		foreach it in $items[]
+		foreach i, d in item_drops_array(mob) drops[d.drop] = true;
+	}
+	foreach it in $items[]
+	{
+		slot sl = to_slot(it);
+		if(sl == $slot[none] || sl == $slot[familiar] || !is_unrestricted(it)) continue;
+		if(is_tradeable(it) || (autokol_recipes contains it) || count(get_ingredients(it)) > 0 || (autokol_stores contains it)
+			|| (drops contains it) || (autokol_ncRewards contains it))
 		{
-			if(to_slot(it) != $slot[none]) autokol_allGearList[count(autokol_allGearList)] = it;
+			autokol_allGearList[count(autokol_allGearList)] = it;
 		}
 	}
 	return autokol_allGearList;
 }
 
-boolean upgradePass(boolean act)
+// A check's candidates, found once a check (autokol_findCandidates, from craftAndPlanUpgrades) and re-scored by each pass
+// after one that made or bought something (autokol_candStale): an upgrade only raises the bar for its slot, so gains can
+// only fall and nothing new turns up. Every piece of gear we could get, by any route (user, 2026-12-10: "add mall-only
+// gear as in-run possibilities, the update should be generic without blind spots"): the getter picks each one's way
+// (made, farmed, an NPC store, the mall). Until then only autokol's own recipes, NPC store gear and gear we can farm were
+// looked at, each added as it came up (crafting 2026-11-19, stores, drops 2026-11-29), so gear only the mall sells, and
+// gear KoLmafia can make that autokol had no recipe for, never were. A non-combat's gear, such as the Black Forest
+// blacksmith's, or a drop in a zone we can farm (user, 2026-11-29: "recipe parts ARE pieces of gear") is planned like a
+// part, by where a turn likeliest gives it. Gear only the mall has is first weighed at its last known price
+// (historical_price, no mall search): what can't pay for itself there isn't looked up.
+float[item] autokol_candGain;
+boolean[item] autokol_candFromStore;		// bought whole (an NPC store or the mall): for the log's store-not-open note
+boolean autokol_candStale;
+
+void autokol_findCandidates(float[string] w)
 {
-	autokol_spanReset();		// this pass's owned gear and weights
-	autokol_budget = my_meat();
-	autokol_waitingRate = 0;
-	clear(autokol_barCache);		// what the last pass made or bought raises the bar
-	autokol_askMaximizer();			// and changes what the maximizer would pick
-	float[string] w = autokol_weights;
-	float[item] gain;
-	boolean[item] fromStore;		// bought whole (an NPC store or the mall): for the log's store-not-open note
-	// Every piece of gear we could get, by any route, in one loop (user, 2026-12-10: "add mall-only gear as in-run
-	// possibilities, the update should be generic without blind spots"): the getter picks each one's way (made, farmed,
-	// an NPC store, the mall). Until then only autokol's own recipes, NPC store gear and gear we can farm were looked at,
-	// each added as it came up (crafting 2026-11-19, stores, drops 2026-11-29), so gear only the mall sells, and gear
-	// KoLmafia can make that autokol had no recipe for, never were. A non-combat's gear, such as the Black Forest
-	// blacksmith's, or a drop in a zone we can farm (user, 2026-11-29: "recipe parts ARE pieces of gear") is planned like a
-	// part, by where a turn likeliest gives it. Gear only the mall has is first weighed at its last known price
-	// (historical_price, no mall search): what can't pay for itself there isn't looked up.
+	clear(autokol_candGain);
+	clear(autokol_candFromStore);
+	autokol_spanReset();
+	clear(autokol_barCache);
+	autokol_askMaximizer();
 	boolean[item] farmable;
 	foreach it in autokol_ncRewards farmable[it] = true;
 	if(!autokol_dropTableBuilt) autokol_buildDropTable(1.0 + numeric_modifier("Item Drop") / 100.0);
@@ -2009,9 +2025,36 @@ boolean upgradePass(boolean act)
 			if(last > 0 && autokol_valueCap(it, g, w) < last + autokol_pullValue()) continue;
 		}
 		if(!autokol_worthGetting(it)) continue;
-		gain[it] = g;
-		if(!made && !farmed) fromStore[it] = true;
+		autokol_candGain[it] = g;
+		if(!made && !farmed) autokol_candFromStore[it] = true;
 	}
+	autokol_candStale = false;
+}
+
+// After a pass made or bought something: the owned gear, the bars and what autoscend would wear are read again, and the
+// candidates re-scored (the one got, or any now outscored, drop out).
+void autokol_rescoreCandidates(float[string] w)
+{
+	autokol_spanReset();
+	clear(autokol_barCache);
+	autokol_askMaximizer();
+	foreach it in autokol_candGain
+	{
+		float g = gearCandidate(it) ? slotGain(it, w) : 0.0;
+		if(g > 0 && autokol_worthGetting(it)) autokol_candGain[it] = g;
+		else remove autokol_candGain[it];
+	}
+	autokol_candStale = false;
+}
+
+boolean upgradePass(boolean act)
+{
+	autokol_budget = my_meat();
+	autokol_waitingRate = 0;
+	float[string] w = autokol_weights;
+	if(autokol_candStale) autokol_rescoreCandidates(w);
+	float[item] gain = autokol_candGain;
+	boolean[item] fromStore = autokol_candFromStore;
 	item[int] order;
 	foreach it in gain order[count(order)] = it;
 	// Best gain first, however it's got: crafted and farmed gear earn their place by costing less, as parts usually do
@@ -2096,7 +2139,11 @@ boolean upgradePass(boolean act)
 			else if(act && !autokol_skillFirst(gain[it], r.cost) && !autokol_valueHeld(gain[it], r.cost))
 			{
 				print("autokol: getting " + label + ": " + text + " (budget " + budget + ").", "blue");
-				if(autokol_doGet(it, 1, r)) return true;
+				if(autokol_doGet(it, 1, r))
+				{
+					autokol_candStale = true;		// the next pass re-scores
+					return true;
+				}
 				verdict = text + " - couldn't get it";
 			}
 			else
@@ -2573,6 +2620,8 @@ void craftAndPlanUpgrades()
 	loadStores();
 	planDwelling();
 	autokol_weights = statementWeights(autokol_baselineStatement() + autokol_kitTerms());
+	int started = now_to_int();
+	autokol_findCandidates(autokol_weights);
 	// make or buy one upgrade at a time, ranking again after each, up to 3 a check; a guild skill worth more per Meat
 	// holds gear back (autokol_skillFirst), and is bought after unless gear waiting for Meat is worth more per Meat
 	autokol_bestRate = get_property("_autokol_bestRate").to_float();
@@ -2586,6 +2635,8 @@ void craftAndPlanUpgrades()
 	upgradePass(false);
 	set_property("_autokol_bestRate", autokol_waitingRate);		// the bar for the next check (autokol_bestRate)
 	autokol_zoneCacheOn = false;
+	print("autokol: upgrade check took " + (now_to_int() - started) + " ms (" + count(autokol_allGear()) + " gear in scope, "
+		+ count(autokol_candGain) + " candidates left).", "blue");
 }
 
 // Items to use as soon as we have them (user, 2026-11-19): containers and Meat items that nothing holds back. A
