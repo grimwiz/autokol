@@ -723,6 +723,12 @@ void planPart(item it, int n, int depth, int[item] claimed, autokol_plan plan)
 	plan.closet[it] += closeted;
 	n -= closeted;
 	if(n <= 0) return;
+	// An NPC store's part that costs less than a pull is worth is bought rather than pulled (user, 2026-12-10: "pulls get
+	// prioritised for stuff that has to come in using them").
+	if(inRonin() && npc_price(it) > 0 && npc_price(it) < autokol_pullValue())
+	{
+		plan.meat += npc_price(it) * n; plan.buy[it] += n; return;
+	}
 	// Parts in Hagnk's come first after what we hold (user, 2026-11-19: grimwiz has eel skins, brass gears and tophats
 	// there by the hundred). Hardcore can't pull.
 	if(!in_hardcore())
@@ -1383,7 +1389,10 @@ boolean autokol_buyBeatsFarm(item p, int n, location z, float chance, int price,
 	float lostMeat = max(0.0, refMeat - autokol_zoneMeatPerTurn(z));
 	float lostExp = refExp > 0 ? max(0.0, 1.0 - autokol_zoneExpScore(z) / refExp) : 0.0;
 	float farmCost = farmTurns * (lostMeat + 50.0 * lostExp);
-	return price > 0 && price * n <= budget && farmCost > bias * price * n;
+	// a mall buy in Ronin takes a pull each, at a pull's worth (user, 2026-12-10: "pulls get prioritised for stuff that
+	// has to come in using them"); an NPC store's takes none
+	float buyCost = price * n + (inRonin() && npc_price(p) <= 0 ? n * autokol_pullValue() : 0.0);
+	return price > 0 && price * n <= budget && farmCost > bias * buyCost;
 }
 
 // ---- Getting an item (user, 2026-12-03: "make a consistent 'get something' function. it can buy, craft, farm or
@@ -1479,15 +1488,18 @@ autokol_route autokol_planGet(item it, int n, int budget)
 	int need = n - item_amount(it);
 	if(need <= 0) { r.how = "held"; r.now = true; return r; }
 	if(closet_amount(it) >= need) { r.how = "closet"; r.now = true; return r; }
+	autokol_route best;			// the cheapest route we can take now
+	// Hagnk's is one route among the rest, at its pulls' cost (user, 2026-12-10: "there should be still a preference to
+	// acquiring without using a pull ... so that pulls get prioritised for stuff that has to come in using them"): an NPC
+	// store or making it from what we hold wins when that costs less than the pulls. Out of Ronin it costs nothing.
 	if(autokol_pullableToday(it) >= need && (!inRonin() || pulls_remaining() >= need))
 	{
-		r.how = "Hagnk's"; r.now = true; r.pulls = inRonin() ? need : 0; r.cost = autokol_routeCost(r);
-		return r;
+		best.ok = true; best.how = "Hagnk's"; best.now = true; best.pulls = inRonin() ? need : 0; best.cost = autokol_routeCost(best);
+		if(best.pulls == 0) return best;
 	}
 	float itemBonus = 1.0 + numeric_modifier("Item Drop") / 100.0;
 	location ref = autokol_fallbackZone();
 	float bias = autokol_farmBias();
-	autokol_route best;			// the cheapest route we can take now
 	autokol_route farm;			// the farm with the fewest turns
 	autokol_route waiting;		// a buy that waits for Meat (or Ronin), the cheapest
 	string whyNot = "";
@@ -1511,7 +1523,11 @@ autokol_route autokol_planGet(item it, int n, int budget)
 		boolean farmWins = z != $location[none] && !autokol_buyBeatsFarm(it, need, z, chance, price, 2000000000, ref, bias);
 		if(!farmWins)
 		{
-			if(w.why == "" && w.meat <= budget) { w.now = true; best = w; }
+			if(w.why == "" && w.meat <= budget)
+			{
+				w.now = true;
+				if(!best.now || w.cost < best.cost) best = w;
+			}
 			else waiting = w;
 		}
 	}
@@ -1558,7 +1574,7 @@ autokol_route autokol_planGet(item it, int n, int budget)
 			{
 				boolean heldOne = false;
 				foreach sib in allParts if(item_amount(sib) > 0 && bestDropZone(sib, itemBonus) == fz) heldOne = true;
-				if(heldOne || !contains_text(firstParts[fz], " or ")) continue;
+				if(heldOne || best.how == "Hagnk's" || !contains_text(firstParts[fz], " or ")) continue;	// the whole one in Hagnk's: one pull
 				c.how = "farm"; c.zone = fz; c.farmTurns = 1 / max(chance, 0.0001); c.farms = firstParts[fz] + " in " + fz;
 				foreach p in allParts
 				{
