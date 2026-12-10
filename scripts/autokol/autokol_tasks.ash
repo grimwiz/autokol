@@ -1884,6 +1884,8 @@ boolean autokol_shortOfMeat()
 }
 
 float autokol_lowHpFightCost(location loc, int hp);
+float autokol_monsterHitChance(monster mob);
+float autokol_bestPerRound(monster mob);
 
 // Where monsters miss us: our Moxie at least 10 over every monster's attack there (KoL's monsters miss when you out-Moxie
 // their attack by that much). HP farming goes only to such zones (user, 2026-11-26: "farming for hp should be in zones
@@ -1891,12 +1893,11 @@ float autokol_lowHpFightCost(location loc, int hp);
 // Slope at about 2 HP a turn, both zones that pay well but hit back.
 boolean autokol_monstersMiss(location loc)
 {
-	int mox = my_buffedstat($stat[Moxie]);
 	boolean any = false;
 	foreach mob, rate in appearance_rates(loc, false)
 	{
 		if(mob == $monster[none] || rate <= 0) continue;
-		if(mob.boss || mox < monster_attack(mob) + 10) return false;
+		if(mob.boss || autokol_monsterHitChance(mob) >= 0.01) return false;
 		any = true;
 	}
 	return any;
@@ -2208,28 +2209,6 @@ boolean autokol_fallbackTask(boolean viaAutoscend)
 // taking, and the monster, the last 60 per key, newest last, kept across ascensions (the margin carries the stats):
 //   autokol_attackSeen = "<action>@<weapon id>=<margin>/<damage>/<monster id>,...|..."
 // The fork's combat keeps the same record from inside the fight (auto_attackSeen) and reads it the same way.
-record autokol_attackPoint
-{
-	int margin;
-	int dmg;
-	int mon;
-	boolean hit;
-};
-
-// A spell has no to-hit roll against the monster's defence: the damage spells the kill stage weighs.
-boolean autokol_attackIsSpell(string action)
-{
-	return $strings[Spaghetti Spear, Stream of Sauce, Ravioli Shurikens, Saucestorm, Wave of Sauce, Cannelloni Cannon, Saucecicle, Weapon of the Pastalord, Saucegeyser, Northern Explosion] contains action;
-}
-
-// The stat the key's weapon hits with: Moxie for a ranged one, else Muscle (a melee weapon, or none).
-stat autokol_attackStatOf(string key)
-{
-	int at = index_of(key, "@");
-	item weapon = at < 0 ? $item[none] : substring(key, at + 1).to_int().to_item();
-	return weapon_type(weapon) == $stat[Moxie] ? $stat[Moxie] : $stat[Muscle];
-}
-
 string autokol_addAttackRounds(string seen, string[int] roundAction, int[int] roundDealt, int rounds, string result,
 	item weapon, int margin, monster mob, boolean known)
 {
@@ -2276,195 +2255,180 @@ void autokol_noteAttackRounds(string[int] roundAction, int[int] roundDealt, int 
 		rounds, result, weapon, margin, mob, known));
 }
 
-// The rounds on record under the keys asked for, each a hit or a miss against its own key's median: under a quarter of
-// it is a miss, what lands then being passive damage. which: a key alone, "<action>@" for that action with any weapon,
-// or "stat:Muscle" / "stat:Moxie" for every action but a spell with a weapon that hits with that stat.
-autokol_attackPoint[int] autokol_attackPoints(string seen, string which)
+// ---- The fight model (user, 2026-12-10: "the logs should drive a fight model that is in autokol, so that you can input
+// the monsters stats and the player's stats and know how things will happen without having to parse anything on the
+// fly"; "when a stat changes, and it does regularly, the old data is mostly worthless") ----
+// KoL's own combat formulas, from the wiki (wiki_cache: Hit_Chance, Weapon_Damage, Calculating_Spell_Damage,
+// Critical_Hit_Chance, Fumble_Chance, Elements, Lunge_Smack, Saucestorm, Saucegeyser), on the monster's stats as KoLmafia
+// gives them (its ML included) and ours now. The rounds autokol_attackSeen keeps are for checking these at design time;
+// nothing reads them during play. Until then every estimate walked that record (22 KB on grimwiz) for every monster of
+// every zone, and the farm-zone scan took about 38 seconds.
+
+// The chance a regular attack lands. KoL's roll: X = our hit stat - its defence, H = X + rand(-R, R) with R = 5 + one
+// for every 20 of defence over 200, T = rand(-5, 5); a hit when H >= T, else a glancing blow, which a critical hit
+// turns into a hit. A fumble (1 in 22 unless we never fumble) misses outright. "Regular Attacks Can't Miss" skips the
+// comparison (KoLmafia's buffed_hit_stat() is then out of range).
+float autokol_critChance()
 {
-	autokol_attackPoint[int] pts;
-	foreach i, entry in split_string(seen, "\\|")
-	{
-		int eq = index_of(entry, "=");
-		if(eq <= 0) continue;
-		string k = substring(entry, 0, eq);
-		int at = index_of(k, "@");
-		if(at <= 0) continue;
-		boolean want = k == which;
-		if(starts_with(which, "stat:"))
-		{
-			want = !autokol_attackIsSpell(substring(k, 0, at)) && autokol_attackStatOf(k).to_string() == substring(which, 5);
-		}
-		else if(ends_with(which, "@"))
-		{
-			want = starts_with(k, which);
-		}
-		if(!want) continue;
-		autokol_attackPoint[int] mine;
-		int[int] ds;
-		foreach j, p in split_string(substring(entry, eq + 1), ",")
-		{
-			string[int] f = split_string(p, "/");
-			if(count(f) != 3) continue;
-			autokol_attackPoint pt;
-			pt.margin = f[0].to_int();
-			pt.dmg = f[1].to_int();
-			pt.mon = f[2].to_int();
-			ds[count(mine)] = pt.dmg;
-			mine[count(mine)] = pt;
-		}
-		if(count(mine) == 0) continue;
-		sort ds by value;
-		float miss = 0.25 * ds[count(ds) / 2];
-		foreach j, pt in mine
-		{
-			pt.hit = pt.dmg > 0 && pt.dmg >= miss;
-			pts[count(pts)] = pt;
-		}
-	}
-	return pts;
+	return min(1.0, (9.0 + numeric_modifier("Critical Hit Percent")) / 100.0);
 }
 
-// The HP this action takes off this monster in an average round at this margin (our hit stat over its defence): the
-// chance to hit times the damage of a hit. The chance to hit isn't the weapon's but the stat's against the defence (user,
-// 2026-11-24: "a hit and miss is probably not weapon specific, but type of weapon (mox, mus) vs the creatures defence"),
-// so it comes from every non-spell action's rounds with a weapon of the same stat (a spell's from its own rounds): this
-// monster's own over 3 rounds (some dodge: Lunge Smack did 11-17 in 9 of 19 Copperhead Club rounds on 2026-11-23 at
-// Muscle 266 against defence 160-170, 311-350 in the others), else those within 25 of this margin, never below the
-// share at lower margins. A hit's damage is the action's with this weapon (with any weapon while this one has under 4
-// rounds): a straight line in the margin fitted to its hits (slope 0 to 3), scaled to this monster's own hits when it
-// has 2, else by its physical resistance for a weapon attack. -1 when that can't be told: under 4 rounds of the action,
-// or no rounds near this margin to give the chance to hit.
-float autokol_attackEstimate(string seen, string key, monster mob, int margin)
+float autokol_fumbleChance()
 {
-	if(key == "" || index_of(key, "@") <= 0) return -1;
-	string action = substring(key, 0, index_of(key, "@"));
-	autokol_attackPoint[int] pts = autokol_attackPoints(seen, key);
-	if(count(pts) < 4) pts = autokol_attackPoints(seen, action + "@");
-	if(count(pts) < 4) return -1;
-	autokol_attackPoint[int] tries = autokol_attackIsSpell(action) ? pts : autokol_attackPoints(seen, "stat:" + autokol_attackStatOf(key));
-	int monAll = 0, monHit = 0, nearAll = 0, nearHit = 0, lowAll = 0, lowHit = 0;
-	foreach i, p in tries
-	{
-		if(p.mon == mob.to_int()) { monAll += 1; if(p.hit) monHit += 1; }
-		if(p.margin - margin <= 25 && margin - p.margin <= 25) { nearAll += 1; if(p.hit) nearHit += 1; }
-		if(p.margin <= margin) { lowAll += 1; if(p.hit) lowHit += 1; }
-	}
-	float rate;
-	if(monAll >= 3) rate = monHit.to_float() / monAll;
-	else if(nearAll >= 2) rate = nearHit.to_float() / nearAll;
-	else return -1;
-	if(monAll < 3 && lowAll >= 4) rate = max(rate, lowHit.to_float() / lowAll);
-	int hits = 0;
-	float sm = 0, sd = 0;
-	int[int] hitDs;
-	foreach i, p in pts
-	{
-		if(!p.hit) continue;
-		hitDs[hits] = p.dmg;
-		hits += 1;
-		sm += p.margin;
-		sd += p.dmg;
-	}
-	if(hits == 0 || rate <= 0) return 0;
-	float meanM = sm / hits;
-	float meanD = sd / hits;
-	float vm = 0, cv = 0;
-	foreach i, p in pts
-	{
-		if(!p.hit) continue;
-		vm += (p.margin - meanM) * (p.margin - meanM);
-		cv += (p.margin - meanM) * (p.dmg - meanD);
-	}
-	float slope = 0;
-	float base = meanD;
-	if(hits >= 4 && vm / hits >= 25)
-	{
-		slope = min(3.0, max(0.0, cv / vm));
-		base = meanD - slope * meanM;
-	}
-	else
-	{
-		sort hitDs by value;
-		base = hitDs[hits / 2];
-	}
-	float dmg = base + slope * margin;
-	float[int] ratios;
-	foreach i, p in pts
-	{
-		if(p.mon != mob.to_int() || !p.hit) continue;
-		ratios[count(ratios)] = p.dmg / max(1.0, base + slope * p.margin);
-	}
-	if(count(ratios) >= 2)
-	{
-		sort ratios by value;
-		dmg *= ratios[count(ratios) / 2];
-	}
-	else if(action == "attack")
-	{
-		dmg *= (100 - min(100, mob.physical_resistance)) / 100.0;
-	}
-	return max(0.0, rate * dmg);
+	return boolean_modifier("Never Fumble") ? 0.0 : 1.0 / 22;
 }
 
-// Our hit stat now (with attacks that can't miss buffed_hit_stat() is Integer.MAX_VALUE: then the stat itself), over
-// this monster's defence.
-int autokol_attackMargin(monster mob)
+float autokol_rollHits(int x, int r)
 {
-	int h = buffed_hit_stat();
-	if(h > 100000) h = my_buffedstat(weapon_type(equipped_item($slot[weapon])) == $stat[Moxie] ? $stat[Moxie] : $stat[Muscle]);
-	return h - monster_defense(mob);
+	int wins = 0;
+	int all = 0;
+	for t from -5 to 5
+	{
+		for u from -r to r
+		{
+			all += 1;
+			if(x + u >= t) wins += 1;
+		}
+	}
+	return wins.to_float() / all;
 }
 
-// The most an action of ours takes off this monster in an average round with the weapon on now, -1 if none can be told.
+float autokol_attackHitChance(monster mob)
+{
+	float lands = 1.0;
+	if(buffed_hit_stat() < 100000)
+	{
+		int def = monster_defense(mob);
+		float p = autokol_rollHits(buffed_hit_stat() - def, 5 + max(0, def - 200) / 20);
+		lands = p + (1 - p) * autokol_critChance();
+	}
+	return (1 - autokol_fumbleChance()) * lands;
+}
+
+// The chance this monster's attack lands on us: the same roll, its attack against our Moxie (our defence), the spread
+// growing with Moxie over 200. Out-Moxied by 10 it lands 1 time in 121.
+float autokol_monsterHitChance(monster mob)
+{
+	int mox = my_buffedstat($stat[Moxie]);
+	return autokol_rollHits(monster_attack(mob) - mox, 5 + max(0, mox - 200) / 20);
+}
+
+// What damage of an element does to this monster, as a share: double against the two elements it's weak to, almost
+// nothing (1 a hit) against its own, else all of it.
+float autokol_elementFactor(element dmg, monster mob)
+{
+	element mon = monster_element(mob);
+	if(dmg == $element[none] || mon == $element[none]) return 1.0;
+	if(dmg == mon) return 0.0;
+	string weak = dmg == $element[hot] ? "spooky cold" : dmg == $element[spooky] ? "cold sleaze" : dmg == $element[cold] ? "sleaze stench"
+		: dmg == $element[sleaze] ? "stench hot" : "hot spooky";
+	return contains_text(weak, mon.to_string()) ? 2.0 : 1.0;
+}
+
+// A weapon hit's damage, critical hits averaged in. Melee: Muscle less its defence; ranged: three quarters of Moxie less
+// its defence; barehanded: a quarter of Muscle. Then the weapon's roll (10-20% of its power, 1 barehanded) times the
+// attack's weapon multiplier, doubled on a critical, plus flat Weapon Damage (and Ranged Damage), all times the percent
+// bonus and cut by the monster's physical resistance; elemental weapon damage on top, by element. statMult and wdMult
+// are a skill's multipliers (Lunging Thrust-Smack: 1.25 or 1.3 and 3), extra its flat damage (Lunge Smack's 5).
+float autokol_weaponHitDamage(monster mob, float statMult, float wdMult, float extra)
+{
+	item w = equipped_item($slot[weapon]);
+	boolean ranged = w != $item[none] && weapon_type(w) == $stat[Moxie];
+	float factor = w == $item[none] ? 0.25 : (ranged ? 0.75 : 1.0);
+	stat s = ranged ? $stat[Moxie] : $stat[Muscle];
+	float statPart = max(0, floor(my_buffedstat(s) * statMult * factor) - monster_defense(mob));
+	float roll = w == $item[none] ? 1.0 : max(1.0, get_power(w) * 0.15);
+	float phys = (statPart + roll * wdMult * (1 + autokol_critChance()) + numeric_modifier("Weapon Damage")
+		+ (ranged ? numeric_modifier("Ranged Damage") : 0.0) + extra) * (1 + numeric_modifier("Weapon Damage Percent") / 100.0);
+	phys *= max(0.0, 1 - mob.physical_resistance / 100.0);
+	float elemental = 0;
+	foreach el in $elements[hot, cold, spooky, stench, sleaze]
+	{
+		float d = numeric_modifier(el + " Damage");
+		if(d > 0) elemental += max(1.0, d * autokol_elementFactor(el, mob));
+	}
+	return max(1.0, phys) + elemental;
+}
+
+// A spell's damage a cast (spells don't miss): ceil(min(cap, base + a share of buffed Mysticality + Spell Damage + that
+// element's Spell Damage)) times the percent bonus, by element (a physical one cut by physical resistance), for each of
+// its hits. The base is the middle of its range. Saucegeyser takes whichever of hot and cold does more; Saucestorm hits
+// once cold and once hot. 0 for a skill that isn't one of these spells.
+float autokol_spellHit(float base, float myst, float cap, element el, monster mob)
+{
+	float d = base + floor(my_buffedstat($stat[Mysticality]) * myst) + numeric_modifier("Spell Damage")
+		+ (el == $element[none] ? 0.0 : numeric_modifier(el + " Spell Damage"));
+	d = ceil(cap > 0 ? min(cap, d) : d) * (1 + numeric_modifier("Spell Damage Percent") / 100.0);
+	if(el == $element[none]) return d * max(0.0, 1 - mob.physical_resistance / 100.0);
+	float f = autokol_elementFactor(el, mob);
+	return f == 0 ? 1.0 : d * f;
+}
+
+float autokol_spellDamage(skill sk, monster mob)
+{
+	switch(sk)
+	{
+	case $skill[Saucestorm]: return autokol_spellHit(22, 0.2, 50, $element[cold], mob) + autokol_spellHit(22, 0.2, 50, $element[hot], mob);
+	case $skill[Saucegeyser]: return max(autokol_spellHit(65, 0.4, 0, $element[hot], mob), autokol_spellHit(65, 0.4, 0, $element[cold], mob));
+	case $skill[Saucecicle]: return autokol_spellHit(47.5, 0.3, 150, $element[cold], mob);
+	case $skill[Stream of Sauce]: return max(autokol_spellHit(10, 0.2, 24, $element[hot], mob), autokol_spellHit(10, 0.2, 24, $element[cold], mob));
+	case $skill[Wave of Sauce]: return max(autokol_spellHit(47.5, 0.3, 100, $element[hot], mob), autokol_spellHit(47.5, 0.3, 100, $element[cold], mob));
+	case $skill[Salsaball]: return autokol_spellHit(2.5, 0, 8, $element[hot], mob);
+	case $skill[Spaghetti Spear]: return autokol_spellHit(2.5, 0, 8, $element[none], mob);
+	case $skill[Ravioli Shurikens]: return 3 * autokol_spellHit(3, 0, 10, $element[none], mob);
+	case $skill[Candyblast]: return autokol_spellHit(12, 0.25, 50, $element[none], mob);
+	case $skill[Cannelloni Cannon]: return autokol_spellHit(24, 0.25, 50, $element[none], mob);
+	case $skill[Stringozzi Serpent]: return autokol_spellHit(24, 0.25, 75, $element[none], mob);
+	case $skill[Stuffed Mortar Shell]: return autokol_spellHit(48, 0.5, 0, $element[none], mob);
+	}
+	return 0;
+}
+
+// What an action of ours takes off this monster in an average round: a weapon attack's damage times its chance to land,
+// a spell's whole damage. -1 for an action the model doesn't know.
+float autokol_actionPerRound(string act, monster mob)
+{
+	float hit = autokol_attackHitChance(mob);
+	boolean clubber = my_class() == $class[Seal Clubber];
+	switch(act)
+	{
+	case "attack": return hit * autokol_weaponHitDamage(mob, 1, 1, 0);
+	case "Lunge Smack": return hit * autokol_weaponHitDamage(mob, 1, 1, 5);
+	case "Thrust-Smack": return hit * autokol_weaponHitDamage(mob, 1, 2, 0);
+	case "Lunging Thrust-Smack": return hit * autokol_weaponHitDamage(mob, clubber ? 1.3 : 1.25, 3, 0);
+	case "Northern Explosion": return hit * autokol_weaponHitDamage(mob, 1.3, 3, 0);
+	}
+	float d = autokol_spellDamage(act.to_skill(), mob);
+	return d > 0 ? d : -1;
+}
+
+// The most an action we have takes off this monster in an average round, with the weapon on now.
 float autokol_bestPerRound(monster mob)
 {
-	int margin = autokol_attackMargin(mob);
-	string weapon = "@" + equipped_item($slot[weapon]).to_int();
-	string seen = get_property("autokol_attackSeen");
-	boolean[string] actions;
-	foreach i, entry in split_string(seen, "\\|")
+	float best = autokol_actionPerRound("attack", mob);
+	foreach act in $strings[Lunge Smack, Thrust-Smack, Lunging Thrust-Smack, Northern Explosion, Saucestorm, Saucegeyser, Saucecicle,
+		Stream of Sauce, Wave of Sauce, Salsaball, Spaghetti Spear, Ravioli Shurikens, Candyblast, Cannelloni Cannon,
+		Stringozzi Serpent, Stuffed Mortar Shell]
 	{
-		int at = index_of(entry, "@");
-		if(at > 0) actions[substring(entry, 0, at)] = true;
-	}
-	float best = -1;
-	foreach act in actions
-	{
-		if(act != "attack" && !auto_have_skill(act.to_skill())) continue;
-		best = max(best, autokol_attackEstimate(seen, act + weapon, mob, margin));
+		if(auto_have_skill(act.to_skill())) best = max(best, autokol_actionPerRound(act, mob));
 	}
 	return best;
 }
 
-// The rounds the free weapon attack needs to kill this monster, -1 if that can't be told or it does nothing.
+// The rounds the free weapon attack needs to kill this monster, -1 if it does nothing.
 int autokol_freeAttackRounds(monster mob)
 {
-	float e = autokol_attackEstimate(get_property("autokol_attackSeen"), "attack@" + equipped_item($slot[weapon]).to_int(), mob,
-		autokol_attackMargin(mob));
+	float e = autokol_actionPerRound("attack", mob);
 	if(e <= 0 || monster_hp(mob) <= 0) return -1;
 	return ceil(monster_hp(mob) / e);
 }
 
-// Fights that cost no HP (user, 2026-11-24: "farm zones extend to where we can adventure without cost (mp or hp) - not
-// just kill in two hits"): the last 5 won fights per zone that went 3 rounds or more, 1 when the HP we lost was no more
-// than what a familiar or regen gave back, 0 otherwise. Short fights don't count: a monster killed before it acts shows
-// nothing about its hits.
-//   autokol_freeFights = "<ascension>|<zone>=<results>|..."
-void autokol_noteFreeFight(location loc, string result, int rounds, int netLost)
-{
-	if(loc == $location[none] || result != "won" || rounds < 3) return;
-	string results = autokol_rec("autokol_freeFights", loc.to_string()) + (netLost <= 0 ? "1" : "0");
-	if(length(results) > 5) results = substring(results, length(results) - 5);
-	autokol_setRec("autokol_freeFights", loc.to_string(), results);
-}
-
-// A monster here that can't cost us HP: KoLmafia expects its hits to do nothing, or the zone's last 3 or more long fights
-// all cost nothing net.
+// A monster here that can't cost us HP: KoLmafia expects its hits to do nothing, or it almost never lands one (the fight
+// model, autokol_monsterHitChance). Until 2026-12-10 the zone's last long fights decided it too (autokol_freeFights),
+// which went stale as our stats changed.
 boolean autokol_hitsCostNothing(location loc, monster mob)
 {
-	if(expected_damage(mob) <= 0) return true;
-	string results = autokol_rec("autokol_freeFights", loc.to_string());
-	return length(results) >= 3 && !contains_text(results, "0");
+	return expected_damage(mob) <= 0 || autokol_monsterHitChance(mob) < 0.01;
 }
 
 // Kills by zone this life, from the fork's auto_oneHitKills (5a9511b1, 23a2c80f): after each won fight that did damage,
@@ -2483,20 +2447,6 @@ void autokol_noteOneHitRecord(location loc, monster mob, string result, int hitR
 	string results = autokol_oneHitResults(loc) + min(hitRounds, 9);
 	if(length(results) > 10) results = substring(results, length(results) - 10);
 	autokol_setRec("autokol_oneHitRecord", loc.to_string(), results);
-}
-
-// The share of a zone's recorded fights won in at most this many hits, or -1 with fewer than 3 to go on.
-float autokol_zoneKillShare(location loc, int hits)
-{
-	string results = autokol_oneHitResults(loc);
-	if(length(results) < 3) return -1;
-	int within = 0;
-	for(int i = 0; i < length(results); i++)
-	{
-		int n = char_at(results, i).to_int();
-		if(n > 0 && n <= hits) within += 1;
-	}
-	return within.to_float() / length(results);
 }
 
 // HP an HP-restoring familiar gave back in each of its last 10 fights this life (in-combat HP gains from the session log,
@@ -2550,17 +2500,10 @@ float autokol_petHealPerRound()
 	return fights >= 3 ? healed.to_float() / rounds : -1;
 }
 
-// How many rounds we hit a monster in, in an average fight there: the zone's record (autokol_oneHitResults) once it has
-// 3 fights, else our best attack's estimate against each monster (autokol_bestPerRound), 1 when that can't be told.
+// How many rounds we hit a monster in, in an average fight there, from the fight model (autokol_bestPerRound against
+// each monster), 1 when it can't be told.
 float autokol_zoneHitsPerFight(location loc)
 {
-	string results = autokol_oneHitResults(loc);
-	if(length(results) >= 3)
-	{
-		int sum = 0;
-		for(int i = 0; i < length(results); i++) sum += max(1, char_at(results, i).to_int());
-		return sum.to_float() / length(results);
-	}
 	float hits = 0;
 	float share = 0;
 	foreach mob, rate in appearance_rates(loc, false)
@@ -2596,12 +2539,6 @@ float autokol_zonePetHeal(location loc)
 	if(autokol_stallItem() != $item[none] && autokol_monstersMiss(loc)) rounds = max(rounds, autokol_stallRounds);
 	if(perRound >= 0) return perRound * rounds;
 	return max(0.0, autokol_petHealPerFight());
-}
-
-// A damage spell, which doesn't care about physical resistance.
-boolean autokol_haveDamageSpell()
-{
-	return auto_have_skill($skill[Saucestorm]) || auto_have_skill($skill[Saucegeyser]);
 }
 
 // The cheapest restore with a fixed amount of HP (hp true) or MP that an NPC sells us now, by Meat a point; none if no
@@ -2683,11 +2620,9 @@ float autokol_meatPerMp()
 // HP lost a turn in a zone we can fight in at this HP with impunity, or -1 if it isn't one: no boss, and no single hit of
 // theirs can drop us. Each monster dies to one hit, or to two when an HP-restoring familiar gives back at least what they
 // hit for (user, 2026-11-23: "if a regen pet is available then 2 hit kills when no net damage is taken are allowed").
-// Kills are the better of what the zone has shown (at least 9 of its last 10 recorded fights, autokol_zoneKillShare) and
-// our best attack's estimate against each monster now (autokol_bestPerRound: its defence against our hit stat, with the
-// weapon on): gear and stats only raise our damage, so an old measurement mustn't hold a zone back once the estimate
-// clears it (user, 2026-11-20). A one-hit monster may still hit once before we act; a two-hit one twice, both before
-// the familiar's heal (autokol_petHealPerFight), which the caller counts as the turn's value. And a monster whose hits
+// Kills and hits come from the fight model (autokol_bestPerRound, autokol_monsterHitChance) on our stats and gear now. A
+// one-hit monster may still hit once before we act; a two-hit one twice, both before the familiar's heal
+// (autokol_petHealPerFight), which the caller counts as the turn's value. And a monster whose hits
 // cost us nothing (autokol_hitsCostNothing) costs nothing however long the fight, so long as the free weapon attack
 // kills it within 20 rounds (user, 2026-11-24: "farm zones extend to where we can adventure without cost (mp or hp) -
 // not just kill in two hits"); the fork's combat finishes such a monster with that attack (auto_cheapestKill), while
@@ -2697,8 +2632,6 @@ float autokol_meatPerMp()
 float autokol_lowHpFightCost(location loc, int hp)
 {
 	autokol_fightShare = 0;
-	boolean oneMeasured = autokol_zoneKillShare(loc, 1) >= 0.9;
-	boolean twoMeasured = autokol_zoneKillShare(loc, 2) >= 0.9;
 	float petHeal = -2;		// looked up only when a monster needs two hits
 	float cost = 0;
 	boolean anyFight = false;
@@ -2712,31 +2645,32 @@ float autokol_lowHpFightCost(location loc, int hp)
 		{
 			return -1;
 		}
-		// an attack doesn't kill what resists it, so the estimate counts only for monsters that don't, unless we have spells
+		// From the fight model (2026-12-10; the zone's recorded kills decided it before, and went stale as our stats
+		// changed): the rounds our best attack needs, and the HP its hits cost, each landing at its chance against our
+		// Moxie (one that can't land costs nothing: user, 2026-12-04, "A monster that can't hit does no damage"), in the
+		// rounds it gets: one before each of ours after the first, and one before our first if it wins initiative
+		// (KoLmafia's jump_chance is ours to win it).
 		float perRound = autokol_bestPerRound(mob);
-		boolean canDamage = perRound > 0 && monster_hp(mob) > 0 && (mob.physical_resistance < 30 || autokol_haveDamageSpell());
-		// out-Moxied by 10 it misses us (as autokol_monstersMiss), so its hit costs nothing (user, 2026-12-04: "A monster
-		// that can't hit does no damage"): autogrim's Meat farm left the Hidden Office Building, about 206 Meat a fight
-		// and 0 HP lost in 15 fights, for the eXtreme Slope at about 60, its attack of 150 against Moxie 163-168 charged
-		// a full hit a fight against our regen (autokol_hpLossOverRegen)
-		boolean missesUs = my_buffedstat($stat[Moxie]) >= monster_attack(mob) + 10;
-		if(oneMeasured || (canDamage && monster_hp(mob) <= perRound))
+		boolean canDamage = perRound > 0 && monster_hp(mob) > 0;
+		int rounds = canDamage ? ceil(monster_hp(mob) / perRound) : 99;
+		float hitLoss = autokol_monsterHitChance(mob) * expected_damage(mob);
+		float first = 1 - jump_chance(mob) / 100.0;
+		if(rounds <= 1)
 		{
-			cost += missesUs ? 0.0 : rate / 100.0 * expected_damage(mob);
+			cost += rate / 100.0 * first * hitLoss;
 		}
-		else if((autokol_hitsCostNothing(loc, mob) || missesUs)
-			&& autokol_freeAttackRounds(mob) > 0 && autokol_freeAttackRounds(mob) <= 20)
+		else if(autokol_hitsCostNothing(loc, mob) && autokol_freeAttackRounds(mob) > 0 && autokol_freeAttackRounds(mob) <= 20)
 		{
-			// a long fight, but a free one: its hits do nothing, or it misses us (out-Moxied by 10, as
-			// autokol_monstersMiss), and our free weapon attack finishes it within 20 of the 30 rounds
+			// a long fight, but a free one: its hits do nothing or almost never land, and our free weapon attack finishes
+			// it within 20 of the 30 rounds
 		}
 		else
 		{
-			if(!twoMeasured && !(canDamage && monster_hp(mob) <= 2 * perRound)) return -1;
+			if(rounds > 2) return -1;
 			if(petHeal == -2) petHeal = autokol_petHealPerFight();
-			float hits = 2 * expected_damage(mob);
-			if(petHeal < 0 || hits > petHeal || hits >= hp) return -1;
-			cost += rate / 100.0 * hits;
+			float lost = (1 + first) * hitLoss;
+			if(petHeal < 0 || lost > petHeal || 2 * expected_damage(mob) >= hp) return -1;
+			cost += rate / 100.0 * lost;
 		}
 		autokol_fightShare += rate / 100.0;
 		anyFight = true;

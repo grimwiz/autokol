@@ -621,7 +621,6 @@ boolean autokol_betweenTurns()
 			if(!tower && last.result == "lost") autokol_noteLostFight(autokol_deathZone(last.loc, last.turn), last.result, last.mainstat);
 			autokol_noteAttackRounds(last.roundAction, last.roundDealt, last.rounds, last.result, last.weapon.to_item(),
 				last.hitStat - last.defence, last.monster.to_monster(), last.defence > 0 && last.hitStat > 0);
-			if(!tower) autokol_noteFreeFight(last.loc.to_location(), last.result, last.rounds, last.taken - last.healed);
 			if(!tower) autokol_noteOneHitRecord(last.loc.to_location(), last.encounter.to_monster(), last.result, last.hitRounds);
 			if(!tower) autokol_noteOneHitFight(last.loc.to_location(), last.result, last.hitRounds);	// after the record it reads
 			autokol_notePetHeal(my_familiar(), last.result, last.healed, last.hitRounds);	// the familiar it was fought with, until the next pre-adventure
