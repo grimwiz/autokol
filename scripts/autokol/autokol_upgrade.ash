@@ -2962,11 +2962,10 @@ void autokol_speedprep()
 
 	// the Meat-pull items for each run day (autokol_pullItemForMeat), from what Hagnk's holds
 	int keep = get_property("auto_pullForMeatKeep") == "" ? 3 : get_property("auto_pullForMeatKeep").to_int();
-	int minSell = get_property("auto_pullForMeatMin") == "" ? 4000 : get_property("auto_pullForMeatMin").to_int();
 	int meatPulls = 0;
 	foreach it, n in get_storage()
 	{
-		if(autosell_price(it) >= minSell && !it.quest && n > keep) meatPulls += min(AUTOKOL_SPEEDRUN_DAYS, n - keep);
+		if(autokol_meatPullItem(it) && n > keep) meatPulls += min(AUTOKOL_SPEEDRUN_DAYS, n - keep);
 	}
 	print("autokol speedprep: done. Earned " + (autokol_speedprepEarned() + spent) + " Meat (pearls at autosell), spent "
 		+ spent + "; scrip held " + autokol_heldAnywhere(scrip) + " of " + wantScrip + "; Meat-pull items in Hagnk's for "

@@ -3925,13 +3925,21 @@ boolean autokol_processTasks()
 // still, no garnishes. They live here now so they also run on vanilla autoscend. The gear pulls (auto_levelUpPull and
 // auto_familiarEquipPull) became one check in autokol's upgrade check (autokol_gearPull in autokol_upgrade.ash).
 
-// Pull something from Hagnk's that autosells for a lot and sell it (user, 2026-11-23: "auto pearl should be a generic pull
-// and sell expensive item in autokol"; from the fork's auto_pullForMeat). One pull of an unblemished pearl gives 11,037
-// Meat, where pulling Meat itself takes a pull per 1,000; runs bank such items too (a gold wedding ring 11,000, a solid
-// gold bowling ball 5,000). Takes the stored item with the highest autosell of at least auto_pullForMeatMin (4,000),
-// skipping quest items, and leaves
-// auto_pullForMeatKeep (3) of each in Hagnk's. No mall-price filter: it hid the unblemished pearls the sea farms for
-// the run (mall 60,000, autosell 11,037; user: "filtering them out was your overreach"). auto_pearlForMeat = false turns it off. The fork's settings keep their
+// The items runs collect to sell for Meat, the only ones a Meat pull takes (user, 2026-12-10: "include pearls, steins,
+// bowling balls, trophies that are collected for selling purposes each run. we dont want to sell a spellbook or
+// expensive/unique item"). Gold wedding rings too: 96 dropped and banked for this (8 sold this way by 2026-12-09).
+// Gear such as the heart of the volcano (regen, user: "i thought heart of the volcano was being worn") isn't listed.
+boolean autokol_meatPullItem(item it)
+{
+	return $items[unblemished pearl, gold wedding ring, solid gold bowling ball, commemorative war stein,
+		Argarggagarg's fang, Safari Jack's moustache, Yakisoba's hat, Heimandatz's heart, Jocko Homo's head,
+		The Mariachi's guitar case] contains it;
+}
+
+// Pull one of those from Hagnk's and autosell it (user, 2026-11-23: "auto pearl should be a generic pull and sell
+// expensive item in autokol"; from the fork's auto_pullForMeat): the one that autosells for most (a pearl 11,037, a
+// ring 11,000, a bowling ball 5,000, a trophy 4,000, a stein 1,000; pulling Meat itself is 1,000 a pull), leaving
+// auto_pullForMeatKeep (3) of each in Hagnk's. auto_pearlForMeat = false turns it off. The fork's settings keep their
 // names, so tuned values carry over.
 boolean autokol_pullItemForMeat(string why)
 {
@@ -3939,13 +3947,12 @@ boolean autokol_pullItemForMeat(string why)
 	{
 		return false;
 	}
-	int minSell = get_property("auto_pullForMeatMin") == "" ? 4000 : get_property("auto_pullForMeatMin").to_int();
 	int keep = get_property("auto_pullForMeatKeep") == "" ? 3 : get_property("auto_pullForMeatKeep").to_int();
 	item best = $item[none];
 	foreach it, n in get_storage()
 	{
 		int sell = autosell_price(it);
-		if(n <= keep || sell < minSell || it.quest || (best != $item[none] && sell <= autosell_price(best))
+		if(!autokol_meatPullItem(it) || n <= keep || (best != $item[none] && sell <= autosell_price(best))
 			|| pulledToday(it) || !canPull(it))
 		{
 			continue;
