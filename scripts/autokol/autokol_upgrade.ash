@@ -1940,6 +1940,20 @@ void autokol_buyWishes(int budget)
 	if(spent > 0) print("autokol: the wish list cost " + spent + " Meat of the shop's " + budget + ".", "blue");
 }
 
+// Every item that goes in an equipment slot, built once a session.
+item[int] autokol_allGearList;
+item[int] autokol_allGear()
+{
+	if(count(autokol_allGearList) == 0)
+	{
+		foreach it in $items[]
+		{
+			if(to_slot(it) != $slot[none]) autokol_allGearList[count(autokol_allGearList)] = it;
+		}
+	}
+	return autokol_allGearList;
+}
+
 boolean upgradePass(boolean act)
 {
 	autokol_spanReset();		// this pass's owned gear and weights
@@ -1949,21 +1963,15 @@ boolean upgradePass(boolean act)
 	autokol_askMaximizer();			// and changes what the maximizer would pick
 	float[string] w = autokol_weights;
 	float[item] gain;
-	boolean[item] fromStore;
-	foreach it in autokol_recipes
-	{
-		if(!gearCandidate(it) || !autokol_worthGetting(it)) continue;
-		float g = slotGain(it, w);
-		if(g > 0) gain[it] = g;
-	}
-	foreach it in autokol_stores
-	{
-		if(gain contains it || !gearCandidate(it) || !autokol_worthGetting(it)) continue;
-		float g = slotGain(it, w);
-		if(g > 0) { gain[it] = g; fromStore[it] = true; }
-	}
-	// gear a non-combat gives, such as the Black Forest blacksmith's or Whitey's Grove's, or a monster drops in a zone we
-	// can farm (user, 2026-11-29: "recipe parts ARE pieces of gear"): planned like a part, by where a turn likeliest gives it
+	boolean[item] fromStore;		// bought whole (an NPC store or the mall): listed after crafted and farmed gear
+	// Every piece of gear we could get, by any route, in one loop (user, 2026-12-10: "add mall-only gear as in-run
+	// possibilities, the update should be generic without blind spots"): the getter picks each one's way (made, farmed,
+	// an NPC store, the mall). Until then only autokol's own recipes, NPC store gear and gear we can farm were looked at,
+	// each added as it came up (crafting 2026-11-19, stores, drops 2026-11-29), so gear only the mall sells, and gear
+	// KoLmafia can make that autokol had no recipe for, never were. A non-combat's gear, such as the Black Forest
+	// blacksmith's, or a drop in a zone we can farm (user, 2026-11-29: "recipe parts ARE pieces of gear") is planned like a
+	// part, by where a turn likeliest gives it. Gear only the mall has is first weighed at its last known price
+	// (historical_price, no mall search): what can't pay for itself there isn't looked up.
 	boolean[item] farmable;
 	foreach it in autokol_ncRewards farmable[it] = true;
 	if(!autokol_dropTableBuilt) autokol_buildDropTable(1.0 + numeric_modifier("Item Drop") / 100.0);
@@ -1971,11 +1979,23 @@ boolean upgradePass(boolean act)
 	{
 		if(to_slot(it) != $slot[none]) farmable[it] = true;
 	}
-	foreach it in farmable
+	foreach i, it in autokol_allGear()
 	{
-		if(gain contains it || !gearCandidate(it) || !autokol_worthGetting(it)) continue;
+		if(!gearCandidate(it)) continue;
 		float g = slotGain(it, w);
-		if(g > 0) gain[it] = g;
+		if(g <= 0) continue;
+		boolean made = count(autokol_partsOf(it)) > 0;
+		boolean farmed = farmable contains it;
+		boolean store = autokol_stores contains it;
+		if(!made && !farmed && !store)
+		{
+			if(!is_tradeable(it) || (in_hardcore() && !can_interact())) continue;		// no way to get it
+			int last = historical_price(it);
+			if(last > 0 && autokol_valueCap(it, g, w) < last + autokol_pullValue()) continue;
+		}
+		if(!autokol_worthGetting(it)) continue;
+		gain[it] = g;
+		if(!made && !farmed) fromStore[it] = true;
 	}
 	item[int] order;
 	foreach it in gain order[count(order)] = it;
