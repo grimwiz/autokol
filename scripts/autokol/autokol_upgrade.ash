@@ -1823,9 +1823,15 @@ boolean autokol_farmRoute(autokol_route r, string what, int budget)
 // with which opens the idea of buying things for a run which cant be purchased during it"). The baseline, not a zone's statement: the fork's zone-by-zone list
 // valued a 262 Meat tin foil hat at 2.1 million from one zone's own terms. Gear a need gate wants is got in the run as
 // the need arises (user: "that happens in the run - meat allowing"). Bought after the King by autokol_buyWishes.
-void autokol_noteWish(item it, int value, int price)
+// Each entry also keeps the gain (the statement's improvement) and our main stat when it was seen: the shop buys in order
+// of gain over that stat, so an early +10 at stat 20 counts as much as a +50 at stat 100 (user, 2026-12-10: "the choice
+// of items need to be weighted so that lower levels count smaller improvements higher"; "purchased in order of
+// improvement deltas weighed by stat so early items arent ignored"). An item keeps its best value and its best weighed
+// gain.
+void autokol_noteWish(item it, int value, int price, float gain)
 {
 	if(it == $item[none] || price <= 0 || value < price + autokol_pullValue() || price > autokol_totalMeat() / 10) return;
+	int seenAt = max(1, my_basestat(my_primestat()));
 	string[int] f = split_string(get_property("autokol_wishList"), "\\|");
 	string list = count(f) == 2 && f[0].to_int() == my_ascensions() ? f[1] : "";
 	string out = "";
@@ -1833,19 +1839,21 @@ void autokol_noteWish(item it, int value, int price)
 	foreach i, e in split_string(list, ",")
 	{
 		string[int] p = split_string(e, ":");
-		if(count(p) < 3) continue;
+		if(count(p) < 5) continue;
 		if(p[0].to_int() == it.to_int())
 		{
 			found = true;
-			if(p[1].to_int() < value) e = it.to_int() + ":" + value + ":" + price;
+			boolean better = gain / seenAt > p[3].to_float() / max(1, p[4].to_int());
+			e = it.to_int() + ":" + max(value, p[1].to_int()) + ":" + price + ":"
+				+ (better ? to_string(gain, "%.1f") + ":" + seenAt : p[3] + ":" + p[4]);
 		}
 		out += (out == "" ? "" : ",") + e;
 	}
 	if(!found)
 	{
-		out += (out == "" ? "" : ",") + it.to_int() + ":" + value + ":" + price;
-		print("autokol: wish list: " + it + " (" + to_slot(it) + "), worth " + value + " Meat, " + price
-			+ " to buy: got after the King if still unowned.", "blue");
+		out += (out == "" ? "" : ",") + it.to_int() + ":" + value + ":" + price + ":" + to_string(gain, "%.1f") + ":" + seenAt;
+		print("autokol: wish list: " + it + " (" + to_slot(it) + ", +" + to_string(gain, "%.1f") + " at " + seenAt + " "
+			+ my_primestat() + "), worth " + value + " Meat, " + price + " to buy: got after the King if still unowned.", "blue");
 	}
 	set_property("autokol_wishList", my_ascensions() + "|" + out);
 }
@@ -1881,7 +1889,7 @@ void autokol_noteWishes()
 			if(sl == $slot[none] || (sl == $slot[familiar] && my_familiar() == $familiar[none])) continue;
 			boolean empty = equipped_item(sl) == $item[none];
 			int value = floor(entry.score * (empty ? bonus : 1.0) * autokol_statSpan(entry.item, w) * autokol_valueMeat());
-			autokol_noteWish(entry.item, value, mall_price(entry.item));
+			autokol_noteWish(entry.item, value, mall_price(entry.item), entry.score * (empty ? bonus : 1.0));
 		}
 	}
 	finally
@@ -1894,36 +1902,42 @@ void autokol_noteWishes()
 // within its value, cap and the Meat past autoscend's reserve. Capped (user, 2026-12-10: "we should also cap the list"):
 // one per slot (three accessories) for each 25 main-stat points of requirement (an off-stat one as main stat,
 // autokol_reqMain), so near-equal gear for the same levels isn't bought twice. Tried once: the list is cleared after.
-void autokol_buyWishes(int cap)
+void autokol_buyWishes(int budget)
 {
 	string[int] f = split_string(get_property("autokol_wishList"), "\\|");
 	if(count(f) < 2 || f[0].to_int() != my_ascensions()) return;
 	remove_property("autokol_wishList");
 	autokol_loadReqs();
 	int[item] worth;
+	float[item] weighed;
 	item[int] order;
 	foreach i, e in split_string(f[1], ",")
 	{
 		string[int] p = split_string(e, ":");
-		item it = count(p) >= 3 ? p[0].to_int().to_item() : $item[none];
+		item it = count(p) >= 5 ? p[0].to_int().to_item() : $item[none];
 		if(it == $item[none] || available_amount(it) + closet_amount(it) + storage_amount(it) + display_amount(it) + shop_amount(it) > 0) continue;
 		worth[it] = p[1].to_int();
+		weighed[it] = p[3].to_float() / max(1, p[4].to_int());
 		order[count(order)] = it;
 	}
-	sort order by -worth[value];
+	sort order by -weighed[value];
 	int[string] taken;
+	int spent = 0;
 	foreach i, it in order
 	{
 		slot s = to_slot(it);
 		boolean acc = $slots[acc1, acc2, acc3] contains s;
 		string band = (acc ? "acc" : s.to_string()) + "#" + autokol_reqMain(it) / 25;
 		if(taken[band] >= (acc ? 3 : 1)) continue;
-		if(autokol_getNow(it, min(min(worth[it], cap), my_meat() - meatReserve()),
+		int before = my_meat();
+		if(autokol_getNow(it, min(min(worth[it], budget - spent), my_meat() - meatReserve()),
 			it + " from the wish list (worth " + worth[it] + " Meat) for the next ascension"))
 		{
 			taken[band] += 1;
 		}
+		spent += max(0, before - my_meat());
 	}
+	if(spent > 0) print("autokol: the wish list cost " + spent + " Meat of the shop's " + budget + ".", "blue");
 }
 
 boolean upgradePass(boolean act)
@@ -2027,7 +2041,7 @@ boolean upgradePass(boolean act)
 		else if(r.how != "farm" && r.meat > my_meat() + 1000)		// aspirational: not listed, but it sets the value bar
 		{
 			autokol_noteWaiting(gain[it], r.meat);
-			autokol_noteWish(it, cap, r.meat);
+			autokol_noteWish(it, cap, r.meat, gain[it]);
 			continue;
 		}
 		else if(r.now)
@@ -2043,7 +2057,7 @@ boolean upgradePass(boolean act)
 			if(whole && (craftSlot contains to_slot(it)))
 			{
 				verdict = text + " - not bought: a crafted upgrade for this slot comes first";
-				if(cap >= costs) autokol_noteWish(it, cap, r.meat);
+				if(cap >= costs) autokol_noteWish(it, cap, r.meat, gain[it]);
 			}
 			else if(cap < costs)		// its value doesn't cover its Meat, pulls and crafting turns
 			{
@@ -2060,7 +2074,7 @@ boolean upgradePass(boolean act)
 			{
 				verdict = text + (autokol_skillFirst(gain[it], r.cost) ? " - waiting: " + autokol_skillPick + " from the guild is more per Meat"
 					: autokol_valueHeld(gain[it], r.cost) ? " - waiting: an upgrade worth more per Meat comes first" : "");
-				autokol_noteWish(it, cap, r.meat);
+				autokol_noteWish(it, cap, r.meat, gain[it]);
 			}
 		}
 		else if(r.how == "farm")
@@ -2071,7 +2085,7 @@ boolean upgradePass(boolean act)
 			if(r.waitMeat > 0)
 			{
 				autokol_noteWaiting(gain[it], r.waitMeat);
-				autokol_noteWish(it, cap, r.waitMeat);
+				autokol_noteWish(it, cap, r.waitMeat, gain[it]);
 				verdict += " - buying it for " + r.waitMeat + " Meat once " + (r.why != "" ? "Ronin allows (" + r.why + ")" : "it fits the budget (" + budget + ")");
 			}
 			if(!act && !farmSet)
@@ -2100,12 +2114,12 @@ boolean upgradePass(boolean act)
 			if(r.why != "")
 			{
 				verdict = text + " - " + r.why;
-				autokol_noteWish(it, cap, r.meat);		// Ronin's pulls: bought after the King if still unowned
+				autokol_noteWish(it, cap, r.meat, gain[it]);		// Ronin's pulls: bought after the King if still unowned
 			}
 			else
 			{
 				autokol_noteWaiting(gain[it], r.meat);
-				autokol_noteWish(it, cap, r.meat);
+				autokol_noteWish(it, cap, r.meat, gain[it]);
 				verdict = text + " - waiting for it to fit the budget (" + budget + ")";
 			}
 		}
