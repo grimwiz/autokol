@@ -837,15 +837,40 @@ float[string] statementWeights(string stmt)
 	return w;
 }
 
+// Each item's modifiers, read from KoLmafia once and kept (user, 2026-12-10: "an array of values, one column for each
+// maximiser weighting, calculated when a weighting is first seen. you can then see the value of what is worn vs
+// possibilities and flip from one situation to another without recalculating"): a column per modifier, filled for an
+// item the first time any statement asks for it, so scoring under any statement (a zone's, the baseline, a need's) is a
+// sum over kept columns, and switching between them reads nothing again. Modifiers that grow with level (expressions
+// such as [L]) make the columns stale, so they're dropped when the level changes; a stat's percent bonus is kept as a
+// percent and scaled by the base stat when used.
+float[item, string] autokol_modCol;
+int autokol_modColLevel = -1;
+float autokol_modValue(item it, string mod)
+{
+	if(autokol_modColLevel != my_level())
+	{
+		clear(autokol_modCol);
+		autokol_modColLevel = my_level();
+	}
+	if((autokol_modCol contains it) && (autokol_modCol[it] contains mod)) return autokol_modCol[it, mod];
+	float v = numeric_modifier(it, mod);
+	autokol_modCol[it, mod] = v;
+	return v;
+}
+
+// Our own totals of the capped modifiers, read once a check (autokol_spanReset clears them, as what we wear changes).
+float[string] autokol_totalCol;
+
 // What an item gives of a modifier, with a stat's percent bonus as points of the base stat and armour's power as its
 // damage absorption.
 float gearValue(item it, string mod)
 {
 	if(it == $item[none]) return 0;
-	float v = numeric_modifier(it, mod);
-	if(mod == "Muscle") v += numeric_modifier(it, "Muscle Percent") * my_basestat($stat[Muscle]) / 100.0;
-	if(mod == "Mysticality") v += numeric_modifier(it, "Mysticality Percent") * my_basestat($stat[Mysticality]) / 100.0;
-	if(mod == "Moxie") v += numeric_modifier(it, "Moxie Percent") * my_basestat($stat[Moxie]) / 100.0;
+	float v = autokol_modValue(it, mod);
+	if(mod == "Muscle") v += autokol_modValue(it, "Muscle Percent") * my_basestat($stat[Muscle]) / 100.0;
+	if(mod == "Mysticality") v += autokol_modValue(it, "Mysticality Percent") * my_basestat($stat[Mysticality]) / 100.0;
+	if(mod == "Moxie") v += autokol_modValue(it, "Moxie Percent") * my_basestat($stat[Moxie]) / 100.0;
 	if(mod == "Damage Absorption" && ($slots[hat, shirt, pants] contains to_slot(it) || item_type(it) == "shield"))
 	{
 		v += get_power(it);
@@ -866,7 +891,8 @@ float gearScore(item it, float[string] w)
 		float v = gearValue(it, mod);
 		if(autokol_caps contains mod && v > 0)
 		{
-			float others = numeric_modifier(mod) - gearValue(equipped_item(sl), mod);
+			if(!(autokol_totalCol contains mod)) autokol_totalCol[mod] = numeric_modifier(mod);
+			float others = autokol_totalCol[mod] - gearValue(equipped_item(sl), mod);
 			v = min(v, max(0.0, autokol_caps[mod] - others));
 		}
 		score += weight * v;
@@ -926,8 +952,8 @@ float autokol_itemHp(item it, float base)
 {
 	if(it == $item[none]) return 0;
 	float perMuscle = ($classes[Seal Clubber, Turtle Tamer] contains my_class()) ? 1.5 : 1.0;
-	float statPct = numeric_modifier(it, "Muscle Percent") + numeric_modifier(it, "All Attributes Percent");
-	return numeric_modifier(it, "Maximum HP") + numeric_modifier(it, "Maximum HP Percent") * base / 100.0
+	float statPct = autokol_modValue(it, "Muscle Percent") + autokol_modValue(it, "All Attributes Percent");
+	return autokol_modValue(it, "Maximum HP") + autokol_modValue(it, "Maximum HP Percent") * base / 100.0
 		+ statPct * my_basestat($stat[Muscle]) * perMuscle / 100.0;
 }
 
@@ -938,7 +964,7 @@ boolean autokol_poisonousGear(item it)
 	if(sl == $slot[none] || sl == $slot[familiar]) return false;
 	// a quarter or more off the main stat weakens every fight, whatever ML it brings: the red shirt (-50% to all stats)
 	string mainPct = my_primestat().to_string() + " Percent";
-	if(numeric_modifier(it, mainPct) + numeric_modifier(it, "All Attributes Percent") <= -25) return true;
+	if(autokol_modValue(it, mainPct) + autokol_modValue(it, "All Attributes Percent") <= -25) return true;
 	// our max HP without it, and without what it would replace in its slot (an accessory replaces nothing we can name)
 	float base = my_maxhp();
 	if(equipped_amount(it) > 0) base -= autokol_itemHp(it, base);
@@ -2753,6 +2779,7 @@ boolean autokol_spanPoolBuilt = false;
 
 void autokol_spanReset()
 {
+	clear(autokol_totalCol);
 	clear(autokol_spanPool);
 	clear(autokol_spanCache);
 	autokol_spanPoolBuilt = false;
