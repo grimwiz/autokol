@@ -3834,36 +3834,53 @@ boolean autokol_meatPullItem(item it)
 // Pull one of those from Hagnk's and autosell it (user, 2026-11-23: "auto pearl should be a generic pull and sell
 // expensive item in autokol"; from the fork's auto_pullForMeat): the one that autosells for most (a pearl 11,037, a
 // ring 11,000, a bowling ball 5,000, a trophy 4,000, a stein 1,000; pulling Meat itself is 1,000 a pull), leaving
-// auto_pullForMeatKeep (3) of each in Hagnk's. auto_pearlForMeat = false turns it off. The fork's settings keep their
-// names, so tuned values carry over.
+// auto_pullForMeatKeep (0, user 2026-12-11: "keep numbers set to 0"; was 3) of each, held and in Hagnk's together.
+// auto_pearlForMeat = false turns it off. The fork's settings keep their names, so tuned values carry over.
+// In and out of Ronin (user, 2026-12-11: "sell for meat had no instruction to limit to ronin only"): out of Ronin
+// autokol_emptyStorageWhenFree has moved Hagnk's into the inventory, and autogrim stopped at turn 1101 with 30 Meat
+// holding an unblemished pearl. A held one is sold first, as it costs no pull.
 boolean autokol_pullItemForMeat(string why)
 {
-	if(get_property("auto_pearlForMeat") == "false" || in_hardcore() || can_interact() || pulls_remaining() == 0)
+	if(get_property("auto_pearlForMeat") == "false" || in_hardcore())
 	{
 		return false;
 	}
-	int keep = get_property("auto_pullForMeatKeep") == "" ? 3 : get_property("auto_pullForMeatKeep").to_int();
+	int keep = get_property("auto_pullForMeatKeep") == "" ? 0 : get_property("auto_pullForMeatKeep").to_int();
+	boolean[item] seen;
+	foreach it in get_inventory() seen[it] = true;
+	foreach it in get_storage() seen[it] = true;
 	item best = $item[none];
-	foreach it, n in get_storage()
+	foreach it in seen
 	{
-		int sell = autosell_price(it);
-		if(!autokol_meatPullItem(it) || n <= keep || (best != $item[none] && sell <= autosell_price(best))
-			|| pulledToday(it) || !canPull(it))
+		boolean held = item_amount(it) > 0;
+		if(!autokol_meatPullItem(it) || item_amount(it) + storage_amount(it) <= keep
+			|| (!held && (pulls_remaining() == 0 || pulledToday(it) || !canPull(it)))
+			|| (best != $item[none] && autosell_price(it) <= autosell_price(best)))
 		{
 			continue;
 		}
 		best = it;
 	}
-	int held = item_amount(best);
-	if(best == $item[none] || !pullXWhenHaveY(best, 1, held) || item_amount(best) <= held)
+	if(best == $item[none])
 	{
 		return false;
 	}
-	print("autokol: " + why + ", so pulled a " + best + " from Hagnk's to autosell for " + autosell_price(best) + ".", "blue");
+	if(item_amount(best) > 0)
+	{
+		print("autokol: " + why + ", so autoselling a " + best + " for " + autosell_price(best) + ".", "blue");
+	}
+	else
+	{
+		if(!pullXWhenHaveY(best, 1, 0) || item_amount(best) == 0)
+		{
+			return false;
+		}
+		print("autokol: " + why + ", so pulled a " + best + " from Hagnk's to autosell for " + autosell_price(best) + ".", "blue");
+	}
 	return autosell(1, best);
 }
 
-// When low on Meat in Ronin: below auto_pearlMeatBelow (5,000) x the run's day (user, 2026-12-10: "set each day's meat
+// When low on Meat: below auto_pearlMeatBelow (5,000) x the run's day (user, 2026-12-10: "set each day's meat
 // pull minimum to 5k x <day>"; it was a flat 10,000 from 2026-11-29, 2,000 before).
 boolean autokol_pullForMeat()
 {

@@ -3372,7 +3372,7 @@ void autokol_speedprep()
 	}
 
 	// the Meat-pull items for each run day (autokol_pullItemForMeat), from what Hagnk's holds
-	int keep = get_property("auto_pullForMeatKeep") == "" ? 3 : get_property("auto_pullForMeatKeep").to_int();
+	int keep = get_property("auto_pullForMeatKeep") == "" ? 0 : get_property("auto_pullForMeatKeep").to_int();
 	int meatPulls = 0;
 	foreach it, n in get_storage()
 	{
