@@ -1896,14 +1896,15 @@ void autokol_noteWish(item it, int value, int price, float gain)
 	set_property("autokol_wishList", my_ascensions() + "|" + out);
 }
 
-// The mall's part of the wish list: once a level in Ronin, the maximizer is asked what it would buy and wear on the
+// The mall's part of the wish list: once a level, in or out of Ronin (user, 2026-12-11: "the shopping list was not to be
+// gated on ronin"; autogrim left Ronin at level 11 and noted nothing after), the maximizer is asked what it would buy and wear on the
 // baseline statement (price caps of 10,000 and a tenth of all our Meat, so each slot names its best at each: with no cap
 // it names gear listed for hundreds of millions), over the best owned gear,
 // and each suggestion is valued as a gear pull is (an empty slot's gain twice).
 void autokol_noteWishes()
 {
 	string key = my_ascensions() + ":" + my_level();
-	if(!inRonin() || in_hardcore() || get_property("autokol_wishLevel") == key) return;
+	if(in_hardcore() || get_property("autokol_wishLevel") == key) return;
 	set_property("autokol_wishLevel", key);
 	autokol_spanReset();
 	string stmt = autokol_baselineStatement();
