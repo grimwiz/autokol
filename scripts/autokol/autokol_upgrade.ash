@@ -1904,7 +1904,7 @@ void autokol_noteWish(item it, int value, int price, float gain)
 void autokol_noteWishes()
 {
 	string key = my_ascensions() + ":" + my_level();
-	if(in_hardcore() || get_property("autokol_wishLevel") == key) return;
+	if(get_property("autokol_wishLevel") == key) return;
 	set_property("autokol_wishLevel", key);
 	autokol_spanReset();
 	string stmt = autokol_baselineStatement();
