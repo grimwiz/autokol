@@ -923,9 +923,14 @@ int autokol_owned(item it)
 // (our max HP has grown past three times its HP) or the King is freed. Only what autokol put there is taken out.
 //   autokol_closetedGear = "<ascension>|<item id>,<item id>,..."
 
+// Off for a trial (user, 2026-12-12: "disable the closet rule to see if this logic fixes the flip flop in a better way"):
+// the HP farm now pins worn +HP gear (autokol_hpPins). Off, closeted gear comes back out at the next check
+// (autokol_stashPoisonousGear) and nothing is closeted or refused for its max HP swing.
+boolean AUTOKOL_CLOSET_RULE = false;
+
 boolean autokol_poisonousGear(item it)
 {
-	if(can_interact()) return false;
+	if(!AUTOKOL_CLOSET_RULE || can_interact()) return false;
 	slot sl = to_slot(it);
 	if(sl == $slot[none] || sl == $slot[familiar]) return false;
 	// a quarter or more off the main stat weakens every fight, whatever ML it brings: the red shirt (-50% to all stats)
