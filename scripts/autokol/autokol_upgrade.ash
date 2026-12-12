@@ -3397,9 +3397,10 @@ void autokol_speedprep()
 //   1. the lists' items whose cheapest route is making them (autokol_planGet);
 //   2. drinks, while the bartender-in-the-box mixes them for no adventures (it goes at ascension anyway, and lasts 80-100
 //      mixes before it explodes into 3-4 drinks and some of its parts);
-//   3. food cooked with the adventures left (an adventure each without a chef-in-the-box).
-// Drinks and food go by quality, adventures per organ point (autoscend's expectedAdventuresFrom), at no more than 500 Meat
-// an adventure (speedprep's rule), and 3 of each at most, held anywhere: the next run pulls one a day.
+//   3. food cooked with the adventures left (an adventure each without a chef-in-the-box): only the speed run's diet plan's
+//      food, up to 3 of each (user, 2026-12-12: "the food to be made should be pre-king", "only the run's diet plan").
+// Drinks go by quality, adventures per organ point (autoscend's expectedAdventuresFrom); drinks and food at no more than
+// 500 Meat an adventure (speedprep's rule), and 3 of each at most, held anywhere: the next run pulls one a day.
 int AUTOKOL_PREVALHALLA_EACH = 3;
 
 record autokol_craftPick
@@ -3446,14 +3447,13 @@ int autokol_addCraftPick(autokol_craftPick[int] picks, item it, int want, string
 	return n * r.meat;
 }
 
-// The best-quality consumables made by a method ("MIX" or "COOK"), best first, at most `limit` of them.
-item[int] autokol_craftables(string method, boolean food, int limit)
+// The best-quality drinks that are mixed, best first, at most `limit` of them.
+item[int] autokol_mixables(int limit)
 {
 	item[int] all;
 	foreach it in $items[]
 	{
-		if((food ? it.fullness : it.inebriety) <= 0 || autokol_recipeMethod(it) != method || count(autokol_partsOf(it)) == 0) continue;
-		if(food && !is_unrestricted(it)) continue;		// eaten in the next run, on Standard
+		if(it.inebriety <= 0 || autokol_recipeMethod(it) != "MIX" || count(autokol_partsOf(it)) == 0) continue;
 		all[count(all)] = it;
 	}
 	sort all by -autokol_organQuality(value);
@@ -3501,16 +3501,16 @@ autokol_craftPick[int] autokol_planPrevalhalla()
 	// 2. drinks, free while the bartender mixes
 	if(get_property("hasBartender").to_boolean())
 	{
-		foreach i, it in autokol_craftables("MIX", false, 30)
+		foreach i, it in autokol_mixables(30)
 		{
 			meatLeft -= autokol_addCraftPick(picks, it, each, "drink (bartender)", meatLeft, turnsLeft - turnsUsed(), true);
 		}
 	}
-	// 3. food with the adventures left
-	foreach i, it in autokol_craftables("COOK", true, 30)
+	// 3. the diet plan's food, up to 3 of each, with the adventures left
+	foreach it in dietWant
 	{
 		if(turnsLeft - turnsUsed() <= 0) break;
-		meatLeft -= autokol_addCraftPick(picks, it, each, "food", meatLeft, turnsLeft - turnsUsed(), false);
+		if(it.fullness > 0) meatLeft -= autokol_addCraftPick(picks, it, each, "food (diet plan)", meatLeft, turnsLeft - turnsUsed(), false);
 	}
 	return picks;
 }
