@@ -301,20 +301,65 @@ boolean autokol_farmingFor(location loc, string goal)
 	return get_property("_autokol_farmGoal") == goal + "@" + loc + "@" + my_turncount();
 }
 
-// The HP farm's gear keeps enough max HP to heal past the level that sends autoscend to restore HP: its pre-adventure
-// script heals at or under 75% of max HP, so at least one HP over 75% of the max HP the HP decision saw (autokol_hpBase,
-// as autokol_healToThreshold heals to) (user, 2026-12-12: "the hp farm gear must not reduce hp below adventuring gear",
-// "the hp <that>min should be the HP that sends autoscend to look for hitpoints"). On grimwiz's turns 164-182 that day
-// the regen gear took max HP from 116 to 77, so HP read full in it, every heal was lost, and back in the adventuring gear
-// it was short again: 18 turns farmed with HP never rising.
-int autokol_hpBase();
+// Each item's modifiers, read from KoLmafia once and kept (user, 2026-12-10: "an array of values, one column for each
+// maximiser weighting, calculated when a weighting is first seen. you can then see the value of what is worn vs
+// possibilities and flip from one situation to another without recalculating"): a column per modifier, filled for an
+// item the first time any statement asks for it, so scoring under any statement (a zone's, the baseline, a need's) is a
+// sum over kept columns, and switching between them reads nothing again. Modifiers that grow with level (expressions
+// such as [L]) make the columns stale, so they're dropped when the level changes; a stat's percent bonus is kept as a
+// percent and scaled by the base stat when used.
+float[item, string] autokol_modCol;
+int autokol_modColLevel = -1;
+float autokol_modValue(item it, string mod)
+{
+	if(autokol_modColLevel != my_level())
+	{
+		clear(autokol_modCol);
+		autokol_modColLevel = my_level();
+	}
+	if((autokol_modCol contains it) && (autokol_modCol[it] contains mod)) return autokol_modCol[it, mod];
+	float v = numeric_modifier(it, mod);
+	autokol_modCol[it, mod] = v;
+	return v;
+}
+
+// The max HP an item moves, on a base max HP: its own max HP and max HP percent, and the max HP that its Muscle percent
+// and all-stats percent move (max HP comes from Muscle: about 1.5 a point for Seal Clubbers and Turtle Tamers, 1 for
+// the rest). The red shirt (+20 ML, -50% to all stats; grimwiz holds 65 in Hagnk's) halves Muscle, so it moves max
+// HP about as much as the scrubs, the other way (user, 2026-11-23: "red shirt limits stats to 50%, big ml bonus ... can
+// get worn when needing ml").
+float autokol_itemHp(item it, float base)
+{
+	if(it == $item[none]) return 0;
+	float perMuscle = ($classes[Seal Clubber, Turtle Tamer] contains my_class()) ? 1.5 : 1.0;
+	float statPct = autokol_modValue(it, "Muscle Percent") + autokol_modValue(it, "All Attributes Percent");
+	return autokol_modValue(it, "Maximum HP") + autokol_modValue(it, "Maximum HP Percent") * base / 100.0
+		+ statPct * my_basestat($stat[Muscle]) * perMuscle / 100.0;
+}
+
+// The HP farm's gear never has less max HP than the adventuring gear (user, 2026-12-12: "the hp farm gear must not reduce
+// hp below adventuring gear", then "pin any +hp items worn when building the maximiser statement for doing the HP farm"):
+// every worn item that adds max HP (autokol_itemHp) is pinned with +equip, and the regen gear fills the other slots. On
+// grimwiz's turns 164-182 that day the regen gear took max HP from 116 to 77, so HP read full in it, every heal was lost,
+// and back in the adventuring gear it was short again: 18 turns farmed with HP never rising.
+string autokol_hpPins()
+{
+	string pins = "";
+	foreach sl in $slots[hat, weapon, off-hand, back, shirt, pants, acc1, acc2, acc3]
+	{
+		item it = equipped_item(sl);
+		if(it != $item[none] && autokol_itemHp(it, my_maxhp()) > 0 && !pins.contains_text("+equip " + it + ","))
+			pins += ",+equip " + it;
+	}
+	return pins;
+}
 
 void autokol_addZoneRegen(location loc)
 {
 	if(autokol_farmingFor(loc, "hp"))
 	{
 		int limit = autokol_missMlLimit(loc);
-		addToMaximize(autokol_hpFarmTerms + (limit > 0 ? ",ml " + limit + "max" : ",-1ml") + ",hp " + (floor(autokol_hpBase() * 0.75) + 1) + "min");
+		addToMaximize(autokol_hpFarmTerms + (limit > 0 ? ",ml " + limit + "max" : ",-1ml") + autokol_hpPins());
 	}
 	else if(autokol_oneHitZone(loc)) addToMaximize(autokol_regenTerms);
 }

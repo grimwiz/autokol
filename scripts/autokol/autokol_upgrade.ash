@@ -838,28 +838,6 @@ float[string] statementWeights(string stmt)
 	return w;
 }
 
-// Each item's modifiers, read from KoLmafia once and kept (user, 2026-12-10: "an array of values, one column for each
-// maximiser weighting, calculated when a weighting is first seen. you can then see the value of what is worn vs
-// possibilities and flip from one situation to another without recalculating"): a column per modifier, filled for an
-// item the first time any statement asks for it, so scoring under any statement (a zone's, the baseline, a need's) is a
-// sum over kept columns, and switching between them reads nothing again. Modifiers that grow with level (expressions
-// such as [L]) make the columns stale, so they're dropped when the level changes; a stat's percent bonus is kept as a
-// percent and scaled by the base stat when used.
-float[item, string] autokol_modCol;
-int autokol_modColLevel = -1;
-float autokol_modValue(item it, string mod)
-{
-	if(autokol_modColLevel != my_level())
-	{
-		clear(autokol_modCol);
-		autokol_modColLevel = my_level();
-	}
-	if((autokol_modCol contains it) && (autokol_modCol[it] contains mod)) return autokol_modCol[it, mod];
-	float v = numeric_modifier(it, mod);
-	autokol_modCol[it, mod] = v;
-	return v;
-}
-
 // Our own totals of the capped modifiers, read once a check (autokol_spanReset clears them, as what we wear changes).
 float[string] autokol_totalCol;
 
@@ -944,19 +922,6 @@ int autokol_owned(item it)
 // autoscend doesn't use (autostart sets autoSatisfyWithCloset false). It comes back out once it's no longer poisonous
 // (our max HP has grown past three times its HP) or the King is freed. Only what autokol put there is taken out.
 //   autokol_closetedGear = "<ascension>|<item id>,<item id>,..."
-// The max HP an item moves, on a base max HP: its own max HP and max HP percent, and the max HP that its Muscle percent
-// and all-stats percent move (max HP comes from Muscle: about 1.5 a point for Seal Clubbers and Turtle Tamers, 1 for
-// the rest). The red shirt (+20 ML, -50% to all stats; grimwiz holds 65 in Hagnk's) halves Muscle, so it moves max
-// HP about as much as the scrubs, the other way (user, 2026-11-23: "red shirt limits stats to 50%, big ml bonus ... can
-// get worn when needing ml").
-float autokol_itemHp(item it, float base)
-{
-	if(it == $item[none]) return 0;
-	float perMuscle = ($classes[Seal Clubber, Turtle Tamer] contains my_class()) ? 1.5 : 1.0;
-	float statPct = autokol_modValue(it, "Muscle Percent") + autokol_modValue(it, "All Attributes Percent");
-	return autokol_modValue(it, "Maximum HP") + autokol_modValue(it, "Maximum HP Percent") * base / 100.0
-		+ statPct * my_basestat($stat[Muscle]) * perMuscle / 100.0;
-}
 
 boolean autokol_poisonousGear(item it)
 {
