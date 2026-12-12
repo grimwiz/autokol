@@ -147,16 +147,6 @@ boolean autokol_tombRetryChoice(int choice, string page)
 	return true;
 }
 
-// Hoverboard Warning (1597): the hoverboard's one-off notice, whose only option is "Noted". autoscend has no answer for
-// it, so on 2026-12-12 grimwiz's run stopped there at turn 62, the first adventure with the hoverboard on (user: "handle
-// the warning").
-boolean autokol_hoverboardChoice(int choice)
-{
-	if(choice != 1597) return false;
-	run_choice(1);
-	return true;
-}
-
 // What autoscend's choice script does in its main, with autokol's pick first.
 void main(int choice, string page)
 {
@@ -165,7 +155,7 @@ void main(int choice, string page)
 	{
 		ret = autokol_ncPickChoice(choice, available_choice_options()) || autokol_treesLastStand(choice) || autokol_noEmailChoice(choice) || autokol_funHouseChoice(choice)
 			|| autokol_lodgeChoice(choice, available_choice_options()) || autokol_tombRetryChoice(choice, page)
-			|| autokol_hoverboardChoice(choice) || auto_run_choice(choice, page);
+			|| auto_run_choice(choice, page);
 	}
 	finally
 	{

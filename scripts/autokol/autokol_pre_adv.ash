@@ -46,8 +46,10 @@ void main()
 		autokol_lowHpFamiliar();
 		autokol_healToThreshold();
 	}
+	autokol_hoverboardTurns(true);		// kept off once it has done its day's adventures
 	int ours = now_to_int() - started;
 	int before = now_to_int();
 	cli_execute("call scripts/autoscend/auto_pre_adv.ash");
+	autokol_hoverboardTurns(false);		// count this adventure if it's worn
 	set_property("_autokol_preAdvMs", ours + "|" + (now_to_int() - before));
 }
