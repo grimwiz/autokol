@@ -1163,7 +1163,9 @@ void main(string... input)
 	}
 	if(count(input) > 0 && input[0] == "prevalhalla")
 	{
-		autokol_prevalhalla(count(input) > 1 && input[1] == "make");
+		boolean make = count(input) > 1 && input[1] == "make";
+		int budget = count(input) > (make ? 2 : 1) ? input[make ? 2 : 1].to_int() : 0;
+		autokol_prevalhalla(make, budget);
 		return;
 	}
 	if(count(input) > 0 && input[0] == "speedrun")

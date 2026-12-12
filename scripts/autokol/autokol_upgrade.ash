@@ -3466,10 +3466,10 @@ item[int] autokol_mixables(int limit)
 	return best;
 }
 
-autokol_craftPick[int] autokol_planPrevalhalla()
+autokol_craftPick[int] autokol_planPrevalhalla(int budget)
 {
 	autokol_craftPick[int] picks;
-	int meatLeft = max(0, autokol_ascensionProfit() / 2);
+	int meatLeft = budget;
 	int turnsLeft = my_adventures();
 	int each = AUTOKOL_PREVALHALLA_EACH;
 	int turnsUsed()
@@ -3515,8 +3515,9 @@ autokol_craftPick[int] autokol_planPrevalhalla()
 	return picks;
 }
 
-// `autokol prevalhalla`: prints the plan; `autokol prevalhalla make` makes it (each one re-planned as it's made).
-void autokol_prevalhalla(boolean make)
+// `autokol prevalhalla`: prints the plan; `autokol prevalhalla make` makes it (each one re-planned as it's made). A Meat
+// figure after either sets the budget instead of half the profit (user, 2026-12-12: "test ... with a 100k budget").
+void autokol_prevalhalla(boolean make, int budgetOverride)
 {
 	if(!get_property("kingLiberated").to_boolean())
 	{
@@ -3528,7 +3529,9 @@ void autokol_prevalhalla(boolean make)
 		? " (no autokol_ascensionStart recorded, so nothing to spend)" : "") + "; half is " + max(0, profit / 2) + ". "
 		+ my_adventures() + " adventures left; bartender-in-the-box " + (get_property("hasBartender").to_boolean() ? "in" : "not in")
 		+ " the kitchen, chef " + (get_property("hasChef").to_boolean() ? "in" : "not in") + ".", "blue");
-	autokol_craftPick[int] picks = autokol_planPrevalhalla();
+	int budget = budgetOverride > 0 ? budgetOverride : max(0, profit / 2);
+	if(budgetOverride > 0) print("autokol prevalhalla: budget set to " + budget + " Meat.", "blue");
+	autokol_craftPick[int] picks = autokol_planPrevalhalla(budget);
 	int meat = 0;
 	int turns = 0;
 	foreach i, p in picks
