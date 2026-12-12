@@ -242,10 +242,11 @@ boolean autokol_oneHitZone(location loc)
 // The hoverboard explodes when worn for more than 50 adventures in a day (wiki: Hoverboard), leaving Blown-Up Feet for
 // 100 adventures (Moxie -50, maximum HP -50, Initiative -100). On 2026-12-12 grimwiz wore it from its run's first turn,
 // got its warning (choice 1597) at turn 62 and lost it at 64. So the adventures it's worn for are counted
-// (_autokol_hoverboardTurns, "<last turn counted>:<count>", reset at rollover), and from the 50th it stays off for the
-// day (user, 2026-12-12: "remove the handler, keep track of turns instead"). Called by autokol_pre_adv.ash before
+// (_autokol_hoverboardTurns, "<last turn counted>:<count>", reset at rollover), and from the 40th it stays off for the
+// day (user, 2026-12-12: "remove the handler, keep track of turns instead", "limit to 40 turns in case of miscount").
+// Called by autokol_pre_adv.ash before
 // autoscend's pre-adventure script picks the gear (before = true) and after it (before = false).
-int AUTOKOL_HOVERBOARD_TURNS = 50;
+int AUTOKOL_HOVERBOARD_TURNS = 40;
 
 void autokol_hoverboardTurns(boolean before)
 {
