@@ -1149,8 +1149,15 @@ void autokol_ascend()
 // taken only before the run's first adventure; the mark holds for the run's later days, so the daily `autokol` carries
 // on with it. `autokol speedrun --force [N]` marks a run already under way, to try a few turns of it (user, 2026-12-01:
 // "allow some turns to be played to see what it would do").
-void main(string... input)
+void main(string... args)
 {
+	// KoLmafia may pass "prevalhalla make 100000" as one argument or several: split it here (as autosea does)
+	string[int] input;
+	foreach i, a in args
+	{
+		matcher m = create_matcher("\\S+", a);
+		while(m.find()) input[count(input)] = m.group(0);
+	}
 	if(count(input) > 0 && input[0] == "ascend")
 	{
 		autokol_ascend();
