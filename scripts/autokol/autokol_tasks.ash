@@ -301,12 +301,20 @@ boolean autokol_farmingFor(location loc, string goal)
 	return get_property("_autokol_farmGoal") == goal + "@" + loc + "@" + my_turncount();
 }
 
+// The HP farm's gear keeps enough max HP to heal past the level that sends autoscend to restore HP: its pre-adventure
+// script heals at or under 75% of max HP, so at least one HP over 75% of the max HP the HP decision saw (autokol_hpBase,
+// as autokol_healToThreshold heals to) (user, 2026-12-12: "the hp farm gear must not reduce hp below adventuring gear",
+// "the hp <that>min should be the HP that sends autoscend to look for hitpoints"). On grimwiz's turns 164-182 that day
+// the regen gear took max HP from 116 to 77, so HP read full in it, every heal was lost, and back in the adventuring gear
+// it was short again: 18 turns farmed with HP never rising.
+int autokol_hpBase();
+
 void autokol_addZoneRegen(location loc)
 {
 	if(autokol_farmingFor(loc, "hp"))
 	{
 		int limit = autokol_missMlLimit(loc);
-		addToMaximize(autokol_hpFarmTerms + (limit > 0 ? ",ml " + limit + "max" : ",-1ml"));
+		addToMaximize(autokol_hpFarmTerms + (limit > 0 ? ",ml " + limit + "max" : ",-1ml") + ",hp " + (floor(autokol_hpBase() * 0.75) + 1) + "min");
 	}
 	else if(autokol_oneHitZone(loc)) addToMaximize(autokol_regenTerms);
 }
