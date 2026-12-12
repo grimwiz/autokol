@@ -1141,6 +1141,7 @@ void autokol_ascend()
 		+ next.to_int() + "&whichpath=" + $path[Standard].id + "&asctype=" + asctype + "&nopetok=1&noskillsok=1&lamepathok=1&lamesignok=1&pwd", true);
 	if(my_class() != next) abort("autokol ascend: still in Valhalla after reincarnating (class " + my_class() + "); check the form by hand.");
 	remove_property("autokol_valhallaAt");
+	set_property("autokol_ascensionStart", my_ascensions() + ":" + autokol_totalMeat());	// what autokol prevalhalla's profit counts from
 	print("autokol ascend: reincarnated: " + my_class() + ", " + my_sign() + ", " + my_path() + ".", "blue");
 }
 
@@ -1158,6 +1159,11 @@ void main(string... input)
 	if(count(input) > 0 && input[0] == "speedprep")
 	{
 		autokol_speedprep();
+		return;
+	}
+	if(count(input) > 0 && input[0] == "prevalhalla")
+	{
+		autokol_prevalhalla(count(input) > 1 && input[1] == "make");
 		return;
 	}
 	if(count(input) > 0 && input[0] == "speedrun")

@@ -3384,3 +3384,168 @@ void autokol_speedprep()
 		+ meatPulls + " pulls" + (meatPulls < AUTOKOL_SPEEDRUN_DAYS ? ", short of one a day for " + AUTOKOL_SPEEDRUN_DAYS + " days" : "")
 		+ ". Next: autokol ascend, then autokol speedrun.", "blue");
 }
+
+// ---- Before Valhalla (`autokol prevalhalla`) ----
+// A run's last adventures, after the nightcap, are free for crafting: falling-down drunk, KoL still lets you cook, mix and
+// smith (wiki, Drunkenness). User, 2026-12-12: "pre-valhalla add... drinks should be free to make whilst the bartender is
+// in place ... spare drinks will be used in dreadsylvania ... spread out the crafting because ronin can only pull 1
+// unique/day. use turns crafting things on the useful list that were identified, then the rest cooking what may get eaten
+// after ascending"; the lists are "all the above" (the next run's stock, the wish list, the speed run's diet plan); "spend
+// half the profit from the ascension, dont make more then 3 of each recipe as pulling 1/day should only need 3. model what
+// it would make so we can validate the plan". In order, within half of what this ascension made (total Meat over the
+// total at its start, autokol_ascensionStart) and the adventures left, and only what is made, not bought:
+//   1. the lists' items whose cheapest route is making them (autokol_planGet);
+//   2. drinks, while the bartender-in-the-box mixes them for no adventures (it goes at ascension anyway, and lasts 80-100
+//      mixes before it explodes into 3-4 drinks and some of its parts);
+//   3. food cooked with the adventures left (an adventure each without a chef-in-the-box).
+// Drinks and food go by quality, adventures per organ point (autoscend's expectedAdventuresFrom), at no more than 500 Meat
+// an adventure (speedprep's rule), and 3 of each at most, held anywhere: the next run pulls one a day.
+int AUTOKOL_PREVALHALLA_EACH = 3;
+
+record autokol_craftPick
+{
+	item it;
+	int n;			// how many to make
+	int each;		// Meat each (the route's)
+	int turns;		// crafting adventures each
+	string why;		// which list or kind
+	string how;		// the route, for the log
+};
+
+// What this ascension has made: total Meat now over the total when it began (recorded at reincarnation, or by hand).
+int autokol_ascensionProfit()
+{
+	string[int] s = split_string(get_property("autokol_ascensionStart"), ":");
+	if(count(s) != 2 || s[0].to_int() != my_ascensions()) return 0;
+	return autokol_totalMeat() - s[1].to_int();
+}
+
+float autokol_organQuality(item it)
+{
+	int size = it.fullness + it.inebriety;
+	return size > 0 ? expectedAdventuresFrom(it) / size : 0.0;
+}
+
+// Adds a pick when making it is the cheapest route and it fits the Meat and adventures left; returns the Meat it takes.
+int autokol_addCraftPick(autokol_craftPick[int] picks, item it, int want, string why, int meatLeft, int turnsLeft, boolean freeOnly)
+{
+	int planned = 0;
+	foreach i, p in picks if(p.it == it) planned += p.n;
+	int n = want - autokol_heldAnywhere(it) - planned;
+	if(n <= 0 || meatLeft <= 0) return 0;
+	autokol_route r = autokol_planGet(it, item_amount(it) + 1, meatLeft);
+	if(!r.ok || !r.now || r.how != "made") return 0;
+	if(freeOnly && r.plan.turns > 0) return 0;
+	if(it.fullness + it.inebriety > 0 && r.meat > 500 * expectedAdventuresFrom(it)) return 0;
+	if(r.meat > 0) n = min(n, meatLeft / r.meat);
+	if(r.plan.turns > 0) n = min(n, turnsLeft / r.plan.turns);
+	if(n <= 0) return 0;
+	autokol_craftPick p;
+	p.it = it; p.n = n; p.each = r.meat; p.turns = r.plan.turns; p.why = why; p.how = autokol_routeText(r);
+	picks[count(picks)] = p;
+	return n * r.meat;
+}
+
+// The best-quality consumables made by a method ("MIX" or "COOK"), best first, at most `limit` of them.
+item[int] autokol_craftables(string method, boolean food, int limit)
+{
+	item[int] all;
+	foreach it in $items[]
+	{
+		if((food ? it.fullness : it.inebriety) <= 0 || autokol_recipeMethod(it) != method || count(autokol_partsOf(it)) == 0) continue;
+		if(food && !is_unrestricted(it)) continue;		// eaten in the next run, on Standard
+		all[count(all)] = it;
+	}
+	sort all by -autokol_organQuality(value);
+	item[int] best;
+	foreach i, it in all
+	{
+		if(count(best) >= limit) break;
+		best[count(best)] = it;
+	}
+	return best;
+}
+
+autokol_craftPick[int] autokol_planPrevalhalla()
+{
+	autokol_craftPick[int] picks;
+	int meatLeft = max(0, autokol_ascensionProfit() / 2);
+	int turnsLeft = my_adventures();
+	int each = AUTOKOL_PREVALHALLA_EACH;
+	int turnsUsed()
+	{
+		int t = 0;
+		foreach i, p in picks t += p.n * p.turns;
+		return t;
+	}
+	// 1. the lists
+	foreach it in $items[cottage, wet stew, WA, ND, bartender-in-the-box]
+	{
+		meatLeft -= autokol_addCraftPick(picks, it, 1, "stock", meatLeft, turnsLeft - turnsUsed(), false);
+	}
+	string[int] f = split_string(get_property("autokol_wishList"), "\\|");
+	if(count(f) == 2 && f[0].to_int() == my_ascensions())
+	{
+		foreach i, e in split_string(f[1], ",")
+		{
+			item it = split_string(e, ":")[0].to_int().to_item();
+			if(it != $item[none]) meatLeft -= autokol_addCraftPick(picks, it, 1, "wish list", meatLeft, turnsLeft - turnsUsed(), false);
+		}
+	}
+	int[item] dietWant;
+	foreach i, it in autokol_planDiet() dietWant[it] = min(each, dietWant[it] + 1);
+	foreach it, n in dietWant
+	{
+		meatLeft -= autokol_addCraftPick(picks, it, n, "speed run diet", meatLeft, turnsLeft - turnsUsed(), false);
+	}
+	// 2. drinks, free while the bartender mixes
+	if(get_property("hasBartender").to_boolean())
+	{
+		foreach i, it in autokol_craftables("MIX", false, 30)
+		{
+			meatLeft -= autokol_addCraftPick(picks, it, each, "drink (bartender)", meatLeft, turnsLeft - turnsUsed(), true);
+		}
+	}
+	// 3. food with the adventures left
+	foreach i, it in autokol_craftables("COOK", true, 30)
+	{
+		if(turnsLeft - turnsUsed() <= 0) break;
+		meatLeft -= autokol_addCraftPick(picks, it, each, "food", meatLeft, turnsLeft - turnsUsed(), false);
+	}
+	return picks;
+}
+
+// `autokol prevalhalla`: prints the plan; `autokol prevalhalla make` makes it (each one re-planned as it's made).
+void autokol_prevalhalla(boolean make)
+{
+	if(!get_property("kingLiberated").to_boolean())
+	{
+		print("autokol prevalhalla: the King isn't free yet; this is for a run's last adventures.", "red");
+		return;
+	}
+	int profit = autokol_ascensionProfit();
+	print("autokol prevalhalla: this ascension made " + profit + " Meat" + (get_property("autokol_ascensionStart") == ""
+		? " (no autokol_ascensionStart recorded, so nothing to spend)" : "") + "; half is " + max(0, profit / 2) + ". "
+		+ my_adventures() + " adventures left; bartender-in-the-box " + (get_property("hasBartender").to_boolean() ? "in" : "not in")
+		+ " the kitchen, chef " + (get_property("hasChef").to_boolean() ? "in" : "not in") + ".", "blue");
+	autokol_craftPick[int] picks = autokol_planPrevalhalla();
+	int meat = 0;
+	int turns = 0;
+	foreach i, p in picks
+	{
+		meat += p.n * p.each;
+		turns += p.n * p.turns;
+		print("  " + p.why + ": " + p.n + " " + p.it + (p.it.fullness + p.it.inebriety > 0 ? " (" + to_string(autokol_organQuality(p.it), "%.1f")
+			+ " adventures a point)" : "") + ", " + p.how + " each", "blue");
+	}
+	print("autokol prevalhalla: " + count(picks) + " recipes, " + meat + " Meat and " + turns + " adventures in all.", "blue");
+	if(!make) return;
+	foreach i, p in picks
+	{
+		for k from 1 to p.n
+		{
+			autokol_route r = autokol_planGet(p.it, item_amount(p.it) + 1, p.each * 6 / 5 + 10);
+			if(!r.ok || !r.now || r.how != "made" || r.plan.turns > my_adventures() || !autokol_doGet(p.it, item_amount(p.it) + 1, r)) break;
+		}
+	}
+}
