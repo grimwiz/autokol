@@ -667,6 +667,7 @@ int autokol_craftTurns(item it, int n)
 }
 
 int autokol_valueCap(item it, float gain, float[string] w);
+int autokol_dayTurns();
 int autokol_statSpan(item it, float[string] w);
 void autokol_spanReset();
 float autokol_pullValue();
@@ -1927,7 +1928,7 @@ void autokol_noteWishes()
 			slot sl = m.find() ? m.group(1).to_slot() : $slot[none];
 			if(sl == $slot[none] || (sl == $slot[familiar] && my_familiar() == $familiar[none])) continue;
 			boolean empty = equipped_item(sl) == $item[none];
-			int value = floor(entry.score * (empty ? bonus : 1.0) * autokol_statSpan(entry.item, w) * autokol_valueMeat());
+			int value = autokol_valueCap(entry.item, entry.score * (empty ? bonus : 1.0), w);
 			autokol_noteWish(entry.item, value, mall_price(entry.item), entry.score * (empty ? bonus : 1.0));
 		}
 	}
@@ -2839,9 +2840,18 @@ float autokol_valueMeat()
 	return get_property("autokol_valueMeat") == "" ? 1.0 : get_property("autokol_valueMeat").to_float();
 }
 
+// Gear worn for only part of a day is worth that part of the day (user, 2026-12-12: "is a hoverboard worth wearing for
+// just 40 turns out of almost 200, its value should be reduced appropriately"): the hoverboard comes off after
+// AUTOKOL_HOVERBOARD_TURNS adventures a day (autokol_hoverboardTurns), out of the day's turns (autokol_dayTurns).
+float autokol_wearShare(item it)
+{
+	if(it != $item[hoverboard]) return 1.0;
+	return min(1.0, AUTOKOL_HOVERBOARD_TURNS / max(1.0, to_float(autokol_dayTurns())));
+}
+
 int autokol_valueCap(item it, float gain, float[string] w)
 {
-	return floor(max(0.0, gain) * autokol_statSpan(it, w) * autokol_valueMeat());
+	return floor(max(0.0, gain) * autokol_statSpan(it, w) * autokol_valueMeat() * autokol_wearShare(it));
 }
 
 // ---- Recovery and ML in Meat, for the gear pull (user, 2026-12-10: "score ml and mana regen. you suggested hp regen -
@@ -2934,11 +2944,23 @@ boolean autokol_familiarWears(item it)
 // the day's turns played, over those played and left (adventures, and 5 a point of stomach and liver room). A first version
 // also took off 13 expected quest pulls, the median of grimwiz's Ronin days, which counted the reserve's pulls twice and
 // left 2 (user: "2 free is clearly wrong").
-boolean autokol_gearPullDue(int reserve)
+// The day's turns played so far, and the day's turns in all: played, and left (adventures, and 5 a point of stomach and
+// liver room).
+int autokol_dayTurnsPlayed()
 {
 	if(get_property("_autokol_dayStartTurn") == "") set_property("_autokol_dayStartTurn", my_turncount());
-	int played = my_turncount() - get_property("_autokol_dayStartTurn").to_int();
-	int left = my_adventures() + 5 * (max(0, fullness_limit() - my_fullness()) + max(0, inebriety_limit() - my_inebriety()));
+	return my_turncount() - get_property("_autokol_dayStartTurn").to_int();
+}
+
+int autokol_dayTurns()
+{
+	return autokol_dayTurnsPlayed() + my_adventures() + 5 * (max(0, fullness_limit() - my_fullness()) + max(0, inebriety_limit() - my_inebriety()));
+}
+
+boolean autokol_gearPullDue(int reserve)
+{
+	int played = autokol_dayTurnsPlayed();
+	int left = autokol_dayTurns() - played;
 	int gearPulls = get_property("_autokol_gearPulls").to_int();
 	int questPulls = max(0, 20 - pulls_remaining() - gearPulls);
 	int usable = 20 - questPulls - reserve;
@@ -3034,7 +3056,7 @@ boolean autokol_gearPull(boolean spare)
 			float score = pricedGain[entry.item];
 			boolean empty = equipped_item(sl) == $item[none];
 			int span = autokol_statSpan(entry.item, lw);
-			float gain = score * (empty ? bonus : 1.0) * span * autokol_valueMeat();		// its value in Meat
+			float gain = autokol_valueCap(entry.item, score * (empty ? bonus : 1.0), lw);		// its value in Meat
 			string what = entry.item + " (" + sl + ", +" + to_string(score, "%.1f") + (empty ? ", an empty slot" : "")
 				+ " over " + span + " stat points: worth " + round(gain) + " Meat)";
 			if(needMode)
