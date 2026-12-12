@@ -4053,21 +4053,25 @@ void autokol_buyShoppingList()
 // Smoking Pope (2 drunkenness, epic, 10-12 adventures, Ordained +50% item). autoscend buys one at a time for the buff
 // (auto_providers.ash), from the knucklebones the run itself earns; the stock in Hagnk's (grimwiz: 2,116 on
 // 2026-12-02) is stuck there in Ronin, where a pull takes one item and one knucklebone is worth nothing. Out of Ronin
-// (after the King, once Hagnk's is emptied) every 5 held become a turkey or a Pope, half each, kept for aftercore and,
-// in Hagnk's after the ascension, as pulls worth 10-12 adventures each.
+// (after the King, once Hagnk's is emptied) the day's turkey and Pope are bought, kept for aftercore and, in Hagnk's
+// after the ascension, as pulls worth 10-12 adventures each. The shop sells each item once a day (KoLmafia's
+// _crimboPastPrizeTurkey and _crimboPastSmokingPope): on 2026-12-12 buying 262 turkeys at once was refused, which ended
+// autokol before grimwiz's Nemesis.
 void autokol_knucklebonesToDiet()
 {
 	if(!can_interact() || !have_familiar($familiar[Skeleton of Crimbo Past])) return;
 	int bones = item_amount($item[knucklebone]);
-	if(bones < 10) return;
-	int turkeys = bones / 10;
-	int popes = (bones - 5 * turkeys) / 5;
 	int t0 = item_amount($item[prize turkey]);
 	int p0 = item_amount($item[Smoking Pope]);
-	if(turkeys > 0) buy($coinmaster[Skeleton of Crimbo Past], turkeys, $item[prize turkey]);
-	if(popes > 0) buy($coinmaster[Skeleton of Crimbo Past], popes, $item[Smoking Pope]);
-	print("autokol: " + bones + " knucklebones into " + (item_amount($item[prize turkey]) - t0) + " prize turkeys and "
-		+ (item_amount($item[Smoking Pope]) - p0) + " Smoking Popes.", "blue");
+	if(bones >= 5 && !get_property("_crimboPastPrizeTurkey").to_boolean())
+	{
+		buy($coinmaster[Skeleton of Crimbo Past], 1, $item[prize turkey]);
+		bones = item_amount($item[knucklebone]);
+	}
+	if(bones >= 5 && !get_property("_crimboPastSmokingPope").to_boolean()) buy($coinmaster[Skeleton of Crimbo Past], 1, $item[Smoking Pope]);
+	if(item_amount($item[prize turkey]) == t0 && item_amount($item[Smoking Pope]) == p0) return;
+	print("autokol: knucklebones into " + (item_amount($item[prize turkey]) - t0) + " prize turkey and "
+		+ (item_amount($item[Smoking Pope]) - p0) + " Smoking Pope (" + item_amount($item[knucklebone]) + " left).", "blue");
 }
 
 void autokol_outOfRoninTasks()
