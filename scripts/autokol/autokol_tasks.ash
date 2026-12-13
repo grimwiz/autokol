@@ -1857,10 +1857,19 @@ boolean autokol_zoneOpen(location loc)
 	return autokol_zoneOpenSeen[loc];
 }
 
+// The Battlefield is the war's, never a farm zone while the war is on (user, 2026-12-13: "blacklist the battlefield from
+// farming whilst the quest is underway"): autogrim farmed a battered hubcap there with 999 hippies dead, the 1000th
+// ended the Wossname route.
+boolean autokol_warBattlefield(location loc)
+{
+	return (loc == $location[The Battlefield (Frat Uniform)] || loc == $location[The Battlefield (Hippy Uniform)])
+		&& internalQuestStatus("questL12War") >= 0 && internalQuestStatus("questL12War") < 9999;
+}
+
 // A zone autokol may send us to: open, and we can fight there.
 boolean autokol_zoneOk(location loc)
 {
-	return autokol_zoneOpen(loc) && !autokol_statsTooLowFor(loc);
+	return autokol_zoneOpen(loc) && !autokol_statsTooLowFor(loc) && !autokol_warBattlefield(loc);
 }
 
 // The side quests' goals count only quests already started (autokol_sideQuestGoals), so with start false this continues
@@ -3398,18 +3407,39 @@ string autokol_wossnameOtherSide(string side)
 	return side == "hippy" ? "fratboy" : "hippy";
 }
 
+// With the Wossname gone, the war goes on from what's left (user, 2026-12-13: "if the quest is invalidated then pivot to
+// what's left"): autoscend fights for the side that has killed more. autokol flips auto_hippyInstead for its second
+// side; left flipped, autogrim was dressed as a hippy for the boss with 1000 hippies dead, and autoscend aborted
+// "Failing to complete the war" every run.
+void autokol_wossnamePivot()
+{
+	if(internalQuestStatus("questL12War") != 1) return;
+	int frats = get_property("fratboysDefeated").to_int();
+	int hippies = get_property("hippiesDefeated").to_int();
+	boolean hippy = frats > hippies;
+	if(frats == hippies || get_property("auto_hippyInstead").to_boolean() == hippy) return;
+	set_property("auto_hippyInstead", hippy);
+	print("autokol: the war goes on as " + (hippy ? "hippy" : "fratboy") + " (" + hippies + " hippies, " + frats
+		+ " frat boys dead).", "blue");
+}
+
 // The chance is gone for this ascension (a side past 999, or a part we can't get): the war goes back to autoscend.
 void autokol_wossnameGiveUp(string why)
 {
 	set_property("autokol_wossnameGaveUp", my_ascensions());
 	print("autokol: giving up on the Order of the Silver Wossname this ascension: " + why
 		+ ". The war is autoscend's again.", "red");
+	autokol_wossnamePivot();
 }
 
 boolean autokol_wossnameOn()
 {
 	if(autokol_inTower() || autokol_wossnameOwned()) return false;
-	if(autokol_thisLife("autokol_wossnameGaveUp")) return false;
+	if(autokol_thisLife("autokol_wossnameGaveUp"))
+	{
+		autokol_wossnamePivot();
+		return false;
+	}
 	// paths whose war autoscend plays its own way (Low Key Summer's task calls the sidequests directly, past the gate),
 	// and Sneaky Pete's rocket launcher (+3 kills a fight breaks the sums)
 	if(in_koe() || in_pokefam() || in_lowkeysummer() || get_property("peteMotorbikeCowling") == "Rocket Launcher") return false;
