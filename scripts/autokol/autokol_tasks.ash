@@ -364,53 +364,6 @@ void autokol_addZoneRegen(location loc)
 	else if(autokol_oneHitZone(loc)) addToMaximize(autokol_regenTerms);
 }
 
-// Max HP is worth something only where we can be hurt (user, 2026-11-23: "if you are one shot killing then the value of hp
-// is 0, this is very situational and sometimes hp is valuable"). In a single-hit kill zone (autokol_oneHitZone) where no monster's hit comes to a quarter of our max HP, the statement's max HP terms ("0.4hp", "hp 500max", not "hp regen") come out for this turn,
-// so the gear that's worn, and the gear pulls and upgrades judged with this statement (auto_maximize_current), aren't
-// pulled towards HP that does nothing here. Everywhere else they stay at autoscend's weight. Called by autokol_pre_adv.ash
-// for the zone being entered; the next loop's resetMaximize puts them back.
-boolean autokol_hpIdle(location loc)
-{
-	if(!autokol_oneHitZone(loc))
-	{
-		return false;
-	}
-	foreach mob, rate in appearance_rates(loc, false)
-	{
-		if(mob != $monster[none] && rate > 0 && expected_damage(mob) * 4 >= my_maxhp()) return false;
-	}
-	return true;
-}
-
-void autokol_dropIdleHp(location loc)
-{
-	// not on an HP-farming turn: max HP is what it farms toward, and taking it out dropped grimwiz's max HP from 532 to
-	// 354 on 2026-11-28, under the HP it was farming at (autokol_hpFarmTarget)
-	if(!autokol_hpIdle(loc) || autokol_farmingFor(loc, "hp"))
-	{
-		return;
-	}
-	string kept = "";
-	string dropped = "";
-	foreach i, raw in split_string(get_property("auto_maximize_current"), ",")
-	{
-		string term = trim(raw);
-		if(term == "") continue;
-		if(create_matcher("^[0-9.]*\\s*hp(\\s+-?[0-9.]+\\s*(max|min))?$", term.to_lower_case()).find())
-		{
-			dropped += (dropped == "" ? "" : ",") + term;
-			continue;
-		}
-		kept += (kept == "" ? "" : ",") + term;
-	}
-	if(dropped != "")
-	{
-		set_property("auto_maximize_current", kept);
-		print("autokol: " + loc + " kills in one hit and nothing there hits for a quarter of our HP, so max HP (" + dropped
-			+ ") counts for nothing this turn.", "blue");
-	}
-}
-
 // On every HP-farming turn, a familiar that restores HP, where its heal is part of the turn's value (autokol_lowHpTask,
 // autokol_farmTurn's "hp" mark), and only then: low HP off a farming turn is an empty set (user, 2026-11-28: "when is there 'low
 // hp but not farming', that should be an empty set"), as a turn under 75% either farms HP or is healed to 75% before
@@ -805,7 +758,7 @@ boolean autokol_fallbackAdventure(location loc)
 // its goal and played as a fallback adventure, without healing first when skipHeal says so (_auto_lowHpZone, which
 // the fork's pre-adventure script and autokol_healToThreshold honour). The goal's own parts stay with the goal: the
 // zone and when to stop are the caller's (autokol_lowHpDecide for "hp", the upgrade check's farm target for "item"),
-// and the gear and familiar are the pre-adventure script's (autokol_addZoneRegen, autokol_dropIdleHp,
+// and the gear and familiar are the pre-adventure script's (autokol_addZoneRegen,
 // autokol_lowHpFamiliar), which only an "hp" turn gets. Before this, _auto_lowHpZone was the mark for both, so by the
 // code an item turn that skipped the heal also got the HP turn's regen gear and ML cap.
 boolean autokol_farmTurn(location zone, string goal, boolean skipHeal, string combat)

@@ -42,7 +42,6 @@ void main()
 	if(!autokol_inTower())	// the tower is autoscend's: its gear, familiar and healing (autokol_inTower)
 	{
 		autokol_addZoneRegen(my_location());
-		autokol_dropIdleHp(my_location());
 		autokol_lowHpFamiliar();
 		autokol_healToThreshold();
 	}
