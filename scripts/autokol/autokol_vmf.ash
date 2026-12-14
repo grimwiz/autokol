@@ -14,9 +14,14 @@ void main(int turns)
 	cli_execute("conditions clear");
 	string oldAction = get_property("battleAction");
 	string oldCounter = get_property(COUNTER_SCRIPT);
+	// Working Holiday (Hidden Office Building) has no answer outside autoscend, so VMF stopped on it (2026-12-14). Fight
+	// the cubicle drone (user: "tell vmf to pick option 3"), only while farming (user: "this choice must obviously only be
+	// set whilst farming, otherwise it would break quests").
+	string oldHoliday = get_property("choiceAdventure786");
 	set_property("battleAction", "custom combat script");	// as VMF's main
 	try
 	{
+		set_property("choiceAdventure786", "3");
 		set_property(COUNTER_SCRIPT, new_counter_script);
 		enable_adventure_locations();
 		prepare_to_adventure();
@@ -33,5 +38,6 @@ void main(int turns)
 	{
 		set_property(COUNTER_SCRIPT, oldCounter);
 		set_property("battleAction", oldAction);
+		set_property("choiceAdventure786", oldHoliday);
 	}
 }
