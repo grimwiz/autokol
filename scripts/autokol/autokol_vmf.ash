@@ -18,10 +18,19 @@ void main(int turns)
 	// the cubicle drone (user: "tell vmf to pick option 3"), only while farming (user: "this choice must obviously only be
 	// set whilst farming, otherwise it would break quests").
 	string oldHoliday = get_property("choiceAdventure786");
+	// HP recovery on while farming (user, 2026-12-14: "turn on healing"): with hpAutoRecovery off autogrim started VMF at
+	// 63/179 HP, took 6-15 a hit and was beaten up on the 6th fight. KoLmafia heals with hpAutoRecoveryItems (Cannelloni
+	// Cocoon first). MP recovery stays as it is: its list buys soda water (cap-automated-spending).
+	string oldHpAt = get_property("hpAutoRecovery");
+	string oldHpTo = get_property("hpAutoRecoveryTarget");
 	set_property("battleAction", "custom combat script");	// as VMF's main
 	try
 	{
 		set_property("choiceAdventure786", "3");
+		set_property("hpAutoRecovery", "0.5");
+		set_property("hpAutoRecoveryTarget", "1.0");
+		if(have_effect($effect[Beaten Up]) > 0) cli_execute("uneffect Beaten Up");	// halves Moxie: the outfit's no-hit margin
+		restore_hp(0);
 		set_property(COUNTER_SCRIPT, new_counter_script);
 		enable_adventure_locations();
 		prepare_to_adventure();
@@ -39,5 +48,7 @@ void main(int turns)
 		set_property(COUNTER_SCRIPT, oldCounter);
 		set_property("battleAction", oldAction);
 		set_property("choiceAdventure786", oldHoliday);
+		set_property("hpAutoRecovery", oldHpAt);
+		set_property("hpAutoRecoveryTarget", oldHpTo);
 	}
 }
