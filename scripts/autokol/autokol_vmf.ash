@@ -28,7 +28,7 @@ void main(int turns)
 	{
 		set_property("choiceAdventure786", "3");
 		set_property("hpAutoRecovery", "0.5");
-		set_property("hpAutoRecoveryTarget", "1.0");
+		set_property("hpAutoRecoveryTarget", "0.8");	// user: "start at 50% and go up to 80%. 100 causes overheals"
 		if(have_effect($effect[Beaten Up]) > 0) cli_execute("uneffect Beaten Up");	// halves Moxie: the outfit's no-hit margin
 		restore_hp(0);
 		set_property(COUNTER_SCRIPT, new_counter_script);
