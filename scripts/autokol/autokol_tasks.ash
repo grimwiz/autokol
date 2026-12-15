@@ -1844,9 +1844,18 @@ boolean autokol_zoneCacheOn;
 boolean[location] autokol_zoneOpenSeen;
 int autokol_zoneCacheTurn = -1;
 
+// The clan areas (KoLmafia's adventures.txt: the Clan Basement's Slime Tube, Hobopolis, Dreadsylvania) only open inside a
+// clan. KoLmafia's can_adventure and autoscend's zone_isAvailable both said true for all of them on autogrim, which has no
+// clan (get_clan_id -1), so the staff planner offered parts from the Slime Tube (2026-12-15; user: "without a guild the
+// zone never opens, and isnt open now so should be excluded because the zone is inaccessible").
+boolean autokol_clanAreaClosed(location loc)
+{
+	return ($strings[Clan Basement, Hobopolis, Dreadsylvania] contains loc.zone) && get_clan_id() <= 0;
+}
+
 boolean autokol_zoneOpen(location loc)
 {
-	if(loc == $location[none]) return false;
+	if(loc == $location[none] || autokol_clanAreaClosed(loc)) return false;
 	if(!autokol_zoneCacheOn) return can_adventure(loc) && zone_isAvailable(loc);
 	if(autokol_zoneCacheTurn != my_turncount())
 	{
