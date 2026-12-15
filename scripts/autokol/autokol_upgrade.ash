@@ -599,6 +599,19 @@ int[item] recipeParts(item it)
 // laser bowtie and 36 Xiblaxian parts (30,080 Meat) for a Xiblaxian residence-cube: the chunk and the cube are trades at
 // a Warbear Black Box and a Xiblaxian 5D printer it doesn't own, so create() made neither (user: "buying items not to
 // use is a deadly bug").
+//
+// A crafter the character reaches through its class or a zone it has opened counts too (user, 2026-12-15: "for classes
+// that have class based access to crafters or where a character has access to a zone unlock them"): Rodoric, the
+// Staffcrafter (chefstaves, Saucerors and Pastamancers at their guild), Nash Crosby's Still (Moxie classes), the Malus of
+// Forethought (Muscle classes), Supertinkering (the Gnomish Gnomads Camp, gnome signs) and Phineas. KoLmafia decides the
+// access: it gives a recipe's ingredients only to a character who can use the crafter (get_ingredients), so on autogrim,
+// a Sauceror without a gnome sign, all 21 of Rodoric's recipes showed and none of the Still's, the Malus's or
+// Supertinkering's. Before this the planners never made a chefstaff, and the Staff of the Well-Tempered Cauldron (+125%
+// spell damage, Mysticality +15) went unseen as an upgrade (2026-12-15). Tool, clan, seasonal and Item of the Month
+// crafters stay out.
+string[int] AUTOKOL_ACCESS_CRAFTERS = {0: "Rodoric, the Staffcrafter", 1: "Nash Crosby's Still", 2: "Malus of Forethought",
+	3: "Supertinkering", 4: "Phineas"};
+
 boolean autokol_canMakeAsMafia(item it)
 {
 	string how = craft_type(it);
@@ -608,7 +621,14 @@ boolean autokol_canMakeAsMafia(item it)
 	{
 		if(how.starts_with(base)) known = true;
 	}
-	if(!known) return false;
+	if(!known)
+	{
+		foreach i, crafter in AUTOKOL_ACCESS_CRAFTERS
+		{
+			if(how.starts_with(crafter)) return count(get_ingredients(it)) > 0;
+		}
+		return false;
+	}
 	matcher m = create_matcher("\\(([^)]*)\\)", how);
 	while(m.find())
 	{
@@ -889,10 +909,23 @@ float gearScore(item it, float[string] w)
 // weapon. A weapon has to hit with the class's main stat (melee uses Muscle, ranged uses Moxie), by class rather than by
 // what's wielded now, which can be a stopgap (user, 2026-11-19); a Mysticality class fights with spells, so it may take
 // either. Otherwise any weapon type: the Smacks work with all of them.
+// Who can wield a chefstaff (wiki_cache Chefstaff.md): Spirit of Rigatoni, the Avatar of Jarlsberg, or a Sauceror wearing
+// a special sauce glove. KoLmafia's can_equip doesn't check it (true for the Staff of the Black Kettle on autogrim, a
+// Sauceror with no glove, 2026-12-15). 0: can wield one; 1: can once a special sauce glove is got (the made route buys it,
+// autokol_planGet); 2: can't.
+int autokol_chefstaffWield()
+{
+	if(have_skill($skill[Spirit of Rigatoni]) || my_path() == $path[Avatar of Jarlsberg]) return 0;
+	if(my_class() != $class[Sauceror]) return 2;
+	item glove = $item[special sauce glove];
+	return available_amount(glove) + (in_hardcore() ? 0 : storage_amount(glove)) > 0 ? 0 : 1;
+}
+
 boolean gearFits(item it)
 {
 	slot sl = to_slot(it);
 	return !(sl == $slot[none] || sl == $slot[familiar] || !can_equip(it) || !is_unrestricted(it)
+		|| (item_type(it) == "chefstaff" && autokol_chefstaffWield() == 2)
 		|| (sl == $slot[shirt] && !have_skill($skill[Torso Awareness]) && !have_skill($skill[Best Dressed]))
 		|| (sl == $slot[weapon] && my_primestat() != $stat[Mysticality] && weapon_type(it) != my_primestat())
 		|| (sl == $slot[off-hand] && weapon_hands(equipped_item($slot[weapon])) > 1));
@@ -1265,12 +1298,120 @@ void autokol_buildDropTable(float itemBonus)
 	autokol_dropTableBuilt = true;
 }
 
+// ---- The Around the World Quest (user, 2026-12-15: "add the around the world quest to autokol, try for the cauldron
+// staff") ----
+// around the world, untradeable booze, is a part of the Staff of the Black Kettle and so of the Well-Tempered Cauldron
+// (+125% spell damage, Rodoric). The quest (wiki_cache Around_the_World_Quest.md):
+//   1. undisguised at the Orcish Frat House or its bombed version, until "I Just Wanna Fly" / "Me Just Want Fly"
+//      (KoLmafia STOP encounters);
+//   2. the Obligatory Pirate's Cove until "Remembarrr the Main", which gives the Spanish fly trap;
+//   3. with the trap in the off-hand, the Hippy Camp or its bombed version (never in the hippy disguise) until 5 Spanish
+//      flies, a 25% base drop a fight (KoLmafia's "c25");
+//   4. the Frat House again: "Lording Over The Flies" / "Chieftain of the Flies" turns 5 flies into an around the world,
+//      as often as there are flies.
+// Planned like a farmed part (bestDropZone: the step's zone, at one over the turns left), played by autokol_farmRoute
+// through autokol_atwTurn. KoLmafia keeps no property for step 1: autokol_atwHeard holds the ascension it was heard in.
+item AUTOKOL_ATW = $item[around the world];
+
+location autokol_atwFrat()
+{
+	foreach loc in $locations[The Orcish Frat House (Bombed Back to the Stone Age), The Orcish Frat House]
+	{
+		if(can_adventure(loc)) return loc;
+	}
+	return $location[none];
+}
+
+location autokol_atwCamp()
+{
+	foreach loc in $locations[The Hippy Camp (Bombed Back to the Stone Age), The Hippy Camp]
+	{
+		if(can_adventure(loc)) return loc;
+	}
+	return $location[none];
+}
+
+boolean autokol_atwHeard()
+{
+	return get_property("autokol_atwHeard") == my_ascensions().to_string();
+}
+
+// The zone of the step we're on, or none while one the rest needs is closed (the island not open, the war on).
+location autokol_atwZone()
+{
+	location frat = autokol_atwFrat();
+	location camp = autokol_atwCamp();
+	location cove = $location[The Obligatory Pirate's Cove];
+	if(frat == $location[none] || camp == $location[none] || !can_adventure(cove)) return $location[none];
+	if(item_amount($item[Spanish fly]) >= 5) return frat;
+	if(available_amount($item[Spanish fly trap]) > 0) return camp;
+	return autokol_atwHeard() ? cove : frat;
+}
+
+// The turns the rest of the quest takes: each of its non-combats at its zone's non-combat rate (KoLmafia's
+// appearance_rates, counting it as the zone's only one), the flies at 25% a fight.
+float autokol_atwTurnsLeft()
+{
+	float nc(location loc)
+	{
+		return max(0.02, appearance_rates(loc, false)[$monster[none]] / 100.0);
+	}
+	location frat = autokol_atwFrat();
+	location camp = autokol_atwCamp();
+	int flies = item_amount($item[Spanish fly]);
+	float turns = 1.0 / nc(frat);
+	if(flies < 5)
+	{
+		turns += (5 - flies) / (0.25 * (1.0 - min(0.9, appearance_rates(camp, false)[$monster[none]] / 100.0)));
+		if(available_amount($item[Spanish fly trap]) == 0)
+		{
+			turns += 1.0 / nc($location[The Obligatory Pirate's Cove]);
+			if(!autokol_atwHeard()) turns += 1.0 / nc(frat);
+		}
+	}
+	return turns;
+}
+
+// One turn of the quest. True when an adventure was played.
+boolean autokol_atwTurn()
+{
+	location zone = autokol_atwZone();
+	if(zone == $location[none])
+	{
+		print("autokol: the Around the World Quest needs the Frat House, the Pirate's Cove and the Hippy Camp, and one is closed.", "red");
+		return false;
+	}
+	if(autokol_statsTooLowFor(zone)) return false;
+	item trap = $item[Spanish fly trap];
+	boolean flies = zone == autokol_atwCamp();
+	string step = item_amount($item[Spanish fly]) >= 5 ? "5 Spanish flies to the frat boys"
+		: flies ? "Spanish flies (" + item_amount($item[Spanish fly]) + " of 5), with the fly trap on"
+		: zone == $location[The Obligatory Pirate's Cove] ? "the Spanish fly trap" : "the frat boys' talk of flies";
+	print("autokol: the Around the World Quest: " + step + " in " + zone + ", about " + round(autokol_atwTurnsLeft())
+		+ " turns to an around the world.", "blue");
+	if(flies) addToMaximize("+equip " + trap);
+	boolean played = autokol_fallbackAdventure(zone);
+	if(flies) removeFromMaximize("+equip " + trap);
+	string enc = get_property("lastEncounter");
+	if(enc == "I Just Wanna Fly" || enc == "Me Just Want Fly")
+	{
+		set_property("autokol_atwHeard", my_ascensions());
+		print("autokol: the frat boys want Spanish flies; next, the fly trap in the Pirate's Cove.", "blue");
+	}
+	return played;
+}
+
 location bestDropZone(item part, float itemBonus)
 {
 	autokol_lastNcPick = "";
 	if(!autokol_dropTableBuilt) autokol_buildDropTable(itemBonus);
 	location best = autokol_dropZoneOf[part];
 	float bestChance = autokol_dropChanceOf[part];
+	if(part == AUTOKOL_ATW && autokol_atwZone() != $location[none])
+	{
+		best = autokol_atwZone();
+		bestChance = 1.0 / max(1.0, autokol_atwTurnsLeft());
+	}
 	if(autokol_ncRewards contains part)
 	{
 		boolean[string] spent;
@@ -1541,6 +1682,20 @@ autokol_route autokol_planGet(item it, int n, int budget)
 			autokol_route c;
 			c.ok = true; c.how = "made"; c.plan = plan; c.meat = plan.meat; c.turns = plan.turns;
 			c.pulls = pullsNeeded(plan);
+			// a chefstaff a Sauceror can only wield with a special sauce glove: the glove goes with it, once (the staffs it's
+			// made from are parts, planned by planCraft, not here)
+			if(item_type(it) == "chefstaff" && autokol_chefstaffWield() == 1)
+			{
+				item glove = $item[special sauce glove];
+				int gp = autokol_mallPrice(glove);
+				if(gp <= 0) { c.ok = false; whyNot = "wielding it takes a special sauce glove, which can't be bought now"; }
+				else
+				{
+					c.mallParts[glove] += 1;
+					c.meat += gp;
+					if(inRonin()) c.pulls += 1;
+				}
+			}
 			float[location] zoneTurns;
 			float partChance = 0;
 			// Different parts of this recipe that one zone drops (user, 2026-12-10: "it should have been one farm and one
@@ -1802,6 +1957,11 @@ void autokol_stockRestores(int n)
 boolean autokol_farmRoute(autokol_route r, string what, int budget)
 {
 	location zone = r.zone;
+	if(r.how == "farm" && r.part == AUTOKOL_ATW)
+	{
+		print("autokol: the " + what + ": " + autokol_routeText(r) + ".", "blue");
+		return autokol_atwTurn();
+	}
 	if(r.how == "farm")
 	{
 		autokol_setFarmTarget(r, false);
