@@ -1403,7 +1403,30 @@ boolean autokol_atwTurn()
 			return false;
 		}
 	}
-	boolean played = autokol_fallbackAdventure(zone);
+	// the hand-in, Lording Over The Flies (choice 72) or Chieftain of the Flies (181), answered "give him the flies" (1)
+	// for this turn only (wiki_cache Lording_Over_The_Flies.md, Chieftain_of_the_Flies.md): autogrim had choice 72 at 2,
+	// "Keep 'Em", and kept its 5 flies twice on 2026-12-15. Neither answer uses an adventure.
+	boolean handIn = item_amount($item[Spanish fly]) >= 5;
+	string old72 = get_property("choiceAdventure72");
+	string old181 = get_property("choiceAdventure181");
+	if(handIn)
+	{
+		set_property("choiceAdventure72", "1");
+		set_property("choiceAdventure181", "1");
+	}
+	boolean played;
+	try
+	{
+		played = autokol_fallbackAdventure(zone);
+	}
+	finally
+	{
+		if(handIn)
+		{
+			set_property("choiceAdventure72", old72);
+			set_property("choiceAdventure181", old181);
+		}
+	}
 	if(flies) removeFromMaximize("+equip " + trap);
 	string enc = get_property("lastEncounter");
 	if(enc == "I Just Wanna Fly" || enc == "Me Just Want Fly")
