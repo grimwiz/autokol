@@ -68,8 +68,14 @@ void main()
 	autokol_plan castle = planCraft($item[sandcastle]);
 	check("turtlemail breeches are planned from turtlemail bits (" + planCraft($item[turtlemail breeches]).farm[$item[turtlemail bits]] + ")",
 		planCraft($item[turtlemail breeches]).farm[$item[turtlemail bits]] > 0);
-	check("a Sandcastle is planned as 100 handfuls of sand (" + castle.farm[$item[handful of sand]] + ")",
-		castle.ok && castle.farm[$item[handful of sand]] == 100 && !(castle.farm contains $item[brick of sand]));
+	// all the way down unless a part costs less bought whole (user, 2026-12-15, the Grand Flambé's wine): 20 bricks
+	// against 100 handfuls at their last known prices
+	boolean bricksWhole = historical_price($item[brick of sand]) > 0 && historical_price($item[handful of sand]) > 0
+		&& historical_price($item[brick of sand]) < 5 * historical_price($item[handful of sand]);
+	check("a Sandcastle is planned as " + (bricksWhole ? "20 bricks of sand bought whole (" + castle.farm[$item[brick of sand]]
+		: "100 handfuls of sand (" + castle.farm[$item[handful of sand]]) + ")",
+		castle.ok && (bricksWhole ? castle.farm[$item[brick of sand]] == 20 && !(castle.farm contains $item[handful of sand])
+			: castle.farm[$item[handful of sand]] == 100 && !(castle.farm contains $item[brick of sand])));
 	// a tool is a part, not a gate (user, 2026-11-26): smithing without a hammer plans the hammer
 	item smithed = 943.to_item();
 	autokol_plan smith = planCraft(smithed);

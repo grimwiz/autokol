@@ -764,6 +764,40 @@ void planPart(item it, int n, int depth, int[item] claimed, autokol_plan plan)
 	int[item] parts = autokol_partsOf(it);
 	if(count(parts) > 0 && depth < 8)		// down to what drops, sells or is held, however many steps (a cycle stops at 8)
 	{
+		// Bought whole when the mall has it for less than making it costs (user, 2026-12-15: "fix it"): the Staff of the
+		// Grand Flambé's plan made its flaming mushroom wine from a 17,491 Meat mushroom fermenting solution when the wine
+		// sold for 211, so the staff came to 65,366 instead of about 48,000. Making is priced the same way it's planned
+		// (a scratch plan of its parts: Meat, crafting turns at autokol_turnValue, parts to farm at their price; with a part
+		// of no known price making stays the plan), both sides at their last known price (historical_price, no mall search) and, in Ronin, a pull a
+		// unit bought. A part bought whole goes to the plan's farm list, where autokol_planGet decides buy or farm for it,
+		// as for any part with no recipe.
+		int whole = is_tradeable(it) && !(in_hardcore() && !can_interact()) ? historical_price(it) : 0;
+		if(whole > 0)
+		{
+			autokol_plan made;
+			made.ok = true;
+			int[item] scratch;
+			foreach x, c in claimed scratch[x] = c;
+			if(autokol_pasteRecipe(it)) made.meat += 10 * n;
+			made.turns += autokol_craftTurns(it, n);
+			planTool(it, depth, scratch, made);
+			foreach part, q in parts planPart(part, q * n, depth + 1, scratch, made);
+			float pull = inRonin() ? autokol_pullValue() : 0.0;
+			float madeCost = made.meat + made.turns * autokol_turnValue(my_meat());
+			boolean unpriced = false;		// a part with no known price: making stays the plan, as before
+			foreach p, q in made.farm
+			{
+				int pp = is_tradeable(p) ? historical_price(p) : 0;
+				if(pp <= 0) unpriced = true;
+				madeCost += (pp + pull) * q;
+			}
+			foreach p, q in made.pull madeCost += pull * q;
+			if(!made.ok || (!unpriced && (whole + pull) * n < madeCost))
+			{
+				plan.farm[it] += n;
+				return;
+			}
+		}
 		if(autokol_pasteRecipe(it)) plan.meat += 10 * n;
 		plan.turns += autokol_craftTurns(it, n);
 		planTool(it, depth, claimed, plan);
