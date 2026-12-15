@@ -1389,7 +1389,20 @@ boolean autokol_atwTurn()
 		: zone == $location[The Obligatory Pirate's Cove] ? "the Spanish fly trap" : "the frat boys' talk of flies";
 	print("autokol: the Around the World Quest: " + step + " in " + zone + ", about " + round(autokol_atwTurnsLeft())
 		+ " turns to an around the world.", "blue");
-	if(flies) addToMaximize("+equip " + trap);
+	// the trap goes on directly as well as into autoscend's statement: the statement is only applied by autoscend's
+	// pre-adventure script, which a call from outside autokol's loop doesn't run (2026-12-15: 58 fights in the bombed Hippy
+	// Camp, no trap on, no flies)
+	if(flies)
+	{
+		addToMaximize("+equip " + trap);
+		if(!have_equipped(trap)) equip($slot[off-hand], trap);
+		if(!have_equipped(trap))
+		{
+			removeFromMaximize("+equip " + trap);
+			print("autokol: the Spanish fly trap wouldn't go on (its reason is in the CLI above), so no fly hunt.", "red");
+			return false;
+		}
+	}
 	boolean played = autokol_fallbackAdventure(zone);
 	if(flies) removeFromMaximize("+equip " + trap);
 	string enc = get_property("lastEncounter");
