@@ -5,12 +5,56 @@ import <VeracityMeatFarm.ash>
 // considered similarly, this may beat the homegrown meat farming when the mall is open"). VMF itself has no turn limit
 // (it farms until adventures run out) and treats every counter as handled, so this runs VMF's own farming steps, its
 // settings check, getting ready, its outfit, and its one-turn adventure, N times. VMF's daily phase (buffs, free fights,
-// its diet) is `VeracityMeatFarm nofarm`, which autokol runs once a day before the first call; its post-farming phase
-// (selling loot, the nightcap) is left to VMF's own full run. VMF isn't changed: this depends on its function names.
-// Called by autokol_vmfFarm (autokol_tasks.ash) with `call autokol/autokol_vmf.ash N`.
+// its diet) is `VeracityMeatFarm nofarm`, which this runs once a day before the first farm turn (autokol_vmfSetup); its
+// post-farming phase (selling loot, the nightcap) is left to VMF's own full run. VMF isn't changed: this depends on its
+// function names. Called by autokol_vmfFarm (autokol_tasks.ash) with `call autokol/autokol_vmf.ash N`, or by hand.
+
+// VMF's daily setup, once a day, here rather than in each caller (user, 2026-12-15: "why not put that function in at the
+// start of the farm, to set it up. vmf doesnt usually have to be invoked multiple ways"). Run by hand, the wrapper skipped
+// it on 2026-12-15 and farmed 66 turns without the tea party (user: "you are not to run vmf without essential
+// prerequisites, it wastes turns"). The day counts as set up only when nofarm finished without an error. A failure, here or
+// in the checks below, stops the run (user, 2026-12-15: "if it fails, stop, its broken logic that needs fixing"): on
+// 2026-12-15 nofarm stopped on a familiar that couldn't wear VMF.FamiliarEquipment, before the tea party.
+void autokol_vmfSetup()
+{
+	if(get_property("_autokol_vmfPrep").to_boolean()) return;
+	print("autokol: VeracityMeatFarm's daily setup (nofarm): its buffs, free fights and diet.", "blue");
+	if(!cli_execute("VeracityMeatFarm nofarm")) abort("autokol: VeracityMeatFarm's daily setup stopped with an error (above); fix it before farming.");
+	set_property("_autokol_vmfPrep", true);
+}
+
+// The prerequisites a farm turn needs (vmf-prerequisites rule, 2026-12-15), or "" when all are met. Before the outfit:
+string autokol_vmfNotReady()
+{
+	string hatter = get_property("VMF.HatterBuff");
+	if((hatter == "" || hatter.to_effect() != $effect[none]) && !get_property("_madTeaParty").to_boolean())
+	{
+		return "the tea party (VMF.HatterBuff " + (hatter == "" ? "Dances with Tweedles" : hatter) + ") hasn't been visited today";
+	}
+	return "";
+}
+
+// ...and once VMF has put on its familiar and outfit.
+string autokol_vmfNotSuited()
+{
+	if(my_familiar() != default_familiar) return "the familiar is " + my_familiar() + ", not VMF's " + default_familiar;
+	if(equipped_item($slot[familiar]) == $item[none]) return "the " + my_familiar() + " wears no familiar equipment";
+	foreach sl in $slots[hat, weapon, off-hand, back, shirt, pants, acc1, acc2, acc3]
+	{
+		if(equipped_item(sl) == $item[hoverboard]) return "the hoverboard is worn (it explodes after 50 adventures a day)";
+	}
+	int need = 0;	// no hits: Moxie at least the hardest attack in the zone (monster_attack counts ML) + 10
+	foreach m in get_location_monsters(farm_location) need = max(need, monster_attack(m) + 10);
+	if(my_buffedstat($stat[Moxie]) < need) return "Moxie is " + my_buffedstat($stat[Moxie]) + ", short of the " + need + " that " + farm_location + " needs for no hits";
+	return "";
+}
+
 void main(int turns)
 {
 	validate_configuration();
+	autokol_vmfSetup();
+	string why = autokol_vmfNotReady();
+	if(why != "") abort("autokol: no VeracityMeatFarm turns: " + why + ".");
 	cli_execute("conditions clear");
 	string oldAction = get_property("battleAction");
 	string oldCounter = get_property(COUNTER_SCRIPT);
@@ -35,6 +79,8 @@ void main(int turns)
 		enable_adventure_locations();
 		prepare_to_adventure();
 		suit_up(farm_location);
+		why = autokol_vmfNotSuited();
+		if(why != "") abort("autokol: no VeracityMeatFarm turns: " + why + ".");
 		int stop = total_turns_played() + turns;
 		while(total_turns_played() < stop && my_adventures() > 0 && my_inebriety() <= inebriety_limit())
 		{

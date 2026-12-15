@@ -2140,13 +2140,7 @@ boolean autokol_vmfFarm(location zone)
 		}
 		return false;
 	}
-	set_property("_autokol_vmfInCall", true);
-	if(!get_property("_autokol_vmfPrep").to_boolean())
-	{
-		print("autokol: VeracityMeatFarm's daily setup (nofarm): its buffs, free fights and diet.", "blue");
-		cli_execute("VeracityMeatFarm nofarm");
-		set_property("_autokol_vmfPrep", true);
-	}
+	set_property("_autokol_vmfInCall", true);	// VMF's daily setup runs inside autokol_vmf.ash (autokol_vmfSetup)
 	string oldZone = get_property("VMF.FarmLocation");
 	set_property("VMF.FarmLocation", zone.to_string());
 	int before = total_turns_played();
