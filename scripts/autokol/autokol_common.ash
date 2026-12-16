@@ -1,0 +1,60 @@
+// Helpers shared by autokol and the other auto scripts (autosea first), so a trap found by one is handled by all of
+// them (user, 2026-12-16: "we're having to duplicate things and fall for traps multiple times"). Plain ASH only: no
+// autoscend import, so a script that doesn't run autoscend can import it.
+
+// ---------------------------------------------------------------- hoverboard
+
+// The hoverboard explodes when worn for more than 50 adventures in a day (wiki: Hoverboard), leaving Blown-Up Feet for
+// 100 adventures (Moxie -50, maximum HP -50, Initiative -100). Its warning (choice 1597) has only "Noted", which is never
+// answered (user, 2026-12-16: "never answer noted, that led to a debuff before"). On 2026-12-12 grimwiz wore it from its
+// run's first turn, got the warning at turn 62 and lost it at 64; on 2026-12-16 autosea wore it uncounted into the
+// warning. So every script counts the adventures it's worn for in one property (_autokol_hoverboardTurns, "<last turn
+// counted>:<count>", reset at rollover), and from the 40th it stays off for the day (user, 2026-12-12: "remove the
+// handler, keep track of turns instead", "limit to 40 turns in case of miscount").
+int AUTOKOL_HOVERBOARD_TURNS = 40;
+
+int autokol_hoverboardWorn()
+{
+	string[int] f = split_string(get_property("_autokol_hoverboardTurns"), ":");
+	return count(f) == 2 ? f[1].to_int() : 0;
+}
+
+boolean autokol_hoverboardSpent()
+{
+	return autokol_hoverboardWorn() >= AUTOKOL_HOVERBOARD_TURNS;
+}
+
+// the maximizer term that keeps it off once spent, "" before then
+string autokol_hoverboardTerm()
+{
+	return autokol_hoverboardSpent() ? "-equip hoverboard" : "";
+}
+
+// Once spent, takes it off (a maximizer "-equip" doesn't remove gear already worn). True if it was taken off, so the
+// caller can fill the empty accessory slot.
+boolean autokol_hoverboardOff()
+{
+	if(!autokol_hoverboardSpent()) return false;
+	boolean off = false;
+	foreach sl in $slots[acc1, acc2, acc3]
+	{
+		if(equipped_item(sl) == $item[hoverboard])
+		{
+			equip(sl, $item[none]);
+			off = true;
+		}
+	}
+	return off;
+}
+
+// Call with the gear on, just before the adventure: counts it if the hoverboard is worn (once per turn number).
+void autokol_hoverboardCount()
+{
+	if(equipped_amount($item[hoverboard]) == 0) return;
+	string[int] f = split_string(get_property("_autokol_hoverboardTurns"), ":");
+	int last = count(f) == 2 ? f[0].to_int() : -1;
+	if(my_turncount() == last) return;
+	int worn = autokol_hoverboardWorn() + 1;
+	set_property("_autokol_hoverboardTurns", my_turncount() + ":" + worn);
+	if(worn == AUTOKOL_HOVERBOARD_TURNS) print("The hoverboard's " + AUTOKOL_HOVERBOARD_TURNS + "th adventure today; it stays off after this one.", "blue");
+}

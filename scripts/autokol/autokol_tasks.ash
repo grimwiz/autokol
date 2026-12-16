@@ -1,6 +1,7 @@
 script "autokol_tasks.ash";
 since r29000;
 import <autoscend.ash>
+import <autokol/autokol_common.ash>
 
 // autokol's task loop (user, 2026-11-21: "build the hybrid task loop in autokol"), so autokol can run on vanilla autoscend.
 // autoscend's doTasks() is a preamble (out-of-adventure checks, resetState, skill buying, the council, Item of the Month
@@ -239,32 +240,17 @@ boolean autokol_oneHitZone(location loc)
 	return any;
 }
 
-// The hoverboard explodes when worn for more than 50 adventures in a day (wiki: Hoverboard), leaving Blown-Up Feet for
-// 100 adventures (Moxie -50, maximum HP -50, Initiative -100). On 2026-12-12 grimwiz wore it from its run's first turn,
-// got its warning (choice 1597) at turn 62 and lost it at 64. So the adventures it's worn for are counted
-// (_autokol_hoverboardTurns, "<last turn counted>:<count>", reset at rollover), and from the 40th it stays off for the
-// day (user, 2026-12-12: "remove the handler, keep track of turns instead", "limit to 40 turns in case of miscount").
-// Called by autokol_pre_adv.ash before
-// autoscend's pre-adventure script picks the gear (before = true) and after it (before = false).
-int AUTOKOL_HOVERBOARD_TURNS = 40;
-
+// The hoverboard's daily count is shared with the other auto scripts (autokol_common.ash). Called by
+// autokol_pre_adv.ash before autoscend's pre-adventure script picks the gear (before = true: kept off once spent) and
+// after it (before = false: taken off once spent, else this adventure counted).
 void autokol_hoverboardTurns(boolean before)
 {
-	item board = $item[hoverboard];
-	string[int] f = split_string(get_property("_autokol_hoverboardTurns"), ":");
-	int last = count(f) == 2 ? f[0].to_int() : -1;
-	int worn = count(f) == 2 ? f[1].to_int() : 0;
-	if(worn >= AUTOKOL_HOVERBOARD_TURNS)
+	if(before)
 	{
-		if(before) addToMaximize("-equip " + board);
-		else foreach sl in $slots[acc1, acc2, acc3] if(equipped_item(sl) == board) equip(sl, $item[none]);
+		if(autokol_hoverboardSpent()) addToMaximize(autokol_hoverboardTerm());
 		return;
 	}
-	if(!before && equipped_amount(board) > 0 && my_turncount() != last)
-	{
-		set_property("_autokol_hoverboardTurns", my_turncount() + ":" + (worn + 1));
-		if(worn + 1 == AUTOKOL_HOVERBOARD_TURNS) print("autokol: the hoverboard's " + AUTOKOL_HOVERBOARD_TURNS + "th adventure today; it stays off after this one.", "blue");
-	}
+	if(!autokol_hoverboardOff()) autokol_hoverboardCount();
 }
 
 // Called by autokol_pre_adv.ash for the zone being entered. autoscend builds this turn's statement (auto_maximize_current)
