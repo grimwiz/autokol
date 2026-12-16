@@ -3604,7 +3604,7 @@ void autokol_speedprep()
 	print("autokol speedprep: done. Earned " + (autokol_speedprepEarned() + spent) + " Meat (pearls at autosell), spent "
 		+ spent + "; scrip held " + autokol_heldAnywhere(scrip) + " of " + wantScrip + "; Meat-pull items in Hagnk's for "
 		+ meatPulls + " pulls" + (meatPulls < AUTOKOL_SPEEDRUN_DAYS ? ", short of one a day for " + AUTOKOL_SPEEDRUN_DAYS + " days" : "")
-		+ ". Next: autokol ascend, then autokol speedrun.", "blue");
+		+ ". Next: autokol ascend.", "blue");
 }
 
 // ---- Before Valhalla (`autokol prevalhalla`) ----
