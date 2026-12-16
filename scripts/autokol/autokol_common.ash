@@ -47,6 +47,15 @@ boolean autokol_hoverboardOff()
 	return off;
 }
 
+// For a script that dresses with maximize(): call with its statement just before. Takes the board off once spent and
+// adds the term that keeps it off, so the maximizer fills the slot.
+string autokol_hoverboardGear(string spec)
+{
+	autokol_hoverboardOff();
+	string t = autokol_hoverboardTerm();
+	return t == "" ? spec : (spec == "" ? t : spec + ", " + t);
+}
+
 // Call with the gear on, just before the adventure: counts it if the hoverboard is worn (once per turn number).
 void autokol_hoverboardCount()
 {
