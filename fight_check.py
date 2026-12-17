@@ -1,8 +1,14 @@
 # Design-time check of the fight model (autokol_tasks.ash) against both accounts' session logs since 2026-11-21:
 # monster to-hit by margin, our weapon attack by margin, Saucestorm/Saucegeyser against the formula's base.
-# Usage: python3 fight_check.py <dir holding monsters.txt and items.txt unzipped from the KoLmafia jar>
-import re,glob,collections,statistics as st,sys
+# Usage: python3 fight_check.py <dir holding monsters.txt and items.txt unzipped from the KoLmafia jar> <KoLmafia folder>...
+# Each KoLmafia folder's sessions/<character>_2026*.txt are read, the character from its saveState in GLOBAL_prefs.txt.
+import re,glob,collections,statistics as st,sys,os
 S=sys.argv[1]
+def accounts(folders):
+    for d in folders:
+        g=open(os.path.join(d,'settings','GLOBAL_prefs.txt'),errors='replace').read()
+        for u in re.findall(r'^saveState\.([^=]+)=',g,re.M):
+            yield u, os.path.join(d,'sessions',u+'_2026*.txt')
 mons={}
 for l in open(S+'/monsters.txt',errors='replace'):
     p=l.rstrip('\n').split('\t')
@@ -22,7 +28,7 @@ def rollhits(x,r=5):
 STUN={"SOUL BUBBLE","CLUB FOOT","SHIELDBUTT","KNEEBUTT","DISCO DANCE OF DOOM","CURSE OF WEAKSAUCE","ENTANGLING NOODLES","ACCORDION BASH","STEAL ACCORDION"}
 monhit=collections.defaultdict(lambda:[0,0,0.0]); atk=collections.defaultdict(lambda:[0,0.0,0.0,0]); spell=collections.defaultdict(list)
 fights=0
-for acct,pat in (("grimwiz","/mnt/c/Users/tim.DRAGON-NET/Desktop/KoLmafia/sessions/grimwiz_2026*.txt"),("autogrim","/mnt/c/Users/tim.DRAGON-NET/Desktop/KoLmafia-autogrim/sessions/autogrim_2026*.txt")):
+for acct,pat in accounts(sys.argv[2:]):
     for f in sorted(glob.glob(pat)):
         if f[-12:-4] < "20261121": continue
         stats=None; ml=0; weapon=""; mon=None; rounds={}; acts={}; lose={}; dmg=collections.defaultdict(int)
