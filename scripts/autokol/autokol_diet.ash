@@ -59,27 +59,7 @@ int autokol_seaTurnValue()
 	return max(autokol_turnValueFloor, best > 0 ? best : autokol_setting("autosea", "defaultTurnValue", "400").to_int());
 }
 
-// ---------------------------------------------------------------- getting items
-// qty of it into inventory without buying: from the closet, then from Hagnk's and (useShop) your own mall store. Stock
-// in your store is already yours: taking it back beats buying someone else's (a sea lasso is about 3,900 in the mall,
-// and autosea's store held 67).
-boolean autokol_fetch(string script, int qty, item it, boolean useShop)
-{
-	if(item_amount(it) < qty && closet_amount(it) > 0)
-	{
-		take_closet(min(qty - item_amount(it), closet_amount(it)), it);
-	}
-	if(item_amount(it) < qty && storage_amount(it) > 0 && can_interact())
-	{
-		take_storage(min(qty - item_amount(it), storage_amount(it)), it);
-	}
-	if(item_amount(it) < qty && can_interact() && useShop && shop_amount(it) > 0)
-	{
-		autokol_info(script, "Taking " + min(qty - item_amount(it), shop_amount(it)) + " " + it + " back from your store.");
-		take_shop(min(qty - item_amount(it), shop_amount(it)), it);
-	}
-	return item_amount(it) >= qty;
-}
+// autokol_fetch and autokol_getUnder are in autokol_common.ash
 
 boolean autokol_dietFetch(int qty, item it)
 {
@@ -107,22 +87,8 @@ boolean autokol_dietGet(int qty, item it)
 	{
 		return false;
 	}
-	int missing = qty - item_amount(it);
-	int price = mall_price(it);
-	if(npc_price(it) > 0 && (price <= 0 || npc_price(it) < price))
-	{
-		price = npc_price(it);	//an NPC store is cheaper, and KoLmafia buys from it first
-	}
-	int maxPrice = autokol_dietSetting("maxPrice", "25000").to_int();
-	if(price <= 0 || price > maxPrice)
-	{
-		autokol_dietWarn("Need " + it + " but " + (price <= 0 ? "KoLmafia found no price for it." : "it costs about " + price
-			+ ", over " + autokol_dietPrefs + "_maxPrice (" + maxPrice + ")."));
-		return false;
-	}
-	autokol_dietInfo("Buying " + missing + " " + it + " (about " + price + " each).");
-	buy(missing, it, maxPrice);
-	return item_amount(it) >= qty;
+	return autokol_getUnder(autokol_dietScript, qty, it, autokol_dietSetting("maxPrice", "25000").to_int(),
+		autokol_dietSetting("useShop", "true").to_boolean(), autokol_dietPrefs + "_maxPrice");
 }
 
 // ---------------------------------------------------------------- adventures left
