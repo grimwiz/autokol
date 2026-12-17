@@ -686,6 +686,18 @@ int autokol_craftTurns(item it, int n)
 	return 0;
 }
 
+// Crafting adventures that cost nothing now: `autokol prevalhalla` sets this to the adventures not yet planned while it
+// plans and makes, as a run's last adventures, falling-down drunk after the nightcap, are lost at ascension (user,
+// 2026-12-15: "use the nighttime drunken turns to craft next ascention's helpful items"). 0 otherwise. On 2026-12-15 its
+// plan used none of grimwiz's 22: at a turn's value (800) a crafting adventure always lost to buying.
+int autokol_freeCraftTurns = 0;
+
+// Crafting adventures as Meat: those past the free ones at a turn's value.
+float autokol_craftTurnCost(int turns)
+{
+	return max(0, turns - autokol_freeCraftTurns) * autokol_turnValue(my_meat());
+}
+
 int autokol_valueCap(item it, float gain, float[string] w);
 int autokol_dayTurns();
 int autokol_statSpan(item it, float[string] w);
@@ -783,7 +795,7 @@ void planPart(item it, int n, int depth, int[item] claimed, autokol_plan plan)
 			planTool(it, depth, scratch, made);
 			foreach part, q in parts planPart(part, q * n, depth + 1, scratch, made);
 			float pull = inRonin() ? autokol_pullValue() : 0.0;
-			float madeCost = made.meat + made.turns * autokol_turnValue(my_meat());
+			float madeCost = made.meat + autokol_craftTurnCost(made.turns);
 			boolean unpriced = false;		// a part with no known price: making stays the plan, as before
 			foreach p, q in made.farm
 			{
@@ -1671,7 +1683,7 @@ string autokol_roninBlocks(item it, int n, autokol_route r)
 
 float autokol_routeCost(autokol_route r)
 {
-	return r.meat + r.pulls * autokol_pullValue() + max(0, r.turns - free_crafts()) * autokol_turnValue(my_meat());
+	return r.meat + r.pulls * autokol_pullValue() + autokol_craftTurnCost(max(0, r.turns - free_crafts()));
 }
 
 // Every part of an item's recipes, all the way down (as the planners walk them: depth 8).
@@ -3419,15 +3431,35 @@ int autokol_speedprepEarned()
 // Stat food counts as powerlevelling (user, 2026-12-02: "what about stat food, it counts as powerlevelling"): the
 // main-stat substats an item gives, as the run turns they'd take to earn. A turn gave 17.5 substats of the class's main
 // stat at levels 1-8, 23.2 at 9-11 and 31.1 from 12: the average of grimwiz's runs 104-111 (all turns; Seal Clubber,
-// Turtle Tamer, Pastamancer and Accordion Thief). The main stat is the next run's class (autokol_ascendClass) when set.
+// Turtle Tamer, Pastamancer and Accordion Thief).
+// Each stat counts equally (user, 2026-12-15: "count each stat equally when weighing as you dont know the next class"):
+// any of the three may be the main stat, in full (1 in 3), or another, at half as loathers/autoscend #1799 weighs them
+// (2 in 3), so each substat counts 2/3. Its effect's Experience counts over its duration (all of it: fights share it out).
+float autokol_statSubstats(item it)
+{
+	effect e = effect_modifier(it, "Effect");
+	float duration = numeric_modifier(it, "Effect Duration");
+	float total = e != $effect[none] ? numeric_modifier(e, "Experience") * duration : 0.0;
+	foreach st in $stats[Muscle, Mysticality, Moxie]
+	{
+		string gain = st == $stat[Muscle] ? it.muscle : st == $stat[Mysticality] ? it.mysticality : it.moxie;
+		string[int] r = split_string(gain, "-");
+		total += count(r) == 2 ? (r[0].to_float() + r[1].to_float()) / 2.0 : gain.to_float();
+		if(e != $effect[none]) total += numeric_modifier(e, st + " Experience") * duration;
+	}
+	return total * 2.0 / 3.0;
+}
+
 float autokol_statTurns(item it, int level)
 {
-	class next = get_property("autokol_ascendClass").to_class();
-	stat main = next != $class[none] ? next.primestat : my_primestat();
-	string gain = main == $stat[Muscle] ? it.muscle : main == $stat[Mysticality] ? it.mysticality : it.moxie;
-	string[int] r = split_string(gain, "-");
-	float subs = count(r) == 2 ? (r[0].to_float() + r[1].to_float()) / 2.0 : gain.to_float();
-	return max(0.0, subs) / (level <= 8 ? 17.5 : level <= 11 ? 23.2 : 31.1);
+	return max(0.0, autokol_statSubstats(it)) / (level <= 8 ? 17.5 : level <= 11 ? 23.2 : 31.1);
+}
+
+// A food or drink's worth as autoscend's diet chooses with loathers/autoscend #1799: its adventures, plus every 100
+// substats (autokol_statSubstats) as one more.
+float autokol_dietScore(item it)
+{
+	return expectedAdventuresFrom(it) + autokol_statSubstats(it) / 100.0;
 }
 
 // The turns a consumable gives a speed run at a level: its adventures (autoscend's expectedAdventuresFrom) and its stats.
@@ -3439,8 +3471,9 @@ float autokol_speedTurns(item it, int level)
 // The food, drink and spleen items a speed run will want, chosen the way autoscend's diet chooses (user, 2026-12-02:
 // "pretend that you're a level with 5k to spend, not use logs that are for a different situation", then "priced at
 // 500/turn recovered rather than a fixed 5000"): at each level, the items it could have then (auto_is_valid, the level
-// requirement, under level 13 as its canChew, under its consumable price limit and 500 Meat a turn they give), valued
-// by its expectedAdventuresFrom plus their stats as turns (autokol_speedTurns) and picked by its knapsack for that
+// requirement, under level 13 as its canChew, under its consumable price limit and 500 Meat a turn they give, their
+// stats counted as turns, autokol_speedTurns), valued as its diet will value them (autokol_dietScore: "we need to buy
+// what would get used", user 2026-12-15) and picked by its knapsack for that
 // level's organ points. The points come from grimwiz's runs 104-111, days 1-3: what was eaten and drunk at each level
 // (stomach about 40, liver about 68 a run; autoscend drinks first each day, and ends with a nightcap), with a full
 // spleen at each day's start; what a level can't fill carries over. Ronin pulls one of an item a day and the levels
@@ -3502,7 +3535,7 @@ item[int] autokol_planDiet()
 				int n = count(cand);
 				cand[n] = it;
 				weight[n] = size;
-				value[n] = turns;
+				value[n] = autokol_dietScore(it);
 			}
 			if(count(cand) == 0) continue;
 			foreach i in knapsack(room, count(cand), weight, value)
@@ -3614,15 +3647,18 @@ void autokol_speedprep()
 // unique/day. use turns crafting things on the useful list that were identified, then the rest cooking what may get eaten
 // after ascending"; the lists are "all the above" (the next run's stock, the wish list, the speed run's diet plan); "spend
 // half the profit from the ascension, dont make more then 3 of each recipe as pulling 1/day should only need 3. model what
-// it would make so we can validate the plan". In order, within half of what this ascension made (total Meat over the
-// total at its start, autokol_ascensionStart) and the adventures left, and only what is made, not bought:
+// it would make so we can validate the plan". In order, within half of what this ascension's turns made
+// (autokol_ascensionProfit) and the adventures left:
 //   1. the lists' items whose cheapest route is making them (autokol_planGet);
 //   2. drinks, while the bartender-in-the-box mixes them for no adventures (it goes at ascension anyway, and lasts 80-100
 //      mixes before it explodes into 3-4 drinks and some of its parts);
-//   3. food cooked with the adventures left (an adventure each without a chef-in-the-box): only the speed run's diet plan's
-//      food, up to 3 of each (user, 2026-12-12: "the food to be made should be pre-king", "only the run's diet plan").
+//   3. the speed run's diet plan's food and drink (autokol_planDiet), as many as it uses (3 at most), bought or made
+//      (user, 2026-12-15: "spend the half gain budget on food", from the plan as "classes change so the old list is no
+//      good to figure a new one").
+// The adventures left cost nothing while it plans and makes (autokol_freeCraftTurns), so making beats buying on Meat alone.
 // Drinks go by quality, adventures per organ point (autoscend's expectedAdventuresFrom); drinks and food at no more than
-// 500 Meat an adventure (speedprep's rule), and 3 of each at most, held anywhere: the next run pulls one a day.
+// 500 Meat a turn, their stats counted as turns (autokol_speedTurns, speedprep's rule), and 3 of each at most, held
+// anywhere: the next run pulls one a day.
 int AUTOKOL_PREVALHALLA_EACH = 3;
 
 record autokol_craftPick
@@ -3633,14 +3669,17 @@ record autokol_craftPick
 	int turns;		// crafting adventures each
 	string why;		// which list or kind
 	string how;		// the route, for the log
+	boolean buy;	// bought or made (step 3); otherwise only made
 };
 
-// What this ascension has made: total Meat now over the total when it began (recorded at reincarnation, or by hand).
+// What this ascension has made: the Meat its turns earned, autokol's running total (autokol_ascensionMeat, kept by
+// autokol_addAscensionMeat in autokol.ash). Not the change in total Meat held, which store sales, buying and pulls also
+// move (user, 2026-12-15: "mall sales are not ascention meat").
 int autokol_ascensionProfit()
 {
-	string[int] s = split_string(get_property("autokol_ascensionStart"), ":");
+	string[int] s = split_string(get_property("autokol_ascensionMeat"), ":");
 	if(count(s) != 2 || s[0].to_int() != my_ascensions()) return 0;
-	return autokol_totalMeat() - s[1].to_int();
+	return s[1].to_int();
 }
 
 float autokol_organQuality(item it)
@@ -3649,22 +3688,25 @@ float autokol_organQuality(item it)
 	return size > 0 ? expectedAdventuresFrom(it) / size : 0.0;
 }
 
-// Adds a pick when making it is the cheapest route and it fits the Meat and adventures left; returns the Meat it takes.
-int autokol_addCraftPick(autokol_craftPick[int] picks, item it, int want, string why, int meatLeft, int turnsLeft, boolean freeOnly)
+// Adds a pick when making it is the cheapest route (or, with buy, whatever route is cheapest) and it fits the Meat and
+// adventures left; returns the Meat it takes.
+int autokol_addCraftPick(autokol_craftPick[int] picks, item it, int want, string why, int meatLeft, int turnsLeft, boolean freeOnly, boolean buy)
 {
 	int planned = 0;
 	foreach i, p in picks if(p.it == it) planned += p.n;
 	int n = want - autokol_heldAnywhere(it) - planned;
 	if(n <= 0 || meatLeft <= 0) return 0;
+	autokol_freeCraftTurns = max(0, turnsLeft);		// the adventures left are free (autokol_freeCraftTurns)
 	autokol_route r = autokol_planGet(it, item_amount(it) + 1, meatLeft);
-	if(!r.ok || !r.now || r.how != "made") return 0;
+	autokol_freeCraftTurns = 0;
+	if(!r.ok || !r.now || (!buy && r.how != "made")) return 0;
 	if(freeOnly && r.plan.turns > 0) return 0;
-	if(it.fullness + it.inebriety > 0 && r.meat > 500 * expectedAdventuresFrom(it)) return 0;
+	if(it.fullness + it.inebriety > 0 && r.meat > 500 * autokol_speedTurns(it, max(it.levelreq, 4))) return 0;
 	if(r.meat > 0) n = min(n, meatLeft / r.meat);
 	if(r.plan.turns > 0) n = min(n, turnsLeft / r.plan.turns);
 	if(n <= 0) return 0;
 	autokol_craftPick p;
-	p.it = it; p.n = n; p.each = r.meat; p.turns = r.plan.turns; p.why = why; p.how = autokol_routeText(r);
+	p.it = it; p.n = n; p.each = r.meat; p.turns = r.plan.turns; p.why = why; p.how = autokol_routeText(r); p.buy = buy;
 	picks[count(picks)] = p;
 	return n * r.meat;
 }
@@ -3703,7 +3745,7 @@ autokol_craftPick[int] autokol_planPrevalhalla(int budget)
 	// 1. the lists
 	foreach it in $items[cottage, wet stew, WA, ND, bartender-in-the-box]
 	{
-		meatLeft -= autokol_addCraftPick(picks, it, 1, "stock", meatLeft, turnsLeft - turnsUsed(), false);
+		meatLeft -= autokol_addCraftPick(picks, it, 1, "stock", meatLeft, turnsLeft - turnsUsed(), false, false);
 	}
 	string[int] f = split_string(get_property("autokol_wishList"), "\\|");
 	if(count(f) == 2 && f[0].to_int() == my_ascensions())
@@ -3711,28 +3753,27 @@ autokol_craftPick[int] autokol_planPrevalhalla(int budget)
 		foreach i, e in split_string(f[1], ",")
 		{
 			item it = split_string(e, ":")[0].to_int().to_item();
-			if(it != $item[none]) meatLeft -= autokol_addCraftPick(picks, it, 1, "wish list", meatLeft, turnsLeft - turnsUsed(), false);
+			if(it != $item[none]) meatLeft -= autokol_addCraftPick(picks, it, 1, "wish list", meatLeft, turnsLeft - turnsUsed(), false, false);
 		}
 	}
 	int[item] dietWant;
 	foreach i, it in autokol_planDiet() dietWant[it] = min(each, dietWant[it] + 1);
 	foreach it, n in dietWant
 	{
-		meatLeft -= autokol_addCraftPick(picks, it, n, "speed run diet", meatLeft, turnsLeft - turnsUsed(), false);
+		meatLeft -= autokol_addCraftPick(picks, it, n, "speed run diet", meatLeft, turnsLeft - turnsUsed(), false, false);
 	}
 	// 2. drinks, free while the bartender mixes
 	if(get_property("hasBartender").to_boolean())
 	{
 		foreach i, it in autokol_mixables(30)
 		{
-			meatLeft -= autokol_addCraftPick(picks, it, each, "drink (bartender)", meatLeft, turnsLeft - turnsUsed(), true);
+			meatLeft -= autokol_addCraftPick(picks, it, each, "drink (bartender)", meatLeft, turnsLeft - turnsUsed(), true, false);
 		}
 	}
-	// 3. the diet plan's food, up to 3 of each, with the adventures left
-	foreach it in dietWant
+	// 3. the diet plan's food and drink, as many as it uses, bought or made
+	foreach it, n in dietWant
 	{
-		if(turnsLeft - turnsUsed() <= 0) break;
-		if(it.fullness > 0) meatLeft -= autokol_addCraftPick(picks, it, each, "food (diet plan)", meatLeft, turnsLeft - turnsUsed(), false);
+		if(it.fullness + it.inebriety > 0) meatLeft -= autokol_addCraftPick(picks, it, n, "diet plan", meatLeft, turnsLeft - turnsUsed(), false, true);
 	}
 	return picks;
 }
@@ -3747,8 +3788,8 @@ void autokol_prevalhalla(boolean make, int budgetOverride)
 		return;
 	}
 	int profit = autokol_ascensionProfit();
-	print("autokol prevalhalla: this ascension made " + profit + " Meat" + (get_property("autokol_ascensionStart") == ""
-		? " (no autokol_ascensionStart recorded, so nothing to spend)" : "") + "; half is " + max(0, profit / 2) + ". "
+	print("autokol prevalhalla: this ascension's turns made " + profit + " Meat" + (profit == 0
+		? " (no autokol_ascensionMeat recorded, so nothing to spend)" : "") + "; half is " + max(0, profit / 2) + ". "
 		+ my_adventures() + " adventures left; bartender-in-the-box " + (get_property("hasBartender").to_boolean() ? "in" : "not in")
 		+ " the kitchen, chef " + (get_property("hasChef").to_boolean() ? "in" : "not in") + ".", "blue");
 	int budget = budgetOverride > 0 ? budgetOverride : max(0, profit / 2);
@@ -3769,8 +3810,11 @@ void autokol_prevalhalla(boolean make, int budgetOverride)
 	{
 		for k from 1 to p.n
 		{
+			autokol_freeCraftTurns = my_adventures();
 			autokol_route r = autokol_planGet(p.it, item_amount(p.it) + 1, p.each * 6 / 5 + 10);
-			if(!r.ok || !r.now || r.how != "made" || r.plan.turns > my_adventures() || !autokol_doGet(p.it, item_amount(p.it) + 1, r)) break;
+			boolean made = r.ok && r.now && (p.buy || r.how == "made") && r.plan.turns <= my_adventures() && autokol_doGet(p.it, item_amount(p.it) + 1, r);
+			autokol_freeCraftTurns = 0;
+			if(!made) break;
 		}
 	}
 }

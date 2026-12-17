@@ -561,6 +561,18 @@ location autokol_deathZone(string place, int turn)
 	return loc;
 }
 
+// The Meat this ascension's turns have earned, as a running total (autokol_ascensionMeat, "<ascension>:<total>"): each
+// reported turn's "You gain N Meat". What autokol prevalhalla spends half of (user, 2026-12-15: "mall sales are not
+// ascention meat", "keeping a running total is the obvious solution"): the total Meat held also moves with store sales,
+// buying and pulls.
+void autokol_addAscensionMeat(int meat)
+{
+	if(meat <= 0) return;
+	string[int] s = split_string(get_property("autokol_ascensionMeat"), ":");
+	int total = count(s) == 2 && s[0].to_int() == my_ascensions() ? s[1].to_int() : 0;
+	set_property("autokol_ascensionMeat", my_ascensions() + ":" + (total + meat));
+}
+
 // autokol's work before each turn of autoscend's loop: report the last turn and sell what it dropped, run the upgrade
 // check when it's due, and stop at the turn limit or when autoscend keeps making no adventure. False stops the day.
 boolean autokol_betweenTurns()
@@ -574,6 +586,7 @@ boolean autokol_betweenTurns()
 	if(last.found)
 	{
 		reportTurn(last);
+		autokol_addAscensionMeat(last.meat);
 		sellDrops(last.drops);
 		// after an HP-farming turn (_autokol_hpFarmBase names its turn), where the stall's seal tooth is held
 		string[int] hpBase = split_string(get_property("_autokol_hpFarmBase"), ":");
@@ -1140,7 +1153,6 @@ void autokol_ascend()
 		+ next.to_int() + "&whichpath=" + $path[Standard].id + "&asctype=" + asctype + "&nopetok=1&noskillsok=1&lamepathok=1&lamesignok=1&pwd", true);
 	if(my_class() != next) abort("autokol ascend: still in Valhalla after reincarnating (class " + my_class() + "); check the form by hand.");
 	remove_property("autokol_valhallaAt");
-	set_property("autokol_ascensionStart", my_ascensions() + ":" + autokol_totalMeat());	// what autokol prevalhalla's profit counts from
 	print("autokol ascend: reincarnated: " + my_class() + ", " + my_sign() + ", " + my_path() + ".", "blue");
 }
 
