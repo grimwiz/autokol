@@ -157,6 +157,145 @@ int autokol_songLimit()
 	return (boolean_modifier("Four Songs") ? 4 : 3) + numeric_modifier("Additional Song").to_int();
 }
 
+// ---------------------------------------------------------------- The Ode to Booze from a buffbot
+// Without the skill, ask a buffbot, as VeracityMeatFarm does: Buffy (free), then Testudinata (1 Meat), then Noblesse
+// Oblige (15 Meat), up to 2 minutes each. Only out of Ronin and Hardcore (can_interact): until then KoL refuses buffs
+// from other players. If none answers, no more asking today (_autokol_buffbotOdeFailed, shared by every script).
+// Moved from autosea and autoslime, which had the same three bots (plan step 22).
+record autokol_buffbot
+{
+	string name;
+	string command;
+};
+
+autokol_buffbot[int] AUTOKOL_ODE_BOTS = {
+	1 : new autokol_buffbot("Buffy", "send to buffy || The Ode to Booze"),
+	2 : new autokol_buffbot("Testudinata", "csend 1 meat to Testudinata"),
+	3 : new autokol_buffbot("Noblesse Oblige", "csend 15 meat to Noblesse Oblige")
+};
+
+boolean autokol_buffbotOdePossible()
+{
+	return !have_skill($skill[The Ode to Booze]) && can_interact() && !get_property("_autokol_buffbotOdeFailed").to_boolean();
+}
+
+// song slots full: shrug the song (other than Ode) with the fewest turns left, so Ode can land
+void autokol_songRoomForOde(string script)
+{
+	if(have_effect($effect[Ode to Booze]) > 0 || autokol_songs() < autokol_songLimit())
+	{
+		return;
+	}
+	effect shortest = $effect[none];
+	foreach eff in my_effects()
+	{
+		if(eff.song && eff != $effect[Ode to Booze] && (shortest == $effect[none] || have_effect(eff) < have_effect(shortest)))
+		{
+			shortest = eff;
+		}
+	}
+	if(shortest != $effect[none])
+	{
+		autokol_info(script, "Shrugging " + shortest + " to make room for The Ode to Booze.");
+		cli_execute("shrug " + shortest);
+	}
+}
+
+// Asks the buffbots in turn until Ode covers turns; makeRoom shrugs a song first if the slots are full. True if Ode is
+// running afterwards.
+boolean autokol_buffbotOde(string script, int turns, boolean makeRoom)
+{
+	if(!autokol_buffbotOdePossible() || have_effect($effect[Ode to Booze]) >= turns)
+	{
+		return have_effect($effect[Ode to Booze]) > 0;
+	}
+	if(makeRoom)
+	{
+		autokol_songRoomForOde(script);
+	}
+	foreach i, bot in AUTOKOL_ODE_BOTS
+	{
+		if(have_effect($effect[Ode to Booze]) >= turns)
+		{
+			break;
+		}
+		if(!is_online(bot.name))
+		{
+			autokol_info(script, bot.name + " is not online.");
+			continue;
+		}
+		int before = have_effect($effect[Ode to Booze]);
+		autokol_info(script, "Asking " + bot.name + " for The Ode to Booze.");
+		cli_execute(bot.command);
+		for w from 1 to 12
+		{
+			waitq(10);
+			refresh_status();
+			if(have_effect($effect[Ode to Booze]) > before)
+			{
+				break;
+			}
+		}
+		if(have_effect($effect[Ode to Booze]) <= before)
+		{
+			autokol_info(script, "No answer from " + bot.name + " in 2 minutes.");
+		}
+	}
+	if(have_effect($effect[Ode to Booze]) == 0)
+	{
+		autokol_warn(script, "No buffbot gave The Ode to Booze; drinking without it for the rest of today.");
+		set_property("_autokol_buffbotOdeFailed", "true");
+	}
+	return have_effect($effect[Ode to Booze]) > 0;
+}
+
+// ---------------------------------------------------------------- clan areas, Coated in Slime
+// The clan's dungeons and basement need a clan (moved from autokol_tasks.ash, plan step 23)
+boolean autokol_clanAreaClosed(location loc)
+{
+	return ($strings[Clan Basement, Hobopolis, Dreadsylvania] contains loc.zone) && get_clan_id() <= 0;
+}
+
+// The Slime Tube's debuff hits at the start of every fight, anywhere, harder as it runs down. KoLmafia can't shrug it;
+// a chamois from The Bucket by the tube wipes it off, free. The bucket is the clan's, so the last
+// autoslime_bucketReserve (default 200) are left for others. The count the page shows is kept for the day in
+// _autoslime_bucketLeft, and in autokol_bucketLeft after a wipe (-1 if the page didn't say). Moved from autoslime;
+// autosea had its own wipe without the reserve (plan step 23, the clan's bucket rule).
+int autokol_bucketLeft = -1;
+
+boolean autokol_wipeSlime(string script)
+{
+	autokol_bucketLeft = -1;
+	if(have_effect($effect[Coated in Slime]) == 0)
+	{
+		return true;
+	}
+	string known = get_property("_autoslime_bucketLeft");
+	int reserve = autokol_setting("autoslime", "bucketReserve", "200").to_int();
+	if(known != "" && known.to_int() <= reserve)
+	{
+		autokol_warn(script, "The bucket had only " + known + " chamois last time; leaving them for the clan (autoslime_bucketReserve = " + reserve + ").");
+		return false;
+	}
+	int turnsBefore = my_turncount();
+	string page = visit_url("clan_slimetube.php?action=chamois");
+	matcher left = create_matcher("There (?:are|is) ([\\d,]+) chamoi", page);
+	boolean counted = left.find();
+	if(counted)
+	{
+		autokol_bucketLeft = left.group(1).to_int();
+		set_property("_autoslime_bucketLeft", autokol_bucketLeft.to_string());
+	}
+	if(have_effect($effect[Coated in Slime]) > 0)
+	{
+		autokol_warn(script, "The chamois didn't wipe off the slime.");
+		return false;
+	}
+	autokol_info(script, "Wiped off the slime with a chamois" + (counted ? " (" + left.group(1) + " left in the bucket)" : "")
+		+ (my_turncount() > turnsBefore ? "; it took a turn." : "."));
+	return true;
+}
+
 // ---------------------------------------------------------------- hoverboard
 
 // The hoverboard explodes when worn for more than 50 adventures in a day (wiki: Hoverboard), leaving Blown-Up Feet for
