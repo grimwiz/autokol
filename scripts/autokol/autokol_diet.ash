@@ -337,28 +337,7 @@ boolean autokol_dietBuffbotOdePossible()
 // fewest turns left when the slots are full; the caller's buff step recasts it later), else from a buffbot
 void autokol_odeFor(int turns)
 {
-	if(have_skill($skill[The Ode to Booze]))
-	{
-		autokol_songRoomForOde(autokol_dietScript);
-		//MP is often low straight after a fight; restoring it costs far less than the adventures Ode adds
-		if(have_effect($effect[Ode to Booze]) < turns && my_mp() < mp_cost($skill[The Ode to Booze]))
-		{
-			restore_mp(mp_cost($skill[The Ode to Booze]));
-		}
-		while(have_effect($effect[Ode to Booze]) < turns && my_mp() >= mp_cost($skill[The Ode to Booze]))
-		{
-			int odeBefore = have_effect($effect[Ode to Booze]);
-			use_skill(1, $skill[The Ode to Booze]);
-			if(have_effect($effect[Ode to Booze]) == odeBefore)
-			{
-				break;
-			}
-		}
-	}
-	else if(autokol_dietSetting("buffbotOde", "true").to_boolean())
-	{
-		autokol_buffbotOde(autokol_dietScript, turns, true);
-	}
+	autokol_ode(autokol_dietScript, turns, true, autokol_dietSetting("buffbotOde", "true").to_boolean());
 }
 
 // a drink's adventures, with The Ode to Booze's 1 per drunkenness when you know it or a buffbot can cast it

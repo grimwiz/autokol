@@ -263,6 +263,152 @@ boolean autokol_buffbotOde(string script, int turns, boolean makeRoom)
 	return have_effect($effect[Ode to Booze]) > 0;
 }
 
+// The Ode to Booze for turns: your own skill (MP restored for it), else a buffbot when botOk. makeRoom shrugs the
+// song with the fewest turns left when every slot is full; without it nothing is done then. Moved from autosea's diet
+// (makeRoom) and autoslime's bile bladder (no makeRoom), plan step 22.
+void autokol_ode(string script, int turns, boolean makeRoom, boolean botOk)
+{
+	if(!makeRoom && have_effect($effect[Ode to Booze]) == 0 && autokol_songs() >= autokol_songLimit())
+	{
+		return;
+	}
+	if(have_skill($skill[The Ode to Booze]))
+	{
+		if(makeRoom)
+		{
+			autokol_songRoomForOde(script);
+		}
+		//MP is often low straight after a fight; restoring it costs far less than the adventures Ode adds
+		if(have_effect($effect[Ode to Booze]) < turns && my_mp() < mp_cost($skill[The Ode to Booze]))
+		{
+			restore_mp(mp_cost($skill[The Ode to Booze]));
+		}
+		while(have_effect($effect[Ode to Booze]) < turns && my_mp() >= mp_cost($skill[The Ode to Booze]))
+		{
+			int odeBefore = have_effect($effect[Ode to Booze]);
+			use_skill(1, $skill[The Ode to Booze]);
+			if(have_effect($effect[Ode to Booze]) == odeBefore)
+			{
+				break;
+			}
+		}
+	}
+	else if(botOk)
+	{
+		autokol_buffbotOde(script, turns, makeRoom);
+	}
+}
+
+// ---------------------------------------------------------------- casting buff skills
+// Moved from autosea (as_farmBuffs and its limits) and autoslime (sl_mlBuffs), plan step 22.
+
+// a maximizer boost that's safe to run unattended: skills granted by an item make the maximizer equip that item first,
+// and that gear swap would be undone at once
+boolean autokol_boostCommandOk(string command)
+{
+	return command.index_of("equip") < 0 && command.index_of("unequip") < 0;
+}
+
+// skills that failed this run (e.g. item-granted ones already used today): don't keep retrying them
+boolean[skill] autokol_failedSkills;
+
+// run a boost command; remember the skill if it fails
+void autokol_runBoost(string command, skill sk)
+{
+	if(!cli_execute(command) && sk != $skill[none])
+	{
+		autokol_failedSkills[sk] = true;
+	}
+}
+
+boolean autokol_expressionActive()
+{
+	foreach eff in my_effects()
+	{
+		if(eff.to_skill().expression)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+// The limits the maximizer ignores: Accordion Thief songs (keepOdeSlot leaves one free for The Ode to Booze while it
+// isn't running and you know it), one expression at a time, never rebind a pasta thrall, never a skill costing
+// adventures, nor one used up today.
+boolean autokol_skillFitsLimits(skill sk, boolean keepOdeSlot)
+{
+	if(autokol_failedSkills contains sk)
+	{
+		return false;
+	}
+	if(!sk.buff || adv_cost(sk) > 0)
+	{
+		return false;	//only real buffs, and never one that costs adventures (e.g. Hibernate)
+	}
+	if(sk.dailylimit > 0 && sk.timescast >= sk.dailylimit)
+	{
+		return false;	//already used up today
+	}
+	int keep = keepOdeSlot && have_skill($skill[The Ode to Booze]) && have_effect($effect[Ode to Booze]) == 0 ? 1 : 0;
+	if(sk.song && autokol_songs() + keep >= autokol_songLimit())
+	{
+		return false;
+	}
+	if(sk.expression && autokol_expressionActive())
+	{
+		return false;
+	}
+	return sk.to_string().index_of("Bind ") != 0;
+}
+
+boolean autokol_skillFitsLimits(skill sk)
+{
+	return autokol_skillFitsLimits(sk, false);
+}
+
+// Cast your own buff skills (never consumables) that the maximizer suggests for expr, within the limits above. A cast
+// needs MP for it plus mpSpare; restoreMp restores that much first, otherwise the skill is skipped. stopModifier, when
+// given, stops casting once that modifier reaches stopAt (autoslime's ML cap).
+void autokol_castBuffs(string script, string expr, int mpSpare, boolean restoreMp, boolean keepOdeSlot, string stopModifier,
+	float stopAt)
+{
+	foreach i, entry in maximize(expr, 0, 0, true, false)
+	{
+		if(stopModifier != "" && numeric_modifier(stopModifier) >= stopAt)
+		{
+			return;
+		}
+		skill sk = entry.skill;
+		if(entry.score <= 0 || sk == $skill[none] || !have_skill(sk) || entry.command == "")
+		{
+			continue;
+		}
+		if(entry.display.index_of("<font color=gray>") != -1)
+		{
+			continue;
+		}
+		if(entry.effect != $effect[none] && have_effect(entry.effect) > 0)
+		{
+			continue;
+		}
+		if(!autokol_skillFitsLimits(sk, keepOdeSlot) || !autokol_boostCommandOk(entry.command))
+		{
+			continue;
+		}
+		if(restoreMp && my_mp() < mp_cost(sk) + mpSpare)
+		{
+			restore_mp(mp_cost(sk) + mpSpare);
+		}
+		if(my_mp() < mp_cost(sk) + mpSpare)
+		{
+			continue;
+		}
+		autokol_debug(script, "buff: " + entry.command);
+		autokol_runBoost(entry.command, sk);
+	}
+}
+
 // ---------------------------------------------------------------- clan areas, Coated in Slime
 // The clan's dungeons and basement need a clan (moved from autokol_tasks.ash, plan step 23)
 boolean autokol_clanAreaClosed(location loc)
