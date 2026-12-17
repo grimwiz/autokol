@@ -299,6 +299,25 @@ void autokol_ode(string script, int turns, boolean makeRoom, boolean botOk)
 	}
 }
 
+// ---------------------------------------------------------------- after an adventure
+// The checks autohobo, autodread and autoslime made after each adv1 (plan step 27): beaten up stops the run, and an
+// adventure that spent no turn and that adv1 reported failed is a stop with KoLmafia's reason above it. detail is
+// added to that message. autosea keeps its own: it counts quest progress as success and records Meat per turn.
+boolean autokol_advAfter(string script, location loc, boolean ok, int turnsBefore, string detail)
+{
+	if(have_effect($effect[Beaten Up]) > 0)
+	{
+		autokol_warn(script, "Beaten up in " + loc + ". Stopping.");
+		return false;
+	}
+	if(!ok && my_turncount() == turnsBefore)
+	{
+		autokol_warn(script, "The adventure at " + loc + " didn't happen" + detail + ". KoLmafia's reason is in the CLI just above.");
+		return false;
+	}
+	return true;
+}
+
 // ---------------------------------------------------------------- getting items
 // qty of it into inventory without buying: from the closet, then from Hagnk's and (useShop) your own mall store. Stock
 // in your store is already yours: taking it back beats buying someone else's (a sea lasso is about 3,900 in the mall,
