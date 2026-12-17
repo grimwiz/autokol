@@ -118,6 +118,20 @@ boolean autokol_hitsTooHard(int hit, int rounds, float share)
 	return hit * rounds >= my_maxhp() * share;
 }
 
+// ---------------------------------------------------------------- too drunk to adventure
+// Past the drunk limit every adventure is "Gutterbound" and the turn is lost (autosea 378ae53: autogrim at 22/19 lost
+// turn 2593 that way). Each script's turn loop stops on this (user, 2026-12-17: "add the drink limit fix").
+boolean autokol_overdrunk(string script)
+{
+	if(my_inebriety() <= inebriety_limit())
+	{
+		return false;
+	}
+	autokol_warn(script, "Too drunk to adventure (drunkenness " + my_inebriety() + "/" + inebriety_limit()
+		+ "): every turn would be lost. Stopping until rollover.");
+	return true;
+}
+
 // ---------------------------------------------------------------- what we hold, songs
 // How many of an item the account holds outside the display case: inventory, worn, closet and Hagnk's. withDisplay
 // counts the display case too, for "do we own one" (books, set pieces) rather than "can we use one".
