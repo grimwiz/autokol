@@ -299,6 +299,30 @@ void autokol_ode(string script, int turns, boolean makeRoom, boolean botOk)
 	}
 }
 
+// ---------------------------------------------------------------- stalling a fight
+// A combat-reusable item that does about 1 damage, used each round to keep a monster alive: autokol's HP farm stalls for
+// its pet's heal (autokol_stallCombat), autoslime for the slime's loogie to take a rusty item (sl_convertFilter). Each
+// keeps its own stop rules. Moved from autokol_tasks.ash, plan step 24.
+item autokol_stallItem()
+{
+	foreach it in $items[seal tooth, spices]
+	{
+		if(item_amount(it) > 0) return it;
+	}
+	return $item[none];
+}
+
+// A seal tooth from the Hermit, once a day if none is held: KoLmafia trades a worthless item for it, and buys the
+// Hermit permit and the worthless item if it has to (a few hundred Meat at most).
+item autokol_getStallItem()
+{
+	item it = autokol_stallItem();
+	if(it != $item[none] || get_property("_autokol_stallItemTried").to_boolean() || my_meat() < 1000) return it;
+	set_property("_autokol_stallItemTried", true);
+	retrieve_item(1, $item[seal tooth]);
+	return autokol_stallItem();
+}
+
 // ---------------------------------------------------------------- casting buff skills
 // Moved from autosea (as_farmBuffs and its limits) and autoslime (sl_mlBuffs), plan step 22.
 

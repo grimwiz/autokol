@@ -2457,14 +2457,7 @@ float autokol_zoneHitsPerFight(location loc)
 // The stall's rounds and item (autokol_stallCombat, below).
 int autokol_stallRounds = 14;
 
-item autokol_stallItem()
-{
-	foreach it in $items[seal tooth, spices]
-	{
-		if(item_amount(it) > 0) return it;
-	}
-	return $item[none];
-}
+// autokol_stallItem is in autokol_common.ash
 
 // What our HP-restoring familiar gives back in a fight there: its heal a round (autokol_petHealPerRound) for each round
 // the monster lives through our attack (user, 2026-11-27: "multi hits would give regen pet a chance"; "score each zone
@@ -2887,16 +2880,7 @@ void autokol_buyFarmedHp(int startMeat)
 //   - HP is at the farm's target (autokol_hpFarmTarget: full after a restore failure, else one over 75%, of the
 //     decision's max HP)
 //   - the familiar out isn't one that heals HP, or there's no stall item
-// A seal tooth from the Hermit, once a day if none is held: KoLmafia trades a worthless item for it, and buys the
-// Hermit permit and the worthless item if it has to (a few hundred Meat at most).
-item autokol_getStallItem()
-{
-	item it = autokol_stallItem();
-	if(it != $item[none] || get_property("_autokol_stallItemTried").to_boolean() || my_meat() < 1000) return it;
-	set_property("_autokol_stallItemTried", true);
-	retrieve_item(1, $item[seal tooth]);
-	return autokol_stallItem();
-}
+// autokol_getStallItem (a seal tooth from the Hermit) is in autokol_common.ash
 
 
 string autokol_stallCombat(int round, monster enemy, string text)
