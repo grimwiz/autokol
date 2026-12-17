@@ -1568,10 +1568,14 @@ float autokol_consumableDropValue(item it, boolean[string] open)
 // The chance one fight gives a drop, at our item drop bonus: ordinary drops ("") scale with it, "n" ones don't, and the
 // rest (pickpocket-only, conditional or otherwise special) count as 0. Shared by the Meat value of a zone and the
 // upgrade check's drop zones (bestDropZone).
+// KoLmafia's drop types (data/monsters.txt): "" and "n" (can't be pickpocketed) are scaled by item drop, "f" is a fixed
+// rate that item drop doesn't change; "c" (conditional), "p" (pickpocket only) and the rest count as 0. Until
+// 2026-12-17 "n" was taken as fixed and "f" as 0, undervaluing most drops (sea plan, PLAN_UNIFIED_GOALS.md).
 float autokol_dropChance(float rate, string type, float itemBonus)
 {
+	if(type == "f") return min(1.0, rate / 100.0);
 	if(type != "" && type != "n") return 0;
-	return min(1.0, rate / 100.0 * (type == "n" ? 1.0 : itemBonus));
+	return min(1.0, rate / 100.0 * itemBonus);
 }
 
 float autokol_zoneMeatPerTurn(location loc)
