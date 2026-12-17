@@ -2,6 +2,57 @@
 // them (user, 2026-12-16: "we're having to duplicate things and fall for traps multiple times"). Plain ASH only: no
 // autoscend import, so a script that doesn't run autoscend can import it.
 
+// ---------------------------------------------------------------- messages and settings, by script
+// Each auto script passes its own name ("autosea", "autohobo", ...): messages read "[<script>] ...", its settings are the
+// properties "<script>_<name>", and its debug lines show while "<script>_debug" is true. Moved from autosea, which
+// autohobo, autodread and autoslime had copied with their own prefix (user, 2026-12-17: "the autosea, autohobo
+// autoslime, autodread should remove their duplicate functions and use them from autokol").
+
+void autokol_info(string script, string msg)
+{
+	print("[" + script + "] " + msg, "blue");
+}
+
+void autokol_warn(string script, string msg)
+{
+	print("[" + script + "] " + msg, "red");
+}
+
+void autokol_debug(string script, string msg)
+{
+	if(get_property(script + "_debug").to_boolean())
+	{
+		print("[" + script + " debug] " + msg, "gray");
+	}
+}
+
+string autokol_setting(string script, string name, string fallback)
+{
+	string value = get_property(script + "_" + name);
+	return value == "" ? fallback : value;
+}
+
+// KoLmafia properties a script takes over for its run; autokol_restoreOverrides puts back the values they had first.
+string[string] autokol_savedPrefs;
+
+void autokol_override(string prop, string value)
+{
+	if(!(autokol_savedPrefs contains prop))
+	{
+		autokol_savedPrefs[prop] = get_property(prop);
+	}
+	set_property(prop, value);
+}
+
+void autokol_restoreOverrides()
+{
+	foreach prop, value in autokol_savedPrefs
+	{
+		set_property(prop, value);
+	}
+	clear(autokol_savedPrefs);
+}
+
 // ---------------------------------------------------------------- hoverboard
 
 // The hoverboard explodes when worn for more than 50 adventures in a day (wiki: Hoverboard), leaving Blown-Up Feet for
