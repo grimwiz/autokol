@@ -3,6 +3,7 @@ since r29000;
 import <autoscend.ash>
 import <autokol/autokol_tasks.ash>
 import <autokol/autokol_upgrade.ash>
+import <autokol/autokol_diet.ash>
 
 // autostart: plays the lives autoscend won't start on its own (design: KOL Helper designs/autokol.md).
 //
@@ -915,11 +916,12 @@ void autokol_play()
 		while(autokol_betweenTurns())
 		{
 			// out of adventures with stomach or liver left: autoscend's consumeStuff does nothing after the King, so the
-			// shared aftercore diet, `autosea diet` (user, 2026-12-04: "autogrim should not stop as out of turns or zones as
+			// shared aftercore diet, autokol_diet.ash with Fishy off (was `autosea diet`) (user, 2026-12-04: "autogrim should not stop as out of turns or zones as
 			// it has liver"; on 2026-12-04 it stopped at 0 adventures with 14 liver left, after closing 30 zones that had played no turn only for want of adventures)
 			if(my_adventures() == 0)
 			{
-				cli_execute("autosea diet");
+				autokol_dietScript = "autokol";
+				autokol_diet();
 				if(my_adventures() == 0) break;	// nothing left worth eating or drinking: bedtime
 			}
 			location zone = autokol_bestZone("meat", closed);
