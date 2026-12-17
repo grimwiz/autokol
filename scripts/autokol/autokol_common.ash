@@ -53,6 +53,71 @@ void autokol_restoreOverrides()
 	clear(autokol_savedPrefs);
 }
 
+// ---------------------------------------------------------------- recovery
+// Restores HP to full when it's under hpShare of maximum, and MP to mpTarget (at most maximum) when it's under mpBelow;
+// cureBeatenUp removes Beaten Up first. Every restore runs inside "try": a failed one (KoLmafia's "Autorecovery failed",
+// e.g. short of MP for Tongue of the Walrus) otherwise leaves an error that makes later calls return false, so on
+// 2026-12-16 autogrim stopped at 1007/1007 HP saying it couldn't recover. Each script keeps its own thresholds and its
+// own test of whether it may fight (plan step 20: moved as they were).
+void autokol_recover(float hpShare, int mpBelow, int mpTarget, boolean cureBeatenUp)
+{
+	if(cureBeatenUp && have_effect($effect[Beaten Up]) > 0)
+	{
+		cli_execute("try; uneffect Beaten Up");
+	}
+	if(my_hp() < my_maxhp() * hpShare)
+	{
+		cli_execute("try; ash restore_hp(" + my_maxhp() + ")");
+	}
+	if(my_mp() < mpBelow)
+	{
+		cli_execute("try; ash restore_mp(" + min(my_maxmp(), mpTarget) + ")");
+	}
+}
+
+// ---------------------------------------------------------------- danger
+// The hardest hit a round among a zone's monsters, KoLmafia's estimate (expected_damage) with the gear and buffs on now;
+// autokol_worstMonster is the one that hits it. appearingOnly counts only monsters with a chance to appear now
+// (appearance_rates), otherwise every monster KoLmafia lists for the zone (get_monsters); skipBosses leaves bosses out.
+// Each script keeps its own rounds and HP share (plan step 21: moved as they were; the user's death-gate rule favours the fight model
+// later).
+monster autokol_worstMonster;
+
+int autokol_worstHit(location loc, boolean appearingOnly, boolean skipBosses)
+{
+	int worst = 0;
+	autokol_worstMonster = $monster[none];
+	monster[int] mons;
+	if(appearingOnly)
+	{
+		foreach mon, rate in appearance_rates(loc)
+		{
+			if(rate > 0 && mon != $monster[none]) mons[count(mons)] = mon;
+		}
+	}
+	else
+	{
+		mons = get_monsters(loc);
+	}
+	foreach i, mon in mons
+	{
+		if(skipBosses && mon.boss) continue;
+		int dmg = expected_damage(mon);
+		if(dmg > worst)
+		{
+			worst = dmg;
+			autokol_worstMonster = mon;
+		}
+	}
+	return worst;
+}
+
+// whether a hit this hard, for this many rounds, takes share of maximum HP or more
+boolean autokol_hitsTooHard(int hit, int rounds, float share)
+{
+	return hit * rounds >= my_maxhp() * share;
+}
+
 // ---------------------------------------------------------------- what we hold, songs
 // How many of an item the account holds outside the display case: inventory, worn, closet and Hagnk's. withDisplay
 // counts the display case too, for "do we own one" (books, set pieces) rather than "can we use one".
