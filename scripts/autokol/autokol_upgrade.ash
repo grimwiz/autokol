@@ -3416,11 +3416,6 @@ int autokol_totalMeat()
 	return my_meat() + my_closet_meat() + my_storage_meat();
 }
 
-int autokol_heldAnywhere(item it)
-{
-	return item_amount(it) + closet_amount(it) + storage_amount(it) + equipped_amount(it);
-}
-
 int autokol_speedprepEarned()
 {
 	string[int] start = split_string(get_property("_autokol_speedprepStart"), ",");

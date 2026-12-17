@@ -1442,14 +1442,6 @@ float autokol_turnValue(int meat)
 // It's never worth more than buying the same adventures (user, 2026-11-25: "apply the ceiling, so dropped food is
 // priced no more than bought"): autogrim fills its liver with overpriced beer, 2 adventures for 100 Meat, so a bottle
 // of popskull (3 adventures) is worth at most 150, not the 500 of its 1 extra adventure at the turn value.
-float autokol_avgAdventures(item it)
-{
-	matcher m = create_matcher("(\\d+)(?:-(\\d+))?", it.adventures);
-	if(!m.find()) return 0;
-	float low = m.group(1).to_float();
-	float high = m.group(2) == "" ? low : m.group(2).to_float();
-	return (low + high) / 2;
-}
 
 // Whether today's stomach ("food") and liver ("booze") have room that what's on hand doesn't fill.
 boolean[string] autokol_organsOpen()

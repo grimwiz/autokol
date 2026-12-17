@@ -53,6 +53,45 @@ void autokol_restoreOverrides()
 	clear(autokol_savedPrefs);
 }
 
+// ---------------------------------------------------------------- what we hold, songs
+// How many of an item the account holds outside the display case: inventory, worn, closet and Hagnk's. withDisplay
+// counts the display case too, for "do we own one" (books, set pieces) rather than "can we use one".
+int autokol_heldAnywhere(item it, boolean withDisplay)
+{
+	return item_amount(it) + equipped_amount(it) + closet_amount(it) + storage_amount(it) + (withDisplay ? display_amount(it) : 0);
+}
+
+int autokol_heldAnywhere(item it)
+{
+	return autokol_heldAnywhere(it, false);
+}
+
+// a food's, drink's or spleen item's average adventures ("3-5" is 4)
+float autokol_avgAdventures(item it)
+{
+	matcher m = create_matcher("(\\d+)(?:-(\\d+))?", it.adventures);
+	if(!m.find()) return 0;
+	float low = m.group(1).to_float();
+	float high = m.group(2) == "" ? low : m.group(2).to_float();
+	return (low + high) / 2;
+}
+
+// Accordion Thief songs running, and how many can run at once (3, 4 with Four Songs, plus Additional Song)
+int autokol_songs()
+{
+	int n = 0;
+	foreach eff in my_effects()
+	{
+		if(eff.song) n += 1;
+	}
+	return n;
+}
+
+int autokol_songLimit()
+{
+	return (boolean_modifier("Four Songs") ? 4 : 3) + numeric_modifier("Additional Song").to_int();
+}
+
 // ---------------------------------------------------------------- hoverboard
 
 // The hoverboard explodes when worn for more than 50 adventures in a day (wiki: Hoverboard), leaving Blown-Up Feet for
