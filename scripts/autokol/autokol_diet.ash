@@ -101,12 +101,7 @@ int autokol_dietAdvReserve()
 // 378ae53), and with autokol_dietFishy a sea adventure without Fishy costs 2
 boolean autokol_dietHaveAdventures()
 {
-	if(my_inebriety() > inebriety_limit())
-	{
-		return false;
-	}
-	int cost = autokol_dietFishy && have_effect($effect[Fishy]) == 0 ? 2 : 1;
-	return my_adventures() >= autokol_dietAdvReserve() + cost;
+	return autokol_haveAdventures(autokol_dietAdvReserve(), autokol_dietFishy);
 }
 
 boolean autokol_sushiMatInstalled()

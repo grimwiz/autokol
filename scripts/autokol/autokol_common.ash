@@ -150,6 +150,48 @@ boolean autokol_hitsTooHard(int hit, int rounds, float share)
 	return hit * rounds >= my_maxhp() * share;
 }
 
+// The danger check every script shares: too dangerous when the zone's worst monster (or mon, if given) does share of
+// maximum HP or more in rounds rounds (autokol_worstHit, autokol_expectedHit). autokol_dangerMonster and autokol_dangerHit
+// say which monster and how much a round, for the caller's own message.
+monster autokol_dangerMonster;
+int autokol_dangerHit;
+
+boolean autokol_tooDangerous(location loc, monster mon, int rounds, float share, boolean appearingOnly, boolean skipBosses)
+{
+	if(mon != $monster[none])
+	{
+		autokol_dangerMonster = mon;
+		autokol_dangerHit = autokol_expectedHit(mon);
+	}
+	else
+	{
+		autokol_dangerHit = autokol_worstHit(loc, appearingOnly, skipBosses);
+		autokol_dangerMonster = autokol_worstMonster;
+	}
+	return autokol_hitsTooHard(autokol_dangerHit, rounds, share);
+}
+
+// The same, saying why once per zone and script until autokol_dangerSaid is cleared (after getting stronger); advice
+// says what opens it up.
+boolean[string] autokol_dangerSaid;
+
+boolean autokol_zoneSafe(string script, location loc, monster mon, int rounds, float share, boolean appearingOnly, boolean skipBosses, string advice)
+{
+	if(!autokol_tooDangerous(loc, mon, rounds, share, appearingOnly, skipBosses))
+	{
+		return true;
+	}
+	if(!(autokol_dangerSaid contains (script + "|" + loc)))
+	{
+		autokol_dangerSaid[script + "|" + loc] = true;
+		monster m = autokol_dangerMonster;
+		autokol_warn(script, "Skipping " + loc + ": " + m + " does about " + autokol_dangerHit + " a round on average (hits of about "
+			+ expected_damage(m) + ", landing " + round(100 * autokol_monsterHitChance(m)) + "% of the time against your Moxie), and you have "
+			+ my_maxhp() + " HP." + (advice == "" ? "" : " " + advice));
+	}
+	return false;
+}
+
 // ---------------------------------------------------------------- too drunk to adventure
 // Past the drunk limit every adventure is "Gutterbound" and the turn is lost (autosea 378ae53: autogrim at 22/19 lost
 // turn 2593 that way). Each script's turn loop stops on this (user, 2026-12-17: "add the drink limit fix").
@@ -162,6 +204,82 @@ boolean autokol_overdrunk(string script)
 	autokol_warn(script, "Too drunk to adventure (drunkenness " + my_inebriety() + "/" + inebriety_limit()
 		+ "): every turn would be lost. Stopping until rollover.");
 	return true;
+}
+
+// ---------------------------------------------------------------- adventures left, the turn loop
+// Enough left for another adventure: never overdrunk, and underwater without Fishy (fishyCost) an adventure costs 2.
+boolean autokol_haveAdventures(int reserve, boolean fishyCost)
+{
+	if(my_inebriety() > inebriety_limit())
+	{
+		return false;
+	}
+	int cost = fishyCost && have_effect($effect[Fishy]) == 0 ? 2 : 1;
+	return my_adventures() >= reserve + cost;
+}
+
+// The turn loop of the scripts that play a step at a time (autohobo, autodread, autoslime): stop past the drunk limit
+// (every turn would be lost); out of adventures, eat and drink (dietFn) rather than stop, and if that gives none, say so
+// and run outFn (bedtime, or more detail); otherwise the step (stepFn, false to stop) until maxTurns are spent (-1: no
+// limit), or three steps in a row spend no turn. Function names are called by name (call).
+void autokol_turnLoop(string script, int maxTurns, int reserve, string stepFn, string dietFn, string outFn)
+{
+	int start = my_turncount();
+	int stuck = 0;
+	while(maxTurns < 0 || my_turncount() - start < maxTurns)
+	{
+		if(autokol_overdrunk(script))
+		{
+			break;
+		}
+		if(my_adventures() <= reserve && dietFn != "")
+		{
+			call void dietFn();
+		}
+		if(my_adventures() <= reserve)
+		{
+			autokol_info(script, "Out of adventures (reserve " + reserve + "), and nothing more worth eating or drinking.");
+			if(outFn != "")
+			{
+				call void outFn();
+			}
+			break;
+		}
+		int before = my_turncount();
+		if(!(call boolean stepFn()))
+		{
+			break;
+		}
+		stuck = my_turncount() == before ? stuck + 1 : 0;
+		if(stuck >= 3)
+		{
+			autokol_warn(script, "Three steps in a row spent no turn. Stopping so it doesn't spin.");
+			break;
+		}
+	}
+	autokol_info(script, "Spent " + (my_turncount() - start) + " turns.");
+}
+
+// ---------------------------------------------------------------- Hagnk's out of Ronin
+// Out of Ronin everything in Hagnk's is free to use: empty the items once per ascension (KoLmafia records it in
+// lastEmptiedStorage) and take the Meat. No turn. autokol does it as Ronin ends; autosea on startup (2026-12-06: grimwiz
+// freed the King with Hagnk's full and autosea stopped for want of a 2,100 Meat cheatsheet with 1,989 on hand).
+void autokol_emptyStorage(string script)
+{
+	if(!can_interact())
+	{
+		return;		//Ronin or Hardcore: each pull counts
+	}
+	if(get_property("lastEmptiedStorage").to_int() != my_ascensions())
+	{
+		autokol_info(script, "Out of Ronin, so emptying Hagnk's.");
+		cli_execute("pull all");
+	}
+	if(my_storage_meat() > 0)
+	{
+		autokol_info(script, "Out of Ronin, so taking " + my_storage_meat() + " Meat out of Hagnk's.");
+		cli_execute("pull " + my_storage_meat() + " meat");
+	}
 }
 
 // ---------------------------------------------------------------- what we hold, songs

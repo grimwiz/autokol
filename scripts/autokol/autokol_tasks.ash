@@ -1356,26 +1356,12 @@ float autokol_restHp()
 	return hp + numeric_modifier("Bonus Resting HP");
 }
 
-// Out of Ronin, everything in Hagnk's is free to use: empty the items once per ascension and take the Meat. That's at
-// turn 1000 or, far more often, when the King is freed (runs 94 and 96 passed turn 1000 first; run 100 ended with it all
-// still in Hagnk's). Moved out of the fork (user, 2026-11-22: "emptying hagnk when ronin ends looks like it's also an
-// autokol task"); autokol_emptyStorageTask checks it every loop, as the fork's doTasks did.
+// Out of Ronin, everything in Hagnk's is free to use (autokol_emptyStorage, autokol_common.ash). That's at turn 1000 or,
+// far more often, when the King is freed (runs 94 and 96 passed turn 1000 first; run 100 ended with it all still in
+// Hagnk's). Moved out of the fork (user, 2026-11-22: "emptying hagnk when ronin ends looks like it's also an autokol task").
 void autokol_emptyStorageWhenFree()
 {
-	if(!can_interact())
-	{
-		return;
-	}
-	if(get_property("lastEmptiedStorage").to_int() != my_ascensions())
-	{
-		print("autokol: out of Ronin, so emptying Hagnk's.", "blue");
-		cli_execute("pull all");
-	}
-	if(my_storage_meat() > 0)
-	{
-		print("autokol: out of Ronin, so taking " + my_storage_meat() + " Meat out of Hagnk's.", "blue");
-		cli_execute("pull " + my_storage_meat() + " meat");
-	}
+	autokol_emptyStorage("autokol");
 }
 
 // The Misshapen Animal Skeleton, a long-term goal: its bone piles are opened for parts, not sold.
