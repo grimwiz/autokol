@@ -493,6 +493,10 @@ boolean autokol_fetch(string script, int qty, item it, boolean useShop)
 // Fetch (autokol_fetch), then buy the rest from the mall or an NPC store (KoLmafia buys from the NPC first when it's
 // cheaper) at no more than maxPrice each; capName names the setting in the warning. Moved from the diet's default
 // getter; autohobo's sewer items and autodread's carriage drinks buy through it too (plan step 26).
+// A purchase that failed (no listing at the price KoLmafia knew: autogrim tried an Unconscious Collective Dream Jar
+// about 20 times on 2026-12-18, a mall search each turn) isn't tried again this session.
+boolean[item] autokol_buyFailed;
+
 boolean autokol_getUnder(string script, int qty, item it, int maxPrice, boolean useShop, string capName)
 {
 	if(autokol_fetch(script, qty, it, useShop))
@@ -515,8 +519,17 @@ boolean autokol_getUnder(string script, int qty, item it, int maxPrice, boolean 
 			+ ", over " + capName + " (" + maxPrice + ")."));
 		return false;
 	}
+	if(autokol_buyFailed contains it)
+	{
+		return false;	//failed earlier this session: said then
+	}
 	autokol_info(script, "Buying " + missing + " " + it + " (about " + price + " each).");
 	buy(missing, it, maxPrice);
+	if(item_amount(it) < qty)
+	{
+		autokol_buyFailed[it] = true;
+		autokol_warn(script, "Couldn't buy " + it + "; not trying again this session. KoLmafia's reason is in the CLI just above.");
+	}
 	return item_amount(it) >= qty;
 }
 
