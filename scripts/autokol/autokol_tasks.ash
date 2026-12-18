@@ -1898,7 +1898,6 @@ boolean autokol_shortOfMeat()
 }
 
 float autokol_lowHpFightCost(location loc, int hp);
-float autokol_monsterHitChance(monster mob);
 float autokol_bestPerRound(monster mob);
 
 // Where monsters miss us: our Moxie at least 10 over every monster's attack there (KoL's monsters miss when you out-Moxie
@@ -2232,21 +2231,6 @@ float autokol_fumbleChance()
 	return boolean_modifier("Never Fumble") ? 0.0 : 1.0 / 22;
 }
 
-float autokol_rollHits(int x, int r)
-{
-	int wins = 0;
-	int all = 0;
-	for t from -5 to 5
-	{
-		for u from -r to r
-		{
-			all += 1;
-			if(x + u >= t) wins += 1;
-		}
-	}
-	return wins.to_float() / all;
-}
-
 float autokol_attackHitChance(monster mob)
 {
 	float lands = 1.0;
@@ -2259,13 +2243,7 @@ float autokol_attackHitChance(monster mob)
 	return (1 - autokol_fumbleChance()) * lands;
 }
 
-// The chance this monster's attack lands on us: the same roll, its attack against our Moxie (our defence), the spread
-// growing with Moxie over 200. Out-Moxied by 10 it lands 1 time in 121.
-float autokol_monsterHitChance(monster mob)
-{
-	int mox = my_buffedstat($stat[Moxie]);
-	return autokol_rollHits(monster_attack(mob) - mox, 5 + max(0, mox - 200) / 20);
-}
+// autokol_rollHits and autokol_monsterHitChance: autokol_common.ash (the danger check of every script uses them)
 
 // What damage of an element does to this monster, as a share: double against the two elements it's weak to, almost
 // nothing (1 a hit) against its own, else all of it.

@@ -76,11 +76,43 @@ void autokol_recover(float hpShare, int mpBelow, int mpTarget, boolean cureBeate
 }
 
 // ---------------------------------------------------------------- danger
-// The hardest hit a round among a zone's monsters, KoLmafia's estimate (expected_damage) with the gear and buffs on now;
-// autokol_worstMonster is the one that hits it. appearingOnly counts only monsters with a chance to appear now
-// (appearance_rates), otherwise every monster KoLmafia lists for the zone (get_monsters); skipBosses leaves bosses out.
-// Each script keeps its own rounds and HP share (plan step 21: moved as they were; the user's death-gate rule favours the fight model
-// later).
+// KoL's hit roll (wiki_cache Hit_Chance): X = attack - defence, H = X + rand(-R, R) with R = 5 + one for every 20 of
+// defence over 200, T = rand(-5, 5); it lands when H >= T. The share of (T, R) pairs where it does.
+float autokol_rollHits(int x, int r)
+{
+	int wins = 0;
+	int all = 0;
+	for t from -5 to 5
+	{
+		for u from -r to r
+		{
+			all += 1;
+			if(x + u >= t) wins += 1;
+		}
+	}
+	return wins.to_float() / all;
+}
+
+// The chance this monster's attack lands on us: the same roll, its attack against our Moxie (our defence), the spread
+// growing with Moxie over 200. Out-Moxied by 10 it lands 1 time in 121.
+float autokol_monsterHitChance(monster mob)
+{
+	int mox = my_buffedstat($stat[Moxie]);
+	return autokol_rollHits(monster_attack(mob) - mox, 5 + max(0, mox - 200) / 20);
+}
+
+// What a monster's attack takes a round on average: KoLmafia's estimate of a hit (expected_damage, with the gear and
+// buffs on now) times the chance it lands against our Moxie (user, 2026-12-18: "the model is not taking mox adequately
+// into account, any zone where the monsters just miss means that expecting max hits is pessimistic"; that day autogrim
+// was refused the Coral Corral on a 297 hit, though it took about 1 hit in 5 rounds across the sea zones).
+int autokol_expectedHit(monster mon)
+{
+	return round(expected_damage(mon) * autokol_monsterHitChance(mon));
+}
+
+// The most damage a round among a zone's monsters (autokol_expectedHit); autokol_worstMonster is the one that does it.
+// appearingOnly counts only monsters with a chance to appear now (appearance_rates), otherwise every monster KoLmafia
+// lists for the zone (get_monsters); skipBosses leaves bosses out. Each script keeps its own rounds and HP share.
 monster autokol_worstMonster;
 
 int autokol_worstHit(location loc, boolean appearingOnly, boolean skipBosses)
@@ -102,7 +134,7 @@ int autokol_worstHit(location loc, boolean appearingOnly, boolean skipBosses)
 	foreach i, mon in mons
 	{
 		if(skipBosses && mon.boss) continue;
-		int dmg = expected_damage(mon);
+		int dmg = autokol_expectedHit(mon);
 		if(dmg > worst)
 		{
 			worst = dmg;
@@ -112,7 +144,7 @@ int autokol_worstHit(location loc, boolean appearingOnly, boolean skipBosses)
 	return worst;
 }
 
-// whether a hit this hard, for this many rounds, takes share of maximum HP or more
+// whether this much a round, for this many rounds, takes share of maximum HP or more
 boolean autokol_hitsTooHard(int hit, int rounds, float share)
 {
 	return hit * rounds >= my_maxhp() * share;
