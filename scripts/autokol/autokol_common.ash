@@ -110,6 +110,110 @@ int autokol_expectedHit(monster mon)
 	return round(expected_damage(mon) * autokol_monsterHitChance(mon));
 }
 
+// ---------------------------------------------------------------- kill speed
+// How fast we kill, so a fight's length isn't assumed (user, 2026-12-19: "what about spell damage, if we kill faster then
+// more zones are safe"; that day autogrim's sea fights averaged 2.7-4.9 rounds against autosea's fixed 4). Spells only
+// (KoL wiki, Calculating_Spell_Damage): per part, ceil((1 + Spell Damage Percent) * cap(base + floor(coefficient *
+// buffed Mysticality) + Spell Damage + <element> Spell Damage)), then the monster's element (its own does 1, the two it
+// is weak to double) and its resistance (the higher of its own and 0.4% a point of ML, capped at 50%). Weapon classes
+// have no estimate yet and keep each script's fixed rounds.
+record autokol_spell
+{
+	skill sk;
+	float base;		// the middle of its base range
+	float coef;		// times buffed Mysticality, rounded down
+	int cap;		// per part, 0 for none
+	string parts;	// its elements, one per part ("cold,hot" for Saucestorm's two); "best" picks the better of hot and cold
+	int mp;
+};
+
+autokol_spell[int] autokol_spells()
+{
+	autokol_spell[int] list;
+	list[0] = new autokol_spell($skill[Saucestorm], 22, 0.2, 50, "cold,hot", 6);
+	list[1] = new autokol_spell($skill[Saucegeyser], 65, 0.4, 0, "best", 24);
+	list[2] = new autokol_spell($skill[Wave of Sauce], 47.5, 0.3, 100, "hot", 10);
+	list[3] = new autokol_spell($skill[Stream of Sauce], 10, 0.2, 24, "hot", 2);
+	list[4] = new autokol_spell($skill[Weapon of the Pastalord], 48, 0.5, 0, "physical", 32);
+	list[5] = new autokol_spell($skill[Cannelloni Cannon], 24, 0.25, 50, "physical", 8);
+	return list;
+}
+
+// Elements each element does double damage to (KoL wiki, Elements).
+boolean autokol_elementBeats(element attack, element target)
+{
+	switch(attack)
+	{
+		case $element[hot]: return target == $element[spooky] || target == $element[cold];
+		case $element[spooky]: return target == $element[cold] || target == $element[sleaze];
+		case $element[cold]: return target == $element[sleaze] || target == $element[stench];
+		case $element[sleaze]: return target == $element[stench] || target == $element[hot];
+		case $element[stench]: return target == $element[hot] || target == $element[spooky];
+	}
+	return false;
+}
+
+// one part of a spell, of an element ("physical" for none), against a monster
+float autokol_spellPart(autokol_spell sp, string el, monster mon)
+{
+	float raw = sp.base + floor(sp.coef * my_buffedstat($stat[Mysticality])) + numeric_modifier("Spell Damage");
+	element e = el == "physical" ? $element[none] : el.to_element();
+	if(e != $element[none]) raw += numeric_modifier(e.to_string() + " Spell Damage");
+	if(sp.cap > 0) raw = min(raw, sp.cap.to_float());
+	float dmg = ceil(raw * (1 + numeric_modifier("Spell Damage Percent") / 100));
+	float mlRes = min(50.0, max(0.0, 0.4 * numeric_modifier("Monster Level")));
+	if(e == $element[none])
+	{
+		return max(1.0, dmg * (1 - max(mlRes, mon.physical_resistance) / 100));
+	}
+	if(monster_element(mon) == e) return 1;
+	if(autokol_elementBeats(e, monster_element(mon))) dmg *= 2;
+	return max(1.0, dmg * (1 - max(mlRes, mon.elemental_resistance) / 100));
+}
+
+float autokol_spellDamage(autokol_spell sp, monster mon)
+{
+	if(sp.parts == "best")
+	{
+		return max(autokol_spellPart(sp, "hot", mon), autokol_spellPart(sp, "cold", mon));
+	}
+	float total = 0;
+	foreach i, el in split_string(sp.parts, ",")
+	{
+		total += autokol_spellPart(sp, el, mon);
+	}
+	return total;
+}
+
+// Our damage a round against a monster: the known damage spell that does the most per MP (as a combat script that
+// weighs cost picks; autogrim's SimpleSmack cast Saucestorm 500 times to Saucegeyser's 69), among those we have and can
+// cast. 0 when there's none.
+float autokol_damagePerRound(monster mon)
+{
+	float best = 0;
+	float bestPerMp = 0;
+	foreach i, sp in autokol_spells()
+	{
+		if(!have_skill(sp.sk) || my_maxmp() < sp.mp) continue;
+		float dmg = autokol_spellDamage(sp, mon);
+		if(dmg / sp.mp > bestPerMp)
+		{
+			bestPerMp = dmg / sp.mp;
+			best = dmg;
+		}
+	}
+	return best;
+}
+
+// The rounds a monster gets to attack: one for our opening action and the rounds we need to kill it, never more than
+// cap (the script's fixed rounds, so this can only lower the risk counted). Stuns aren't counted (user, 2026-12-18).
+int autokol_monsterRounds(monster mon, int cap)
+{
+	float dmg = autokol_damagePerRound(mon);
+	if(dmg <= 0) return cap;
+	return min(cap, 1 + ceil(monster_hp(mon) / dmg));
+}
+
 // The most damage a round among a zone's monsters (autokol_expectedHit); autokol_worstMonster is the one that does it.
 // appearingOnly counts only monsters with a chance to appear now (appearance_rates), otherwise every monster KoLmafia
 // lists for the zone (get_monsters); skipBosses leaves bosses out. Each script keeps its own rounds and HP share.
@@ -156,19 +260,45 @@ boolean autokol_hitsTooHard(int hit, int rounds, float share)
 monster autokol_dangerMonster;
 int autokol_dangerHit;
 
+int autokol_dangerRounds;	// the rounds the danger monster gets (autokol_monsterRounds)
+
+// Each monster's hit counts for the rounds it gets before we kill it (autokol_monsterRounds), at most rounds.
 boolean autokol_tooDangerous(location loc, monster mon, int rounds, float share, boolean appearingOnly, boolean skipBosses)
 {
+	monster[int] mons;
 	if(mon != $monster[none])
 	{
-		autokol_dangerMonster = mon;
-		autokol_dangerHit = autokol_expectedHit(mon);
+		mons[0] = mon;
+	}
+	else if(appearingOnly)
+	{
+		foreach m, rate in appearance_rates(loc)
+		{
+			if(rate > 0 && m != $monster[none]) mons[count(mons)] = m;
+		}
 	}
 	else
 	{
-		autokol_dangerHit = autokol_worstHit(loc, appearingOnly, skipBosses);
-		autokol_dangerMonster = autokol_worstMonster;
+		mons = get_monsters(loc);
 	}
-	return autokol_hitsTooHard(autokol_dangerHit, rounds, share);
+	int worst = -1;
+	autokol_dangerMonster = $monster[none];
+	autokol_dangerHit = 0;
+	autokol_dangerRounds = rounds;
+	foreach i, m in mons
+	{
+		if(mon == $monster[none] && skipBosses && m.boss) continue;
+		int hit = autokol_expectedHit(m);
+		int r = autokol_monsterRounds(m, rounds);
+		if(hit * r > worst)
+		{
+			worst = hit * r;
+			autokol_dangerMonster = m;
+			autokol_dangerHit = hit;
+			autokol_dangerRounds = r;
+		}
+	}
+	return autokol_hitsTooHard(autokol_dangerHit, autokol_dangerRounds, share);
 }
 
 // The same, saying why once per zone and script until autokol_dangerSaid is cleared (after getting stronger); advice
@@ -186,10 +316,24 @@ boolean autokol_zoneSafe(string script, location loc, monster mon, int rounds, f
 		autokol_dangerSaid[script + "|" + loc] = true;
 		monster m = autokol_dangerMonster;
 		autokol_warn(script, "Skipping " + loc + ": " + m + " does about " + autokol_dangerHit + " a round on average (hits of about "
-			+ expected_damage(m) + ", landing " + round(100 * autokol_monsterHitChance(m)) + "% of the time against your Moxie), and you have "
-			+ my_maxhp() + " HP." + (advice == "" ? "" : " " + advice));
+			+ expected_damage(m) + ", landing " + round(100 * autokol_monsterHitChance(m)) + "% of the time against your Moxie) for "
+			+ autokol_dangerRounds + " rounds, and you have " + my_maxhp() + " HP." + (advice == "" ? "" : " " + advice));
 	}
 	return false;
+}
+
+// ---------------------------------------------------------------- class tuning
+// The damage terms autoscend's own gear statement gives each class (defaultMaximizeStatement in auto_equipment.ash), for
+// the scripts that build their own statement without autoscend (user, 2026-12-19: "each class should have its own
+// tweaked maximiser tuning, isnt that in autoscend's core though"): spell damage for Mysticality classes, weapon and
+// elemental damage for the rest.
+string autokol_classDamageTerms()
+{
+	if(my_primestat() == $stat[Mysticality])
+	{
+		return "0.25 spell damage, 1.75 spell damage percent";
+	}
+	return "1.5 weapon damage, 0.75 weapon damage percent, 1.5 elemental damage";
 }
 
 // ---------------------------------------------------------------- too drunk to adventure
