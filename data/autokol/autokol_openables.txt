@@ -1,0 +1,15 @@
+# Containers autokol_openContainers opens when what they give is worth more than they sell for (autokol_sell.ash).
+# Columns: item, how many to keep unopened, average Meat, average contents (item:quantity, comma separated).
+# From the KoL wiki (wiki_cache), 2026-12-19. A briefcase is kept for the Infiltrationist (Cap'm Caronch's dentures).
+briefcase	1	150	fat stacks of cash:0.5
+Mer-kin thingpouch	0	0	sand dollar:2.4,Mer-kin fastjuice:0.1,Mer-kin killscroll:0.1
+mermaid's purse	0	0	sand dollar:1.85,barrrnacle:0.0167,bazookafish bubble gum:0.0167,bottle of melodramamine:0.0167,dull fish scale:0.0167,eel battery:0.0167,sea grease:0.0167,sea salt crystal:0.0167,shark cartilage:0.0167,soggy seed packet:0.0167,temporary teardrop tattoo:0.0167
+slimy chest	0	0	sand dollar:4,figurine of a sleek seal:0.05
+rockfish stomach	0	0	live lobster:0.45,dull fish scale:0.225,glistening fish meat:0.15,beefy fish meat:0.15,slick fish meat:0.15,shark cartilage:0.15,sand dollar:0.075,seaweed:0.06,rough fish scale:0.06,midget clownfish:0.015,halibut:0.015
+damp old wallet	0	0	sand dollar:64
+black picnic basket	0	0	black pudding:0.583,blackfly chardonnay:0.583,black & tan:0.583,black pepper:0.583,black forest cake:0.583,black forest ham:0.583
+canopic jar	0	0	ancient spice:0.495,powdered organs:0.495,Ankh of Badahnkadh:0.01
+returned Thinknerd package	0	0	crying statue earrings:0.1,Gary Claybender's Time Screwer:0.1,plastic Duskwalker necklace:0.1,plastic replica blaster pistol:0.1,Space Tourist palmdoctor:0.1,wind-up ensign:0.1,wind-up navigation droid:0.1,wind-up owl:0.1,wind-up vampire teeth:0.1,wind-up Whatsian robot:0.1
+Warm Subject gift certificate	0	450	
+Hippy Army MPE	0	0	handful of walnuts:0.7,mixed wildflower greens:0.7,cruelty-free wine:0.533,thistle wine:0.533,Genalen&trade; Bottle:0.533
+pile of candy	0	0	Angry Farmer candy:1,marzipan skull:1,Tasty Fun Good rice candy:1,Yummy Tummy bean:1

@@ -299,6 +299,85 @@ void autokol_sellSellOnly(int[int] named, int[item] keepList, int[int] useful)
 	}
 }
 
+// Containers are opened when what they give is worth more than they sell for (user, 2026-12-19: "useable or openable
+// items must be processed if worthwhile. i think briefcases are also meat items"; autogrim held 67 briefcases, 300 Meat
+// or fat stacks of cash each, and 7 Mer-kin thingpouches of sand dollars, all unopened). autokol_openables.txt lists each
+// container with what it gives on average, from the wiki, and how many to keep unopened (a briefcase for the
+// Infiltrationist). Contents and container are valued alike (autokol_saleValue).
+record autokol_openable
+{
+	int keep;
+	int meat;
+	string contents;
+};
+autokol_openable[item] autokol_openables;
+
+void autokol_loadOpenables()
+{
+	if(count(autokol_openables) > 0) return;
+	autokol_openable[string] raw;
+	file_to_map("autokol/autokol_openables.txt", raw);
+	foreach name, o in raw
+	{
+		item it = name.to_item();
+		if(it != $item[none]) autokol_openables[it] = o;
+	}
+}
+
+// What an item sells for: listed in our store at 95% of its mall price when the mall pays at least twice the autosell
+// (sellDrops' rule), else autosold.
+int autokol_saleValue(item it)
+{
+	int sell = autosell_price(it);
+	int mall = is_tradeable(it) ? historical_price(it) : 0;
+	return (mall > 100 && mall >= 2 * sell) ? floor(mall * 0.95) : sell;
+}
+
+// What opening one container gives, on average.
+float autokol_openValue(item it)
+{
+	autokol_loadOpenables();
+	if(!(autokol_openables contains it)) return 0.0;
+	float value = autokol_openables[it].meat;
+	foreach i, part in split_string(autokol_openables[it].contents, ",")
+	{
+		string[int] f = split_string(part, ":");
+		if(count(f) == 2) value += f[1].to_float() * autokol_saleValue(f[0].to_item());
+	}
+	return value;
+}
+
+// Opens every held container worth opening, beyond those kept, and returns what came out (so sellDrops sells it).
+int[item] autokol_openContainers()
+{
+	int[item] gained;
+	autokol_loadOpenables();
+	int[item] keepList;
+	file_to_map("autokol/autokol_keep.txt", keepList);
+	foreach it, o in autokol_openables
+	{
+		int keep = max(o.keep, max(keepList contains it ? keepList[it] : 0, autokol_sideQuestNeed(it)));
+		int n = item_amount(it) - keep;
+		float opened = autokol_openValue(it);
+		if(n <= 0 || it.quest || opened <= autokol_saleValue(it)) continue;
+		int[item] before = get_inventory();
+		int meat = my_meat();
+		use(n, it);
+		int used = n - max(0, item_amount(it) - keep);
+		string got = "";
+		foreach thing, held in get_inventory()
+		{
+			int more = held - before[thing];
+			if(more <= 0 || thing == it) continue;
+			gained[thing] += more;
+			got += (got == "" ? "" : ", ") + more + " " + thing;
+		}
+		print(autokol_sellPrefix + "opened " + used + " " + it + " (about " + round(opened) + " each opened, " + autokol_saleValue(it)
+			+ " sold): " + (my_meat() - meat) + " Meat" + (got == "" ? "" : ", " + got) + ".", "blue");
+	}
+	return gained;
+}
+
 // Sells what just dropped (user, 2026-11-19: only what drops, so a player's own stock is never touched): of each item in
 // `dropped`, at most the copies that dropped, after the keep rules. What the mall pays better for is queued instead.
 // Items whose only use is to be sold are the exception: all of them, under 100,000 Meat (autokol_sellSellOnly).
@@ -313,6 +392,11 @@ void sellDrops(int[item] dropped)
 		{
 			print(autokol_sellPrefix + "autosold " + held + " " + it + " for " + (held * autosell_price(it)) + " Meat.", "blue");
 		}
+	}
+	// containers worth opening are opened first, and what they give is sold like a drop
+	foreach thing, more in autokol_openContainers()
+	{
+		dropped[thing] += more;
 	}
 	boolean sellOnlyDue = autokol_sellOnlyDue();
 	if(count(dropped) == 0 && !sellOnlyDue) return;
