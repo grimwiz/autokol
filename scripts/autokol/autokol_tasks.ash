@@ -2,6 +2,7 @@ script "autokol_tasks.ash";
 since r29000;
 import <autoscend.ash>
 import <autokol/autokol_common.ash>
+import <autokol/autokol_sell.ash>
 
 // autokol's task loop (user, 2026-11-21: "build the hybrid task loop in autokol"), so autokol can run on vanilla autoscend.
 // autoscend's doTasks() is a preamble (out-of-adventure checks, resetState, skill buying, the council, Item of the Month
@@ -1587,36 +1588,6 @@ boolean autokol_sideQuestHandIns();
 // left. Low-level side quests pay in items, Meat and a familiar while their fights still give the experience, so
 // adventure where the most of them are open: zones are ranked by open goals, then by recommended stat (more
 // experience), then by name.
-
-item autokol_gourdItem()
-{
-	// the Captain of the Gourd wants an item from the zone that matches your main stat
-	switch(my_primestat())
-	{
-		case $stat[Muscle]: return $item[Knob Goblin firecracker];
-		case $stat[Mysticality]: return $item[razor-sharp can lid];
-	}
-	return $item[spider web];
-}
-
-// How many of an item the side quests autokol runs still need, so sellDrops keeps at least that many (user, 2026-11-19:
-// "just keep what the quest needs"). On 2026-11-23 grimwiz spent 18 turns in the Outskirts for the Captain of the
-// Gourd, who wanted 5 Knob Goblin firecrackers, while sellDrops autosold every 4th one down to its usual 3.
-int autokol_sideQuestNeed(item it)
-{
-	if(internalQuestStatus("questM06Gourd") == 0 && get_property("gourdItemCount").to_int() <= 5 && it == autokol_gourdItem())
-	{
-		return get_property("gourdItemCount").to_int();
-	}
-	if(internalQuestStatus("questM02Artist") == 0
-		&& $items[pretentious paintbrush, pretentious palette, pail of pretentious paint] contains it)
-	{
-		return 1;
-	}
-	if(internalQuestStatus("questM23Meatsmith") == 0 && it == $item[Check to the Meatsmith]) return 1;
-	if(internalQuestStatus("questM01Untinker") == 0 && it == $item[rusty screwdriver]) return 1;
-	return 0;
-}
 
 int autokol_sideQuestGoals(location loc)
 {
