@@ -3298,7 +3298,8 @@ autokol_craftPick[int] autokol_planPrevalhalla(int budget)
 	return picks;
 }
 
-// `autokol prevalhalla`: prints the plan; `autokol prevalhalla make` makes it (each one re-planned as it's made). A Meat
+// `autokol prevalhalla`: prints the plan; `autokol prevalhalla make` makes it (each one re-planned as it's made), and
+// `autokol ascend` runs the make step itself before the jump (once an ascension: autokol_prevalhallaDone). A Meat
 // figure after either sets the budget instead of half the profit (user, 2026-12-12: "test ... with a 100k budget").
 void autokol_prevalhalla(boolean make, int budgetOverride)
 {

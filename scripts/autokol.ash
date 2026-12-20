@@ -1097,6 +1097,13 @@ void autokol_ascend()
 			}
 			if(!have_skill(sk)) abort("autokol ascend: " + sk + " isn't known, so it can't be permed.");
 		}
+		// the next run's food and drink, made before the jump (user, 2026-12-20: "doing it by hand is apparently
+		// unreliable": life 118 started without it). Once an ascension, so a rerun after an abort doesn't buy it twice.
+		if(get_property("autokol_prevalhallaDone") != get_property("knownAscensions"))
+		{
+			set_property("autokol_prevalhallaDone", get_property("knownAscensions"));
+			autokol_prevalhalla(true, 0);
+		}
 		// Instant Karma is worth 11 Karma discarded (never eaten: memory karma-priority)
 		int karma = item_amount($item[Instant Karma]);
 		for n from 1 to karma
