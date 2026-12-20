@@ -43,6 +43,50 @@ boolean ownsStore()
 	return get_property("autokol_ownsStore").to_boolean() || count(get_shop()) > 0;
 }
 
+// The store at a glance (user, 2026-12-20: "add a store check"; autogrim's 300k+ Meat came from pearl sales the session
+// logs never show): Meat on hand, the store's 12 most valuable listings at our price against the mall's cheapest, and
+// the latest of KoL's store log, which records the sales.
+record autokol_listing
+{
+	item it;
+	int n;
+	int price;
+};
+
+void autokol_storeReport()
+{
+	print("Store: " + my_meat() + " Meat on hand.", "blue");
+	if(!ownsStore())
+	{
+		print("  nothing listed (or no store).", "black");
+		return;
+	}
+	autokol_listing[int] rows;
+	int total = 0;
+	foreach it, n in get_shop()
+	{
+		autokol_listing r;
+		r.it = it;
+		r.n = n;
+		r.price = shop_price(it);
+		rows[count(rows)] = r;
+		total += n * r.price;
+	}
+	sort rows by -value.n * value.price;
+	print("  " + count(rows) + " kinds listed, " + total + " Meat at our prices" + (count(rows) > 12 ? "; the 12 worth most:" : ":"), "black");
+	foreach i, r in rows
+	{
+		if(i >= 12) break;
+		print("  " + r.n + " " + r.it + " at " + r.price + " (mall's cheapest " + mall_price(r.it) + ")", "black");
+	}
+	string[int] log = get_shop_log();
+	print("  store log: " + count(log) + " entries" + (count(log) > 0 ? ", the latest 10:" : "."), "black");
+	for(int i = 0; i < min(10, count(log)); i++)		// newest first
+	{
+		print("    " + log[i].replace_string("<br>", " "), "black");
+	}
+}
+
 // A page's form as a request: the first form whose text mentions `mention`, as its action with every named input's
 // value. fill gives a value to the inputs it names (in lower case). "" when the page has no such form. For the pages KoLmafia has no
 // command for (the Artist's whisker sale, buying a mall store).

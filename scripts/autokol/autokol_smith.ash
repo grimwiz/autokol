@@ -19,7 +19,14 @@ boolean recipeMethodOk(string method)
 	case "MUSE":		// using several (the bricks of sand, turtlemail gear) or one of something
 	case "SUSE":
 	case "COOK":
-	case "MIX": return true;
+	case "MIX":
+	// using a material and picking what to make (create() does it): grubby wool, a burning newspaper, a glob of melted
+	// wax, a metal meteoroid; the leaves need the campground's Burning Leaves pile
+	case "WOOL":
+	case "NEWSPAPER":
+	case "WAX":
+	case "METEOROID": return true;
+	case "BURNING_LEAVES": return get_campground() contains $item[A Guide to Burning Leaves];
 	case "WSMITH": return have_skill($skill[Super-Advanced Meatsmithing]);
 	case "ASMITH": return have_skill($skill[Armorcraftiness]);
 	}

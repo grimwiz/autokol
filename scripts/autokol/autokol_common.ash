@@ -53,6 +53,200 @@ void autokol_restoreOverrides()
 	clear(autokol_savedPrefs);
 }
 
+// ---------------------------------------------------------------- what HP and MP cost
+// Recovery priced in Meat (user, 2026-12-20: "healing at worst is 200g for a heal scroll"): on 2026-12-20 autogrim cast
+// Tongue of the Walrus (10 MP for 30-40 HP) 883 times in 103 turns, about 8,800 MP of magical mystery juices (about
+// 25,000 Meat, 0.8 Meat an HP), while its kill spells took about 2,500 MP. KoLmafia's restore_hp picks by MP, not by
+// what the MP costs. The restorers and what they give come from autoscend's data/autoscend_restoration.txt, which
+// autoscend installs beside KoLmafia's data (read here, so the auto scripts need no autoscend import).
+record autokol_restorer
+{
+	string type;	// item or skill
+	string name;
+	string hp;		// a number, "all", "half" or "scaling"
+	string mp;
+};
+autokol_restorer[int] autokol_restorers;
+
+void autokol_loadRestorers()
+{
+	if(count(autokol_restorers) > 0) return;
+	string[string, string, string, string, string, string, string, string] raw;
+	file_to_map("autoscend_restoration.txt", raw);
+	foreach type in $strings[item, skill]
+	{
+		foreach idx, name, hp, mp, soft, hard, removes, gives in raw[type]
+		{
+			autokol_restorer r;
+			r.type = type;
+			r.name = name;
+			r.hp = hp.to_lower_case();
+			r.mp = mp.to_lower_case();
+			autokol_restorers[count(autokol_restorers)] = r;
+		}
+	}
+}
+
+// What one use gives of HP (hp) or MP, as autoscend reckons it: all, half, the scaling juices, Disco Nap's 40 with
+// Adventurer of Leisure; never more than the maximum.
+float autokol_restorerGives(autokol_restorer r, boolean hp)
+{
+	string v = hp ? r.hp : r.mp;
+	float most = hp ? my_maxhp() : my_maxmp();
+	float n = v.to_float();
+	if(v == "all") n = most;
+	else if(v == "half") n = floor(most / 2);
+	else if(v == "scaling") n = r.name == "magical mystery juice" ? my_level() * 1.5 + 5 : r.name == "generic mana potion" ? my_level() * 2.5 : 0;
+	if(hp && r.name.to_lower_case() == "disco nap" && have_skill($skill[Adventurer of Leisure])) n = 40;
+	return min(n, most);
+}
+
+// What one more of an item costs us: a store's price, else the mall's (tradeable), else 0 (we can't buy it).
+int autokol_restorerPrice(item it)
+{
+	if(npc_price(it) > 0) return npc_price(it);
+	return is_tradeable(it) ? max(0, mall_price(it)) : 0;
+}
+
+// Meat an MP costs from the cheapest MP item we can buy (each use's MP capped at our maximum). 0 if none.
+float autokol_meatPerMpBought()
+{
+	autokol_loadRestorers();
+	float best = 0;
+	foreach i, r in autokol_restorers
+	{
+		if(r.type != "item") continue;
+		item it = r.name.to_item();
+		float mp = autokol_restorerGives(r, false);
+		int price = it == $item[none] ? 0 : autokol_restorerPrice(it);
+		if(mp <= 0 || price <= 0) continue;
+		if(best <= 0 || price / mp < best) best = price / mp;
+	}
+	return best;
+}
+
+// The cheapest MP item to put back `need` MP, used as often as it takes (each use's MP past what's needed is wasted):
+// sets autokol_mpPick and autokol_mpUses, returns its Meat, or -1 when nothing can be bought.
+item autokol_mpPick = $item[none];
+int autokol_mpUses = 0;
+float autokol_mpCost(int need)
+{
+	autokol_loadRestorers();
+	autokol_mpPick = $item[none];
+	if(need <= 0) return 0;
+	float best = -1;
+	foreach i, r in autokol_restorers
+	{
+		if(r.type != "item") continue;
+		item it = r.name.to_item();
+		float mp = autokol_restorerGives(r, false);
+		int price = it == $item[none] ? 0 : autokol_restorerPrice(it);
+		if(mp <= 0 || price <= 0) continue;
+		int uses = ceil(need / mp);
+		if(best < 0 || uses * price < best)
+		{
+			best = uses * price;
+			autokol_mpPick = it;
+			autokol_mpUses = uses;
+		}
+	}
+	return best;
+}
+
+// MP up to target the cheapest way (autokol_mpCost): on 2026-12-20 restore_mp bought autogrim magical mystery juice at
+// about 2.9 Meat an MP while Cloaca Cola Polar gave it at about 1.7. Falls back to KoLmafia's restore_mp.
+void autokol_mpCheapest(int target)
+{
+	target = min(target, my_maxmp());
+	if(my_mp() >= target) return;
+	float cost = autokol_mpCost(target - my_mp());
+	if(autokol_mpPick != $item[none] && cost <= my_meat())
+	{
+		item it = autokol_mpPick;
+		int short = autokol_mpUses - item_amount(it);
+		if(short > 0) cli_execute("try; ash buy(" + short + ", to_item(" + it.to_int() + "), " + round(autokol_restorerPrice(it) * 1.2) + ")");
+		int have = min(autokol_mpUses, item_amount(it));
+		if(have > 0) cli_execute("try; use " + have + " " + it);
+	}
+	if(my_mp() < target) cli_execute("try; ash restore_mp(" + target + ")");
+}
+
+// The cheapest way to put back `need` HP: each heal skill we know (its MP at autokol_meatPerMpBought) and each heal item we can
+// buy, used as often as it takes. Sets autokol_healPick (a skill or an item, by name), autokol_healIsSkill and
+// autokol_healUses; returns its Meat, or -1 when there is no way.
+string autokol_healPick = "";
+boolean autokol_healIsSkill = false;
+int autokol_healUses = 0;
+float autokol_healCost(int need)
+{
+	autokol_loadRestorers();
+	autokol_healPick = "";
+	if(need <= 0) return 0;
+	float mpPrice = autokol_meatPerMpBought();
+	float best = -1;
+	foreach i, r in autokol_restorers
+	{
+		float hp = autokol_restorerGives(r, true);
+		if(hp <= 0) continue;
+		int uses = ceil(need / hp);
+		float cost = -1;
+		if(r.type == "skill")
+		{
+			skill sk = r.name.to_skill();
+			if(sk == $skill[none] || !have_skill(sk) || mp_cost(sk) <= 0 || mp_cost(sk) > my_maxmp() || mpPrice <= 0) continue;
+			if(sk.dailylimit >= 0 && sk.dailylimit - sk.timescast < uses) continue;
+			cost = uses * mp_cost(sk) * mpPrice;
+		}
+		else
+		{
+			item it = r.name.to_item();
+			int price = it == $item[none] ? 0 : autokol_restorerPrice(it);
+			if(price <= 0) continue;
+			cost = uses * price.to_float();
+		}
+		if(best < 0 || cost < best)
+		{
+			best = cost;
+			autokol_healPick = r.name;
+			autokol_healIsSkill = r.type == "skill";
+			autokol_healUses = uses;
+		}
+	}
+	return best;
+}
+
+// Heals to full the cheapest way (autokol_healCost). False when it couldn't (no way, short of Meat or MP, a failed use),
+// so the caller falls back to KoLmafia's restore_hp.
+boolean autokol_healCheapest()
+{
+	for(int tries = 0; tries < 3 && my_hp() < my_maxhp(); tries++)
+	{
+		float cost = autokol_healCost(my_maxhp() - my_hp());
+		if(autokol_healPick == "" || cost > my_meat()) return false;
+		int hpBefore = my_hp();
+		if(autokol_healIsSkill)
+		{
+			skill sk = autokol_healPick.to_skill();
+			int mpNeeded = min(my_maxmp(), autokol_healUses * mp_cost(sk));
+			if(my_mp() < mpNeeded) autokol_mpCheapest(mpNeeded);
+			int casts = min(autokol_healUses, my_mp() / max(1, mp_cost(sk)));
+			if(casts <= 0) return false;
+			cli_execute("try; cast " + casts + " " + sk);
+		}
+		else
+		{
+			item it = autokol_healPick.to_item();
+			int short = autokol_healUses - item_amount(it);
+			if(short > 0) cli_execute("try; ash buy(" + short + ", to_item(" + it.to_int() + "), " + round(autokol_restorerPrice(it) * 1.2) + ")");
+			int have = min(autokol_healUses, item_amount(it));
+			if(have <= 0) return false;
+			cli_execute("try; use " + have + " " + it);
+		}
+		if(my_hp() <= hpBefore) return false;
+	}
+	return my_hp() >= my_maxhp();
+}
+
 // ---------------------------------------------------------------- recovery
 // Restores HP to full when it's under hpShare of maximum, and MP to mpTarget (at most maximum) when it's under mpBelow;
 // cureBeatenUp removes Beaten Up first. Every restore runs inside "try": a failed one (KoLmafia's "Autorecovery failed",
@@ -65,13 +259,13 @@ void autokol_recover(float hpShare, int mpBelow, int mpTarget, boolean cureBeate
 	{
 		cli_execute("try; uneffect Beaten Up");
 	}
-	if(my_hp() < my_maxhp() * hpShare)
+	if(my_hp() < my_maxhp() * hpShare && !autokol_healCheapest())		// the cheapest heal in Meat first
 	{
 		cli_execute("try; ash restore_hp(" + my_maxhp() + ")");
 	}
 	if(my_mp() < mpBelow)
 	{
-		cli_execute("try; ash restore_mp(" + min(my_maxmp(), mpTarget) + ")");
+		autokol_mpCheapest(min(my_maxmp(), mpTarget));
 	}
 }
 
@@ -187,11 +381,13 @@ float autokol_spellDamage(autokol_spell sp, monster mon)
 
 // Our damage a round against a monster: the known damage spell that does the most per MP (as a combat script that
 // weighs cost picks; autogrim's SimpleSmack cast Saucestorm 500 times to Saucegeyser's 69), among those we have and can
-// cast. 0 when there's none.
+// cast. 0 when there's none. autokol_spellMp is that spell's MP.
+int autokol_spellMp = 0;
 float autokol_damagePerRound(monster mon)
 {
 	float best = 0;
 	float bestPerMp = 0;
+	autokol_spellMp = 0;
 	foreach i, sp in autokol_spells()
 	{
 		if(!have_skill(sp.sk) || my_maxmp() < sp.mp) continue;
@@ -200,6 +396,7 @@ float autokol_damagePerRound(monster mon)
 		{
 			bestPerMp = dmg / sp.mp;
 			best = dmg;
+			autokol_spellMp = sp.mp;
 		}
 	}
 	return best;
@@ -212,6 +409,33 @@ int autokol_monsterRounds(monster mon, int cap)
 	float dmg = autokol_damagePerRound(mon);
 	if(dmg <= 0) return cap;
 	return min(cap, 1 + ceil(monster_hp(mon) / dmg));
+}
+
+// What a turn in a zone costs in recovery, calculated from the fight model every time it's asked, never recorded (user,
+// 2026-12-20: "calculate the cost of adventuring in a zone in recovery... that should be a factor of adventuring there";
+// "dont remember zone cost, that is a trap locking zones early and never unlocking them"). For each monster that can
+// appear, by its rate: the HP its hits take over the rounds it gets (autokol_expectedHit x autokol_monsterRounds) at the
+// cheapest heal (autokol_healCost, per HP of a half-HP refill), and our kill spell's MP for the rounds we cast it at the
+// cheapest MP (autokol_meatPerMpBought). On our stats, gear and buffs now, so it falls as we get stronger. A fight we
+// can't time (no damage spell) gets `rounds`; one we can is capped at 30.
+float autokol_zoneRecoveryCost(location loc, int rounds)
+{
+	float hp = 0;
+	float mp = 0;
+	float all = 0;
+	foreach mon, rate in appearance_rates(loc)
+	{
+		if(rate <= 0) continue;
+		all += rate;
+		if(mon == $monster[none]) continue;		// a non-combat
+		int r = autokol_monsterRounds(mon, autokol_damagePerRound(mon) > 0 ? 30 : rounds);
+		hp += rate * autokol_expectedHit(mon) * r;
+		mp += rate * autokol_spellMp * max(0, r - 1);
+	}
+	if(all <= 0) return 0;
+	int batch = max(1, my_maxhp() / 2);
+	float perHp = max(0.0, autokol_healCost(batch)) / batch;
+	return (hp * perHp + mp * autokol_meatPerMpBought()) / all;
 }
 
 // The most damage a round among a zone's monsters (autokol_expectedHit); autokol_worstMonster is the one that does it.
@@ -575,7 +799,7 @@ void autokol_ode(string script, int turns, boolean makeRoom, boolean botOk)
 		//MP is often low straight after a fight; restoring it costs far less than the adventures Ode adds
 		if(have_effect($effect[Ode to Booze]) < turns && my_mp() < mp_cost($skill[The Ode to Booze]))
 		{
-			restore_mp(mp_cost($skill[The Ode to Booze]));
+			autokol_mpCheapest(mp_cost($skill[The Ode to Booze]));
 		}
 		while(have_effect($effect[Ode to Booze]) < turns && my_mp() >= mp_cost($skill[The Ode to Booze]))
 		{
@@ -800,7 +1024,7 @@ void autokol_castBuffs(string script, string expr, int mpSpare, boolean restoreM
 		}
 		if(restoreMp && my_mp() < mp_cost(sk) + mpSpare)
 		{
-			restore_mp(mp_cost(sk) + mpSpare);
+			autokol_mpCheapest(mp_cost(sk) + mpSpare);
 		}
 		if(my_mp() < mp_cost(sk) + mpSpare)
 		{

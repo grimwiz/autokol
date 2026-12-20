@@ -286,6 +286,8 @@ float autokol_craftTurnCost(int turns)
 }
 
 int autokol_valueCap(item it, float gain, float[string] w);
+float autokol_wearShare(item it);
+float autokol_costFactor(item it);
 int autokol_dayTurns();
 int autokol_statSpan(item it, float[string] w);
 void autokol_spanReset();
@@ -443,7 +445,8 @@ float[string] statementWeights(string stmt)
 		"muscle experience percent": "Muscle Experience Percent", "mysticality experience": "Mysticality Experience",
 		"mysticality experience percent": "Mysticality Experience Percent", "moxie experience": "Moxie Experience",
 		"moxie experience percent": "Moxie Experience Percent", "mus": "Muscle", "mys": "Mysticality", "mox": "Moxie",
-		"mp regen": "MP Regen Min", "hp regen": "HP Regen Min"};
+		"mp regen": "MP Regen Min", "hp regen": "HP Regen Min", "mp regen min": "MP Regen Min", "mp regen max": "MP Regen Max",
+		"hp regen min": "HP Regen Min", "hp regen max": "HP Regen Max"};
 	foreach i, raw in split_string(stmt, ",")
 	{
 		string tok = trim(raw.to_lower_case());
@@ -1112,12 +1115,15 @@ void loadStores()
 // autoscend's baseline statement (resetMaximize's: the user's auto_maximize_baseline, else defaultMaximizeStatement), not
 // auto_maximize_current, which holds whatever the last zone or quest added: the Typical Tavern's "500ml 98max" made
 // every +ML item the best upgrade on grimwiz (2026-11-19). Gear is kept for the whole run, not one zone.
+// autokol's own baseline is taken with its regen capped at the whole max, not this turn's (autokol_regenWeights).
 string autokol_baselineStatement()
 {
+	string ours = autokol_baselineFor(false);
+	if(ours != "") return ours;
 	string stmt = get_property("auto_maximize_baseline");
 	if(stmt == "" || stmt.to_lower_case() == "default" || stmt.to_lower_case() == "disabled")
 	{
-		stmt = defaultMaximizeStatement();
+		stmt = autokol_defaultStatement(false);
 	}
 	return stmt;
 }
@@ -1645,7 +1651,7 @@ boolean autokol_farmRoute(autokol_route r, string what, int budget)
 // gain.
 void autokol_noteWish(item it, int value, int price, float gain)
 {
-	if(it == $item[none] || price <= 0 || value < price + autokol_pullValue() || price > autokol_totalMeat() / 10) return;
+	if(it == $item[none] || price <= 0 || value < (price + autokol_pullValue()) * autokol_costFactor(it) || price > autokol_totalMeat() / 10) return;
 	int seenAt = max(1, my_basestat(my_primestat()));
 	string[int] f = split_string(get_property("autokol_wishList"), "\\|");
 	string list = count(f) == 2 && f[0].to_int() == my_ascensions() ? f[1] : "";
@@ -1703,7 +1709,7 @@ void autokol_noteWishes()
 			matcher m = create_matcher("equip (\\S+) ", entry.command);
 			slot sl = m.find() ? m.group(1).to_slot() : $slot[none];
 			if(sl == $slot[none] || (sl == $slot[familiar] && my_familiar() == $familiar[none])) continue;
-			boolean empty = equipped_item(sl) == $item[none];
+			boolean empty = equipped_item(sl) == $item[none] && autokol_wearShare(entry.item) >= 1.0;
 			int value = autokol_valueCap(entry.item, entry.score * (empty ? bonus : 1.0), w);
 			autokol_noteWish(entry.item, value, mall_price(entry.item), entry.score * (empty ? bonus : 1.0));
 		}
@@ -1823,7 +1829,7 @@ void autokol_findCandidates(float[string] w)
 		{
 			if(!is_tradeable(it) || (in_hardcore() && !can_interact())) continue;		// no way to get it
 			int last = historical_price(it);
-			if(last > 0 && autokol_valueCap(it, g, w) < last + autokol_pullValue()) continue;
+			if(last > 0 && autokol_valueCap(it, g, w) < (last + autokol_pullValue()) * autokol_costFactor(it)) continue;
 		}
 		if(!autokol_worthGetting(it)) continue;
 		autokol_candGain[it] = g;
@@ -1880,7 +1886,7 @@ boolean upgradePass(boolean act)
 	{
 		foreach i, it in order
 		{
-			if(!(route contains it)) route[it] = autokol_planGet(it, 1, min(autokol_budgetFor(gain[it]), autokol_valueCap(it, gain[it], w)));
+			if(!(route contains it)) route[it] = autokol_planGet(it, 1, min(autokol_budgetFor(gain[it]), to_int(autokol_valueCap(it, gain[it], w) / autokol_costFactor(it))));
 		}
 		float[string] hw = statementWeights(holes);
 		item pick = $item[none];
@@ -1907,7 +1913,7 @@ boolean upgradePass(boolean act)
 		string verdict;
 		string label = it + " (" + to_slot(it) + ", +" + gain[it] + ")";
 		int cap = autokol_valueCap(it, gain[it], w);
-		int budget = min(autokol_budgetFor(gain[it]), cap);
+		int budget = min(autokol_budgetFor(gain[it]), to_int(cap / autokol_costFactor(it)));		// a daily item's costs count 10 times
 		if(!(route contains it)) route[it] = autokol_planGet(it, 1, budget);
 		autokol_route r = route[it];
 		string text = autokol_routeText(r);
@@ -1931,7 +1937,7 @@ boolean upgradePass(boolean act)
 			// cover its Meat, each pull at auto_pullValue and each crafting adventure at a turn's value (user, 2026-12-09: one
 			// measure, "the math looks better"). On 2026-11-30 grimwiz made a Bonerdagon necklace from 2 pulls priced at nothing.
 			int turns = max(0, r.turns - free_crafts());
-			float costs = r.meat + r.pulls * autokol_pullValue() + turns * autokol_turnValue(my_meat());
+			float costs = (r.meat + r.pulls * autokol_pullValue() + turns * autokol_turnValue(my_meat())) * autokol_costFactor(it);
 			if(cap < costs)		// its value doesn't cover its Meat, pulls and crafting turns
 			{
 				verdict = text + " - worth " + cap + " Meat (+" + to_string(gain[it], "%.1f") + " over " + autokol_statSpan(it, w)
@@ -1978,7 +1984,7 @@ boolean upgradePass(boolean act)
 		}
 		else		// a purchase waiting for Meat, or for Ronin's pulls, with nothing to farm meanwhile
 		{
-			if(r.meat > cap)		// never fits: what it's worth doesn't grow with our Meat
+			if(r.meat * autokol_costFactor(it) > cap)		// never fits: what it's worth doesn't grow with our Meat
 			{
 				if(!act && logged < 12)
 				{
@@ -2034,6 +2040,10 @@ boolean upgradePass(boolean act)
 //     ahead of the quests: resting in a house we know is too small is half the HP a turn (user, 2026-11-21).
 // At equal HP: held, then got now, then the fewest turns.
 // Each new dwelling raises the bar, so the next check moves up again while max HP outgrows it.
+// A better dwelling we already own (anywhere, Hagnk's included: prevalhalla stocks the next run's, autokol_nextDwelling)
+// goes up at once, without waiting for max HP to outgrow the one we're in (user, 2026-12-20: "was the sandcastle installed
+// at its earliest possibility? waiting for something that is guaranteed just wastes resources"; every run outgrows the
+// cottage, and life 118 bought its sandcastle on day 2 for 6,000 Meat). Buying or farming one still waits for the bar.
 
 float dwellingRestHp(item d)
 {
@@ -2061,7 +2071,7 @@ void planDwelling()
 		return;		// paths whose dwelling is locked or that rest elsewhere (as the fork's auto_restInDwelling)
 	}
 	float restHp = autokol_restHp();
-	if(my_maxhp() <= 2 * restHp) return;
+	boolean outgrown = my_maxhp() > 2 * restHp;		// only then is one bought or farmed
 	item home = get_dwelling();
 	float homeHp = home == $item[none] ? 0.0 : dwellingRestHp(home);
 	if(homeHp <= 0) homeHp = dwellingRestHp($item[big rock]);
@@ -2087,7 +2097,7 @@ void planDwelling()
 			if(held == $item[none] || hp > dwellingRestHp(held)) held = d;
 			continue;
 		}
-		if(held != $item[none] && dwellingRestHp(held) >= hp) continue;
+		if(!outgrown || (held != $item[none] && dwellingRestHp(held) >= hp)) continue;
 		// bought whole, made from its parts' parts as far down as they go, or farmed (autokol_planGet)
 		autokol_route r = autokol_planGet(d, 1, budget);
 		if(!r.ok) continue;
@@ -2105,7 +2115,9 @@ void planDwelling()
 			farm = d; farmRoute = r;
 		}
 	}
-	string why = "max HP " + my_maxhp() + " is over twice a rest's " + round(restHp) + " HP in the " + home;
+	if(!outgrown && held == $item[none]) return;
+	string why = outgrown ? "max HP " + my_maxhp() + " is over twice a rest's " + round(restHp) + " HP in the " + home
+		: "a better dwelling than the " + home + " is owned";
 	// the best achievable wins: a farmed one only when it beats what we hold or can get now, and something got now only
 	// when it beats what we hold
 	float heldHp = held == $item[none] ? 0.0 : dwellingRestHp(held);
@@ -2580,10 +2592,20 @@ float autokol_valueMeat()
 // Gear worn for only part of a day is worth that part of the day (user, 2026-12-12: "is a hoverboard worth wearing for
 // just 40 turns out of almost 200, its value should be reduced appropriately"): the hoverboard comes off after
 // AUTOKOL_HOVERBOARD_TURNS adventures a day (autokol_hoverboardTurns), out of the day's turns (autokol_dayTurns).
+// Such gear also loses the empty-slot bonus (user, 2026-12-20: "for most of the day the slot re-empties").
 float autokol_wearShare(item it)
 {
 	if(it != $item[hoverboard]) return 1.0;
 	return min(1.0, AUTOKOL_HOVERBOARD_TURNS / max(1.0, to_float(autokol_dayTurns())));
+}
+
+// Gear that is gone at rollover (the burning paper hat, the miniature candle, the wet shower radio) costs 10 times as much
+// (user, 2026-12-20: "de-weight the daily items (make them cost 10x), they should never be worth the pulls, only if the
+// components are free because they're owned would they become a top pick"): its Meat, pulls and crafting turns, each
+// time its value is weighed against them. Made from parts we hold (no cost), it still ranks on its gain.
+float autokol_costFactor(item it)
+{
+	return boolean_modifier(it, "Lasts Until Rollover") ? 10.0 : 1.0;
 }
 
 int autokol_valueCap(item it, float gain, float[string] w)
@@ -2632,22 +2654,21 @@ float autokol_meatPerMlTurn()
 	return best;
 }
 
-// The statement the gear pull scores with: autoscend's, its MP and HP regen terms replaced by their Meat weights, and a
-// positive ML term by ML's, keeping autoscend's cap (an ML term it left out, or a negative one, stays as it is). A cost
-// with no price (nothing sold, no buff) keeps autoscend's term. autokol_pricedWhy says what the weights are.
+// The statement the gear pull scores with: autoscend's, its positive ML term replaced by ML's Meat weight, keeping
+// autoscend's cap (an ML term it left out, or a negative one, stays as it is; with no ML buff it keeps autoscend's).
+// MP and HP regen are no longer priced here (user, 2026-12-20): at 42.5 and 9.34 a point, uncapped, regen outweighed
+// everything else. autokol's regen terms go in instead, capped at the whole max (autokol_withRegen), so gear is valued
+// for the run, not for this turn's MP and HP. autokol_pricedWhy says what the weights are.
 string autokol_pricedWhy = "";
 string autokol_pricedStatement(string stmt)
 {
 	float point = autokol_pointMeatPerTurn();
-	float mp = autokol_meatPerMp();
-	float hp = autokol_meatPerHp();
 	float ml = autokol_meatPerMlTurn();
 	string out = "";
 	string extra = "";
 	foreach i, raw in split_string(stmt, ",")
 	{
 		autokol_term t = autokol_parseTerm(raw);
-		if(t.ok && ((t.key == "mp regen" && mp > 0) || (t.key == "hp regen" && hp > 0))) continue;
 		if(t.ok && t.key == "ml" && t.weight > 0 && ml > 0)
 		{
 			extra += "," + to_string(ml / point, "%.2f") + "ml" + (t.capped ? " " + round(t.cap) + "max" : "");
@@ -2655,11 +2676,8 @@ string autokol_pricedStatement(string stmt)
 		}
 		out += (out == "" ? "" : ",") + raw;
 	}
-	if(mp > 0) extra += "," + to_string(mp / point, "%.2f") + "mp regen";
-	if(hp > 0) extra += "," + to_string(hp / point, "%.2f") + "hp regen";
-	autokol_pricedWhy = "a point " + to_string(point, "%.2f") + " Meat a turn; MP " + to_string(mp, "%.1f") + ", HP "
-		+ to_string(hp, "%.1f") + ", ML " + to_string(ml, "%.2f") + " Meat a turn";
-	return out + extra;
+	autokol_pricedWhy = "a point " + to_string(point, "%.2f") + " Meat a turn; ML " + to_string(ml, "%.2f") + " Meat a turn";
+	return in_darkGyffte() ? out + extra : autokol_withRegen(out + extra, false);
 }
 
 float autokol_pullValue()
@@ -2791,11 +2809,13 @@ boolean autokol_gearPull(boolean spare)
 			}
 			if(!needMode && !(pricedGain contains entry.item)) continue;		// no gain at the priced weights
 			float score = pricedGain[entry.item];
-			boolean empty = equipped_item(sl) == $item[none];
+			// part-day gear gets no empty-slot bonus: the slot is empty again for the rest of the day (user, 2026-12-20)
+			boolean empty = equipped_item(sl) == $item[none] && autokol_wearShare(entry.item) >= 1.0;
 			int span = autokol_statSpan(entry.item, lw);
 			float gain = autokol_valueCap(entry.item, score * (empty ? bonus : 1.0), lw);		// its value in Meat
 			string what = entry.item + " (" + sl + ", +" + to_string(score, "%.1f") + (empty ? ", an empty slot" : "")
 				+ " over " + span + " stat points: worth " + round(gain) + " Meat)";
+			if(!needMode && gain < minValue * autokol_costFactor(entry.item)) continue;		// a daily item's pull costs 10
 			if(needMode)
 			{
 				gain = autokol_needGain(entry.item, sl, needW, needCaps);
@@ -2835,6 +2855,7 @@ boolean autokol_gearPull(boolean spare)
 			float gain = raw * (worn == $item[none] && raw > 0 ? bonus : 1.0) * (raw > 0 ? span * autokol_valueMeat() : 1.0);
 			string what = it + " (familiar, +" + to_string(raw, "%.1f") + (worn == $item[none] ? ", an empty slot" : "")
 				+ " over " + span + " stat points: worth " + round(gain) + " Meat)";
+			if(!needMode && gain < minValue * autokol_costFactor(it)) continue;
 			if(needMode)
 			{
 				gain = autokol_needGain(it, $slot[familiar], needW, needCaps);
@@ -3250,6 +3271,46 @@ item[int] autokol_mixables(int limit)
 	return best;
 }
 
+// The next run's dwelling (user, 2026-12-20: "you were asked to prepare dwellings, do it generically ... if some accounts
+// have different resources it should include those"): of every dwelling autoscend's restoration data knows (as
+// planDwelling), allowed in Standard (autokol ascend's path), the most HP a rest that this account can get now within the
+// budget, bought or made by the cheapest route (autokol_planGet, which reads what the account holds, can make and can
+// reach). Used up when put up, so each ascension stocks one; the run pulls it on day 1 and planDwelling puts it up at
+// once. Until 2026-12-20 the stock list named the cottage, and every run bought its sandcastle in-run (6,000 Meat and a
+// pull on life 118's day 2). $item[none] when one at least as good is already held anywhere, or none can be got.
+item autokol_nextDwelling(int budget, int turnsLeft)
+{
+	float bestHeld = 0;
+	item best = $item[none];
+	float bestHp = 0;
+	float bestCost = 0;
+	autokol_freeCraftTurns = max(0, turnsLeft);
+	foreach name, m in __restoration_methods()
+	{
+		item d = name.to_item();
+		if(m.type != "dwelling" || d == $item[none] || ($items[Distant Woods Getaway Brochure, Chateau Mantegna room key] contains d)
+			|| !is_unrestricted(d) || m.hp_restored <= 0)
+		{
+			continue;
+		}
+		if(autokol_heldAnywhere(d) > 0)
+		{
+			bestHeld = max(bestHeld, m.hp_restored);
+			continue;
+		}
+		if(m.hp_restored < bestHp) continue;
+		autokol_route r = autokol_planGet(d, 1, budget);
+		if(r.ok && r.now && (m.hp_restored > bestHp || r.cost < bestCost))		// at equal HP, the cheaper
+		{
+			best = d;
+			bestHp = m.hp_restored;
+			bestCost = r.cost;
+		}
+	}
+	autokol_freeCraftTurns = 0;
+	return bestHp > bestHeld ? best : $item[none];
+}
+
 autokol_craftPick[int] autokol_planPrevalhalla(int budget)
 {
 	autokol_craftPick[int] picks;
@@ -3262,8 +3323,10 @@ autokol_craftPick[int] autokol_planPrevalhalla(int budget)
 		foreach i, p in picks t += p.n * p.turns;
 		return t;
 	}
-	// 1. the lists
-	foreach it in $items[cottage, wet stew, WA, ND, bartender-in-the-box]
+	// 1. the lists: first the next run's dwelling (autokol_nextDwelling), then the stock
+	item home = autokol_nextDwelling(meatLeft, turnsLeft);
+	if(home != $item[none]) meatLeft -= autokol_addCraftPick(picks, home, 1, "next run's dwelling", meatLeft, turnsLeft, false, true);
+	foreach it in $items[wet stew, WA, ND, bartender-in-the-box]
 	{
 		meatLeft -= autokol_addCraftPick(picks, it, 1, "stock", meatLeft, turnsLeft - turnsUsed(), false, false);
 	}

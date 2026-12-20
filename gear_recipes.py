@@ -19,7 +19,11 @@ import re
 import sys
 from pathlib import Path
 
-METHODS = {"COMBINE", "SMITH", "WSMITH", "ASMITH", "MUSE", "SUSE", "COOK", "MIX"}
+# The use-a-material-and-pick methods (user, 2026-12-20: "fix the missing recipes, all this class of item"): grubby wool,
+# a burning newspaper, a glob of melted wax, a metal meteoroid, inflammable leaves. KoLmafia's create() makes them (its
+# GrubbyWoolRequest and the rest), but get_ingredients names no parts, so without these lines the planner saw nothing.
+METHODS = {"COMBINE", "SMITH", "WSMITH", "ASMITH", "MUSE", "SUSE", "COOK", "MIX",
+           "WOOL", "NEWSPAPER", "WAX", "METEOROID", "BURNING_LEAVES"}
 
 
 def main():

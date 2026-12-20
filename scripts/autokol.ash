@@ -827,6 +827,9 @@ void autokol_begin()
 	// Actually doing stuff should start from here down.
 	// =================================================
 
+	// autokol's baseline (its regen caps) rebuilt before the day's first maximize: a stale one from a run that stopped is
+	// otherwise worn first (on 2026-12-20 a cap format the maximizer refuses stopped grimwiz's restart here)
+	autokol_applyNeeds();
 	resetMaximize(); // initializeDay calls equipBaseline for some reason so this is needed until it is refactored.
 	initializeDay(my_daycount());
 	handlePulls(my_daycount());

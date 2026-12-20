@@ -1237,23 +1237,90 @@ string autokol_needTerms()
 	return terms;
 }
 
-// autoscend's baseline statement with the needs added, kept up to date each turn. The player's own baseline (or "" for
-// autoscend's default) is kept in autokol_baselineUser and put back when there are no needs.
+// autokol's MP and HP regen terms (user, 2026-12-20: "try regen mp at 10 and hp at 1 by default"; autokol_regenWeights
+// overrides), each capped at what there is to regenerate (user: "measure the current stat versus max"): with now, max
+// less current, and for HP less what our HP-restoring familiar gives back in a fight, if it's the one out
+// (autokol_petHealPerFight); regen past that is wasted this turn. Without now, the cap is the whole max, for valuing gear
+// for the run (the upgrade check and the gear pull), not the moment. The maximizer takes no cap on "mp regen" (it is two
+// modifiers: "max must follow a modifier", which stopped grimwiz's run on 2026-12-20), so each goes in as its min and
+// max halves at half the weight, each capped: their average, the regen a turn, is then capped too.
+float autokol_petHealPerFight();
+string autokol_regenWeights(boolean now)
+{
+	string regen = get_property("autokol_regenWeights");
+	if(regen == "") regen = "10mp regen,1hp regen";
+	float pet = (now && my_familiar() == autokol_hpFamiliar()) ? max(0.0, autokol_petHealPerFight()) : 0.0;
+	string out = "";
+	foreach i, raw in split_string(regen, ",")
+	{
+		autokol_term t = autokol_parseTerm(raw);
+		if(!t.ok) continue;
+		float room = -1;
+		if(t.key == "mp regen") room = my_maxmp() - (now ? my_mp() : 0);
+		if(t.key == "hp regen") room = my_maxhp() - (now ? my_hp() + pet : 0);
+		if(room < 0 && t.key != "mp regen" && t.key != "hp regen")
+		{
+			out += (out == "" ? "" : ",") + raw;
+			continue;
+		}
+		int cap = max(0, round(room));
+		if(t.capped) cap = min(cap, round(t.cap));
+		string half = to_string(t.weight / 2, "%.2f");
+		out += (out == "" ? "" : ",") + half + t.key + " min " + cap + "max," + half + t.key + " max " + cap + "max";
+	}
+	return out;
+}
+
+// A statement with autokol's regen terms (autokol_regenWeights) in place of its own MP and HP regen terms.
+string autokol_withRegen(string stmt, boolean now)
+{
+	string out = "";
+	foreach i, raw in split_string(stmt, ",")
+	{
+		autokol_term t = autokol_parseTerm(raw);
+		if(t.ok && $strings[mp regen, hp regen, mp regen min, mp regen max, hp regen min, hp regen max] contains t.key) continue;
+		out += (out == "" ? "" : ",") + raw;
+	}
+	return out + "," + autokol_regenWeights(now);
+}
+
+// autoscend's default statement with autokol's regen terms. The fork's 8 MP regen (12 under 2,000 Meat, 3 for Saucerors
+// and Pastamancers) and no HP regen ranked the grubby wool gloves (3-5 HP and MP a turn) under a hoverboard on life 118's
+// day 1, which bought 16,830 Meat of tonics; the gear pull's Meat prices (MP regen 42.5, HP regen 9.34, uncapped, against
+// a point worth 0.20 Meat a turn) made regen outweigh everything else (user: "maximising one thing at the cost of
+// everything"). Dark Gyffte, where HP is the resource, keeps autoscend's.
+string autokol_defaultStatement(boolean now)
+{
+	string base = defaultMaximizeStatement();
+	return in_darkGyffte() ? base : autokol_withRegen(base, now);
+}
+
+// The baseline statement autokol sets (now: this turn's regen caps), or "" when the player's own stands: autokol's
+// default (autokol_defaultStatement) while the player's own is autoscend's default, with the needs added. The player's
+// own baseline (or "" for autoscend's default) is kept in autokol_baselineUser and put back in the tower, when it's
+// "disabled", or when it's their own and there are no needs.
+string autokol_baselineFor(boolean now)
+{
+	string user = get_property("autokol_baselineUser");
+	string extras = autokol_needTerms();
+	boolean mine = user == "" || user.to_lower_case() == "default";
+	if((extras == "" && !mine) || user.to_lower_case() == "disabled" || autokol_inTower()) return "";
+	return (mine ? autokol_defaultStatement(now) : user) + (extras == "" ? "" : "," + autokol_mergeTerms(extras));
+}
+
+// autoscend's baseline statement, kept up to date each turn (autokol_baselineFor).
 void autokol_applyNeeds()
 {
 	string set = get_property("autokol_baselineSet");
 	string cur = get_property("auto_maximize_baseline");
 	if(cur != set) set_property("autokol_baselineUser", cur);
-	string user = get_property("autokol_baselineUser");
-	string extras = autokol_needTerms();
-	if(extras == "" || user.to_lower_case() == "disabled" || autokol_inTower())
+	string stmt = autokol_baselineFor(true);
+	if(stmt == "")
 	{
-		if(set != "" && cur == set) set_property("auto_maximize_baseline", user);
+		if(set != "" && cur == set) set_property("auto_maximize_baseline", get_property("autokol_baselineUser"));
 		remove_property("autokol_baselineSet");
 		return;
 	}
-	string base = (user == "" || user.to_lower_case() == "default") ? defaultMaximizeStatement() : user;
-	string stmt = base + "," + autokol_mergeTerms(extras);
 	set_property("auto_maximize_baseline", stmt);
 	set_property("autokol_baselineSet", stmt);
 }
