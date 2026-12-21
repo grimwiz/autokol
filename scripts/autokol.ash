@@ -128,6 +128,33 @@ boolean fightOpen()
 
 void finishLeftoverFight()
 {
+	// a choice left open by the last run (it stopped inside one): KoLmafia's login then loads the character only in
+	// part (2026-12-21: turn 0 and no skills after an abort in the Hidden Temple's Fitting In, and autoscend refused to
+	// start on its minimum skill check). Finish it with our choice script, then load the character again.
+	string main = visit_url("main.php");
+	if(handling_choice() || main.contains_text("choice.php"))
+	{
+		print("autostart: a choice was left open by the last run, finishing it.", "blue");
+		string script = get_property("choiceAdventureScript");
+		set_property("choiceAdventureScript", "scripts/autokol/autokol_choice.ash");
+		string page = visit_url("choice.php");
+		try { run_choice(-1); }
+		finally { set_property("choiceAdventureScript", script); }
+		if(handling_choice())
+		{
+			foreach opt in available_choice_options()
+			{
+				print("autostart: the choice script left choice " + last_choice() + " open; taking option " + opt + ".", "blue");
+				run_choice(opt);
+				break;
+			}
+		}
+		cli_execute("refresh all");
+	}
+	else if(my_turncount() == 0)
+	{
+		cli_execute("refresh all");
+	}
 	if(!fightOpen())
 	{
 		return;
@@ -1318,12 +1345,14 @@ void main(string... args)
 	{
 		abort("User aborted script after failed migration.");
 	}
+	autokol_logStats("autokol", "start");
 	try
 	{
 		autokol_playWrapped(3);
 	}
 	finally
 	{
+		autokol_logStats("autokol", "stop");
 		autokol_restoreMlLimit();	// a zone's ML cap is for its own turns (autokol_applyZoneMlCap), not overnight
 		// still set: autokol_play didn't finish, so an abort or a script error ended it
 		if(get_property("_autokol_playing").to_boolean())

@@ -270,6 +270,26 @@ void autokol_recover(float hpShare, int mpBelow, int mpTarget, boolean cureBeate
 }
 
 // ---------------------------------------------------------------- danger
+// Modifier changes the gear value model tries (autokol_gearStatement, autokol_tasks.ash, works out each maximizer weight
+// as what a few more points add to a turn's value); empty otherwise, so these read the gear and stats as they are.
+float[string] autokol_modDelta;
+float autokol_mod(string name)
+{
+	return numeric_modifier(name) + autokol_modDelta[name];
+}
+
+// A monster's stats with autokol_modDelta's change in Monster Level: in KoL, ML adds to a monster's attack, defence and
+// HP alike, so gear with +ML makes every fight harder (user, 2026-12-21: a red shirt's +20 ML "turns a one hit kill into a
+// possible death"; the model read the monsters at the ML already worn, so the shirt's ML looked free).
+int autokol_monAttack(monster m) { return monster_attack(m) + round(autokol_modDelta["Monster Level"]); }
+int autokol_monDefense(monster m) { return monster_defense(m) + round(autokol_modDelta["Monster Level"]); }
+float autokol_monHp(monster m) { return monster_hp(m) + autokol_modDelta["Monster Level"]; }
+
+int autokol_stat(stat s)
+{
+	return my_buffedstat(s) + round(autokol_modDelta[s.to_string()]);
+}
+
 // KoL's hit roll (wiki_cache Hit_Chance): X = attack - defence, H = X + rand(-R, R) with R = 5 + one for every 20 of
 // defence over 200, T = rand(-5, 5); it lands when H >= T. The share of (T, R) pairs where it does.
 float autokol_rollHits(int x, int r)
@@ -291,8 +311,8 @@ float autokol_rollHits(int x, int r)
 // growing with Moxie over 200. Out-Moxied by 10 it lands 1 time in 121.
 float autokol_monsterHitChance(monster mob)
 {
-	int mox = my_buffedstat($stat[Moxie]);
-	return autokol_rollHits(monster_attack(mob) - mox, 5 + max(0, mox - 200) / 20);
+	int mox = autokol_stat($stat[Moxie]);
+	return autokol_rollHits(autokol_monAttack(mob) - mox, 5 + max(0, mox - 200) / 20);
 }
 
 // What a monster's attack takes a round on average: KoLmafia's estimate of a hit (expected_damage, with the gear and
@@ -314,23 +334,48 @@ int autokol_expectedHit(monster mon)
 record autokol_spell
 {
 	skill sk;
-	float base;		// the middle of its base range
+	float low;		// its base range (KoL wiki, wiki_cache); a reliable kill counts on the low end, an estimate on the middle
+	float high;
 	float coef;		// times buffed Mysticality, rounded down
 	int cap;		// per part, 0 for none
 	string parts;	// its elements, one per part ("cold,hot" for Saucestorm's two); "best" picks the better of hot and cold
-	int mp;
+	int hits;		// times the whole of it lands a cast (Ravioli Shurikens, Shrap: 3)
 };
 
+// The one spell table every script uses (user, 2026-12-21: "this should be shared code, for the third attempt unify
+// it"): autokol_tasks.ash's fight model and autosea's Colosseum list had their own until then. Ranges from the wiki
+// pages in wiki_cache; Salsaball, Spaghetti Spear, Ravioli Shurikens and Candyblast have only the middle the old model
+// used, Saucecicle Wave of Sauce's range. Fearful Fettucini shares the Pastalord's row; Shrap is three Saucegeysers of
+// physical damage and uses a warbear whosit a cast; Stuffed Mortar Shell lands a round late.
 autokol_spell[int] autokol_spells()
 {
 	autokol_spell[int] list;
-	list[0] = new autokol_spell($skill[Saucestorm], 22, 0.2, 50, "cold,hot", 6);
-	list[1] = new autokol_spell($skill[Saucegeyser], 65, 0.4, 0, "best", 24);
-	list[2] = new autokol_spell($skill[Wave of Sauce], 47.5, 0.3, 100, "hot", 10);
-	list[3] = new autokol_spell($skill[Stream of Sauce], 10, 0.2, 24, "hot", 2);
-	list[4] = new autokol_spell($skill[Weapon of the Pastalord], 48, 0.5, 0, "physical", 32);
-	list[5] = new autokol_spell($skill[Cannelloni Cannon], 24, 0.25, 50, "physical", 8);
+	list[count(list)] = new autokol_spell($skill[Saucestorm], 20, 24, 0.2, 50, "cold,hot", 1);
+	list[count(list)] = new autokol_spell($skill[Saucegeyser], 60, 70, 0.4, 0, "best", 1);
+	list[count(list)] = new autokol_spell($skill[Saucecicle], 45, 50, 0.3, 150, "cold", 1);
+	list[count(list)] = new autokol_spell($skill[Wave of Sauce], 45, 50, 0.3, 100, "hot", 1);
+	list[count(list)] = new autokol_spell($skill[Stream of Sauce], 9, 11, 0.2, 24, "hot", 1);
+	list[count(list)] = new autokol_spell($skill[Salsaball], 2.5, 2.5, 0, 8, "hot", 1);
+	list[count(list)] = new autokol_spell($skill[Weapon of the Pastalord], 32, 64, 0.5, 0, "physical", 1);
+	list[count(list)] = new autokol_spell($skill[Fearful Fettucini], 32, 64, 0.5, 0, "spooky", 1);
+	list[count(list)] = new autokol_spell($skill[Cannelloni Cannon], 16, 32, 0.25, 50, "physical", 1);
+	list[count(list)] = new autokol_spell($skill[Stringozzi Serpent], 16, 32, 0.25, 75, "physical", 1);
+	list[count(list)] = new autokol_spell($skill[Stuffed Mortar Shell], 32, 64, 0.5, 0, "physical", 1);
+	list[count(list)] = new autokol_spell($skill[Candyblast], 12, 12, 0.25, 50, "physical", 1);
+	list[count(list)] = new autokol_spell($skill[Spaghetti Spear], 2.5, 2.5, 0, 8, "physical", 1);
+	list[count(list)] = new autokol_spell($skill[Ravioli Shurikens], 3, 3, 0, 10, "physical", 3);
+	list[count(list)] = new autokol_spell($skill[Shrap], 60, 70, 0.4, 0, "physical", 3);
 	return list;
+}
+
+// a skill's row of the table; sk is none for a skill that isn't in it
+autokol_spell autokol_spellOf(skill sk)
+{
+	foreach i, sp in autokol_spells()
+	{
+		if(sp.sk == sk) return sp;
+	}
+	return new autokol_spell($skill[none], 0, 0, 0, 0, "", 0);
 }
 
 // Elements each element does double damage to (KoL wiki, Elements).
@@ -347,17 +392,25 @@ boolean autokol_elementBeats(element attack, element target)
 	return false;
 }
 
-// one part of a spell, of an element ("physical" for none), against a monster
-float autokol_spellPart(autokol_spell sp, string el, monster mon)
+// Physical damage does nothing to it: KoLmafia's resistance, or a ghost (autodread: "ghosts can't be hurt physically";
+// every lost Dread fight was a melee macro).
+boolean autokol_physicalImmune(monster mon)
 {
-	float raw = sp.base + floor(sp.coef * my_buffedstat($stat[Mysticality])) + numeric_modifier("Spell Damage");
+	return mon.physical_resistance >= 100 || mon.to_string().to_lower_case().contains_text("ghost");
+}
+
+// one part of a spell at a base roll, of an element ("physical" for none), against a monster; 0 when it can't hurt it
+float autokol_spellPart(autokol_spell sp, float base, string el, monster mon)
+{
+	float raw = base + floor(sp.coef * autokol_stat($stat[Mysticality])) + autokol_mod("Spell Damage");
 	element e = el == "physical" ? $element[none] : el.to_element();
-	if(e != $element[none]) raw += numeric_modifier(e.to_string() + " Spell Damage");
+	if(e != $element[none]) raw += autokol_mod(e.to_string() + " Spell Damage");
 	if(sp.cap > 0) raw = min(raw, sp.cap.to_float());
-	float dmg = ceil(raw * (1 + numeric_modifier("Spell Damage Percent") / 100));
-	float mlRes = min(50.0, max(0.0, 0.4 * numeric_modifier("Monster Level")));
+	float dmg = ceil(raw * max(0.0, 1 + autokol_mod("Spell Damage Percent") / 100));
+	float mlRes = min(50.0, max(0.0, 0.4 * autokol_mod("Monster Level")));
 	if(e == $element[none])
 	{
+		if(autokol_physicalImmune(mon)) return 0;
 		return max(1.0, dmg * (1 - max(mlRes, mon.physical_resistance) / 100));
 	}
 	if(monster_element(mon) == e) return 1;
@@ -365,41 +418,121 @@ float autokol_spellPart(autokol_spell sp, string el, monster mon)
 	return max(1.0, dmg * (1 - max(mlRes, mon.elemental_resistance) / 100));
 }
 
-float autokol_spellDamage(autokol_spell sp, monster mon)
+float autokol_spellRoll(autokol_spell sp, float base, monster mon)
 {
+	float total = 0;
 	if(sp.parts == "best")
 	{
-		return max(autokol_spellPart(sp, "hot", mon), autokol_spellPart(sp, "cold", mon));
+		total = max(autokol_spellPart(sp, base, "hot", mon), autokol_spellPart(sp, base, "cold", mon));
 	}
-	float total = 0;
-	foreach i, el in split_string(sp.parts, ",")
+	else
 	{
-		total += autokol_spellPart(sp, el, mon);
+		foreach i, el in split_string(sp.parts, ",")
+		{
+			total += autokol_spellPart(sp, base, el, mon);
+		}
 	}
-	return total;
+	return total * max(1, sp.hits);
 }
 
-// Our damage a round against a monster: the known damage spell that does the most per MP (as a combat script that
-// weighs cost picks; autogrim's SimpleSmack cast Saucestorm 500 times to Saucegeyser's 69), among those we have and can
-// cast. 0 when there's none. autokol_spellMp is that spell's MP.
+// a cast's damage on the middle roll (an estimate) and on the lowest (a reliable kill)
+float autokol_spellDamage(autokol_spell sp, monster mon)
+{
+	return autokol_spellRoll(sp, (sp.low + sp.high) / 2, mon);
+}
+
+float autokol_spellDamageLow(autokol_spell sp, monster mon)
+{
+	return autokol_spellRoll(sp, sp.low, mon);
+}
+
+// a skill's damage a cast on the middle roll, 0 for a skill that isn't in the table
+float autokol_skillDamage(skill sk, monster mon)
+{
+	autokol_spell sp = autokol_spellOf(sk);
+	return sp.sk == $skill[none] ? 0 : autokol_spellDamage(sp, mon);
+}
+
+// Whether a monster's hits can cost us HP: the fight model's test (autokol_hitsCostNothing's, autokol_tasks.ash).
+boolean autokol_canHitUs(monster mon)
+{
+	return expected_damage(mon) > 0 && autokol_monsterHitChance(mon) >= 0.01;
+}
+
+// The damage spell to cast at a monster with hpLeft HP (user, 2026-12-21: "if the monster can hit us, do max damage
+// capped at a reliable kill. if we cant be hit then be mana efficient"). On autogrim's lost fight that day SimpleSmack
+// cast Saucestorm (121 a round) five times at a 700 HP Mer-kin diver while it took 799 HP; the belle before it died to
+// one Saucegeyser. hitter: the cheapest spell whose lowest roll kills it this round, else the one that does the most a
+// round. Not: the most damage per MP. Among spells we know that can hurt it and that we can cast: on the MP we have in a
+// fight, on our max MP when planning. Not Stuffed Mortar Shell (lands a round late) or Shrap (a whosit a cast). sk is
+// none when there's no such spell.
+autokol_spell autokol_pickSpellAs(monster mon, float hpLeft, boolean inFight, boolean hitter)
+{
+	autokol_spell best = autokol_spellOf($skill[none]);
+	autokol_spell kill = best;
+	float bestScore = 0;
+	foreach i, sp in autokol_spells()
+	{
+		if(!have_skill(sp.sk) || $skills[Stuffed Mortar Shell, Shrap] contains sp.sk) continue;
+		int mp = mp_cost(sp.sk);
+		if(inFight ? my_mp() < mp : my_maxmp() < mp) continue;
+		float dmg = autokol_spellDamage(sp, mon);
+		if(dmg <= 0) continue;
+		if(hitter && autokol_spellDamageLow(sp, mon) >= hpLeft && (kill.sk == $skill[none] || mp < mp_cost(kill.sk)))
+		{
+			kill = sp;
+		}
+		float score = hitter ? dmg : dmg / max(1, mp);
+		if(score > bestScore)
+		{
+			bestScore = score;
+			best = sp;
+		}
+	}
+	return kill.sk != $skill[none] ? kill : best;
+}
+
+autokol_spell autokol_pickSpell(monster mon, float hpLeft, boolean inFight)
+{
+	return autokol_pickSpellAs(mon, hpLeft, inFight, autokol_canHitUs(mon));
+}
+
+// the spell that does the most a round to this monster (a fight where every round costs HP)
+skill autokol_strongestSpell(monster mon, boolean inFight)
+{
+	return autokol_pickSpellAs(mon, 999999, inFight, true).sk;
+}
+
+// The attack the gear was chosen for (autokol_wearFor, autokol_tasks.ash): "spell", or "weapon" when weapon gear scored
+// higher, and then the account's own combat settings fight.
+string autokol_attackMode = "spell";
+
+// The combat filter for fights with no plan of their own: the spell autokol_pickSpell chooses each round; with none to
+// cast, or weapon gear on (autokol_attackMode), the account's own combat settings (an empty answer).
+string autokol_spellFilter(int round, monster enemy, string text)
+{
+	if(autokol_attackMode == "weapon") return "";
+	autokol_spell sp = autokol_pickSpell(enemy, monster_hp(), true);
+	return sp.sk == $skill[none] ? "" : "skill " + sp.sk;
+}
+
+// Our damage a round against a monster. Scripts whose fights use autokol_spellFilter set autokol_spellFilterOn, and
+// then it's the spell the filter picks (at the monster's full HP); otherwise the most damage per MP among the spells
+// we have, as a combat script that weighs cost picks (autogrim's SimpleSmack cast Saucestorm 500 times to Saucegeyser's
+// 69). 0 when there's none. autokol_spellMp is that spell's MP.
+boolean autokol_spellFilterOn = false;
 int autokol_spellMp = 0;
 float autokol_damagePerRound(monster mon)
 {
-	float best = 0;
-	float bestPerMp = 0;
-	autokol_spellMp = 0;
-	foreach i, sp in autokol_spells()
+	if(autokol_attackMode == "weapon")
 	{
-		if(!have_skill(sp.sk) || my_maxmp() < sp.mp) continue;
-		float dmg = autokol_spellDamage(sp, mon);
-		if(dmg / sp.mp > bestPerMp)
-		{
-			bestPerMp = dmg / sp.mp;
-			best = dmg;
-			autokol_spellMp = sp.mp;
-		}
+		autokol_spellMp = 0;
+		return 0;	// no estimate for weapon attacks here: each script's fixed rounds
 	}
-	return best;
+	autokol_spell sp = autokol_spellFilterOn ? autokol_pickSpell(mon, monster_hp(mon), false)
+		: autokol_pickSpellAs(mon, monster_hp(mon), false, false);
+	autokol_spellMp = sp.sk == $skill[none] ? 0 : mp_cost(sp.sk);
+	return sp.sk == $skill[none] ? 0 : autokol_spellDamage(sp, mon);
 }
 
 // The rounds a monster gets to attack: one for our opening action and the rounds we need to kill it, never more than
@@ -544,20 +677,6 @@ boolean autokol_zoneSafe(string script, location loc, monster mon, int rounds, f
 			+ autokol_dangerRounds + " rounds, and you have " + my_maxhp() + " HP." + (advice == "" ? "" : " " + advice));
 	}
 	return false;
-}
-
-// ---------------------------------------------------------------- class tuning
-// The damage terms autoscend's own gear statement gives each class (defaultMaximizeStatement in auto_equipment.ash), for
-// the scripts that build their own statement without autoscend (user, 2026-12-19: "each class should have its own
-// tweaked maximiser tuning, isnt that in autoscend's core though"): spell damage for Mysticality classes, weapon and
-// elemental damage for the rest.
-string autokol_classDamageTerms()
-{
-	if(my_primestat() == $stat[Mysticality])
-	{
-		return "0.25 spell damage, 1.75 spell damage percent";
-	}
-	return "1.5 weapon damage, 0.75 weapon damage percent, 1.5 elemental damage";
 }
 
 // ---------------------------------------------------------------- too drunk to adventure

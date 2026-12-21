@@ -313,6 +313,57 @@ float autokol_dietAdventures(item it)
 	return it.inebriety > 0 ? autokol_drinkAdventures(it) : autokol_avgAdventures(it);
 }
 
+// ---------------------------------------------------------------- stats line
+// Turns left today, as the turns-left skill counts them (user, 2026-12-20: "your log should include an estimate when a
+// stop is reached, as per your skill, with natural and effective stats and turns"): adventures in hand, plus the unused
+// stomach and liver at what the diet's usual food and drink give a point (<prefs>_food, <prefs>_booze; drinks with Ode),
+// plus the unused spleen only once the King is freed (in a run spleen is usually left alone), at the spleen item the diet
+// would buy cheapest an adventure. Over the drunk limit: none. A nightcap's adventures come after rollover: not counted.
+string autokol_turnsLeftText()
+{
+	if(my_inebriety() > inebriety_limit()) return "turns left 0 (too drunk)";
+	item food = autokol_dietSetting("food", "autumn-spice donut").to_item();
+	item booze = autokol_dietSetting("booze", "elemental caipiroska").to_item();
+	float perFull = food.fullness > 0 ? autokol_dietAdventures(food) / food.fullness : 0;
+	float perDrunk = booze.inebriety > 0 ? autokol_dietAdventures(booze) / booze.inebriety : 0;
+	int stomach = fullness_limit() - my_fullness();
+	int liver = inebriety_limit() - my_inebriety();
+	float total = my_adventures() + stomach * perFull + liver * perDrunk;
+	string spleenText = "";
+	if(get_property("kingLiberated").to_boolean())
+	{
+		int spleen = spleen_limit() - my_spleen_use();
+		float perSpleen = 0;
+		float cheapest = 999999;
+		foreach it in AUTOKOL_SPLEEN_BUY
+		{
+			int price = mall_price(it);
+			if(it.spleen <= 0 || it.levelreq > my_level() || autokol_avgAdventures(it) <= 0 || price <= 0) continue;
+			if(price / autokol_avgAdventures(it) < cheapest)
+			{
+				cheapest = price / autokol_avgAdventures(it);
+				perSpleen = autokol_avgAdventures(it) / it.spleen;
+			}
+		}
+		total += spleen * perSpleen;
+		spleenText = ", spleen " + spleen + " x " + to_string(perSpleen, "%.1f");
+	}
+	return "turns left about " + round(total) + " (" + my_adventures() + " in hand, stomach " + stomach + " x "
+		+ to_string(perFull, "%.1f") + ", liver " + liver + " x " + to_string(perDrunk, "%.1f") + spleenText + ")";
+}
+
+// One log line of where the character stands (user, 2026-12-20: "it seems mad that you dont record stats and meat"):
+// level, each stat natural/effective (base/buffed), max HP and MP, Meat on hand, and the turns left today
+// (autokol_turnsLeftText). The scripts print it at their start, their stops and their checkpoints.
+void autokol_logStats(string who, string when)
+{
+	print("AUTOKOL_STATS " + who + " " + when + " | turn " + my_turncount() + " | level " + my_level()
+		+ " | Muscle " + my_basestat($stat[Muscle]) + "/" + my_buffedstat($stat[Muscle])
+		+ " | Mysticality " + my_basestat($stat[Mysticality]) + "/" + my_buffedstat($stat[Mysticality])
+		+ " | Moxie " + my_basestat($stat[Moxie]) + "/" + my_buffedstat($stat[Moxie])
+		+ " | HP " + my_maxhp() + " | MP " + my_maxmp() + " | Meat " + my_meat() + " | " + autokol_turnsLeftText(), "blue");
+}
+
 // ---------------------------------------------------------------- choosing food and drink
 // The food (food) or drink that buys the most sea adventures per organ point, given adv adventures and fishy turns of
 // Fishy to come: the usual one (<prefs>_food, <prefs>_booze), or one that gives Fishy (fishyOnly: only those). Its

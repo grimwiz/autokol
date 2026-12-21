@@ -6,6 +6,7 @@
 string[int] autokol_recipeLines;
 string[item] autokol_recipes;		// output -> "method|id:qty,id:qty" (the first recipe we can use)
 boolean[item] autokol_manualRecipes;	// recipes create() won't make (MANUAL in mafia's data): smithed on the crafting page
+boolean[item] autokol_blockedRecipes;	// NEEDS:<effect> recipes without the effect: no parts at all, not even KoLmafia's (autokol_partsOf)
 
 // The methods we can plan with. A tool isn't a gate: the hammer, the oven and the cocktail kit are parts the recipe
 // needs once, bought or made like any other (autokol_methodTool; user, 2026-11-26: "the hammer, oven and drinks cabinet
@@ -58,8 +59,23 @@ void loadRecipes()
 		string[int] f = split_string(line, "\\|");
 		item out = f[0].to_int().to_item();
 		if(count(f) < 3 || out == $item[none] || (autokol_recipes contains out) || !recipeMethodOk(f[1])) continue;
+		// NEEDS:<effect>: the recipe only works under that effect (gear_recipes.py: the house of twigs and spit in
+		// Form of...Bird!); without it the parts would be bought for nothing
+		boolean manual = false;
+		boolean blocked = false;
+		foreach n, field in f
+		{
+			if(n < 3) continue;
+			if(field == "MANUAL") manual = true;
+			if(field.starts_with("NEEDS:") && have_effect(field.substring(6).to_effect()) == 0) blocked = true;
+		}
+		if(blocked)
+		{
+			autokol_blockedRecipes[out] = true;
+			continue;
+		}
 		autokol_recipes[out] = f[1] + "|" + f[2];
-		if(count(f) > 3 && f[3] == "MANUAL") autokol_manualRecipes[out] = true;
+		if(manual) autokol_manualRecipes[out] = true;
 	}
 }
 

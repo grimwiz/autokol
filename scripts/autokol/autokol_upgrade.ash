@@ -242,6 +242,9 @@ int[item] autokol_partsOf(item it)
 {
 	if(autokol_recipes contains it) return recipeParts(it);
 	int[item] none;
+	// blocked by its NEEDS effect (loadRecipes): KoLmafia's own recipe for it has no condition, and on 2026-12-20 autogrim
+	// bought 99 interesting-looking twigs a second time through it, after the recipe was dropped from autokol's table
+	if(autokol_blockedRecipes contains it) return none;
 	if(!autokol_canMakeAsMafia(it)) return none;
 	return get_ingredients(it);
 }
@@ -445,6 +448,7 @@ float[string] statementWeights(string stmt)
 		"muscle experience percent": "Muscle Experience Percent", "mysticality experience": "Mysticality Experience",
 		"mysticality experience percent": "Mysticality Experience Percent", "moxie experience": "Moxie Experience",
 		"moxie experience percent": "Moxie Experience Percent", "mus": "Muscle", "mys": "Mysticality", "mox": "Moxie",
+		"muscle": "Muscle", "myst": "Mysticality", "mysticality": "Mysticality", "moxie": "Moxie",
 		"mp regen": "MP Regen Min", "hp regen": "HP Regen Min", "mp regen min": "MP Regen Min", "mp regen max": "MP Regen Max",
 		"hp regen min": "HP Regen Min", "hp regen max": "HP Regen Max"};
 	foreach i, raw in split_string(stmt, ",")
@@ -832,7 +836,11 @@ boolean makeCraft(item it, autokol_plan plan)
 	}
 	string npcs = get_property("autoSatisfyWithNPCs");
 	set_property("autoSatisfyWithNPCs", true);
-	boolean done = (autokol_manualRecipes contains it) ? smithManual(it) : (create(1, it) && available_amount(it) > 0);
+	// "try": some recipes go through a choice (wax face from a glob of melted wax), and KoLmafia can report an error
+	// after the item is made ("not actually in a choice adventure"), which would abort the script; the count decides
+	int had = available_amount(it);
+	boolean done = (autokol_manualRecipes contains it) ? smithManual(it)
+		: (cli_execute("try; create 1 [" + it.to_int() + "]") || true) && available_amount(it) > had;
 	set_property("autoSatisfyWithNPCs", npcs);
 	return done;
 }
@@ -1116,8 +1124,13 @@ void loadStores()
 // auto_maximize_current, which holds whatever the last zone or quest added: the Typical Tavern's "500ml 98max" made
 // every +ML item the best upgrade on grimwiz (2026-11-19). Gear is kept for the whole run, not one zone.
 // autokol's own baseline is taken with its regen capped at the whole max, not this turn's (autokol_regenWeights).
+// Another script's upgrade check (autokol_upgradeFor) scores by its own statement and needs instead of autoscend's.
+string autokol_upgradeStatement = "";
+string autokol_upgradeNeeds = "";
+
 string autokol_baselineStatement()
 {
+	if(autokol_upgradeStatement != "") return autokol_upgradeStatement;
 	string ours = autokol_baselineFor(false);
 	if(ours != "") return ours;
 	string stmt = get_property("auto_maximize_baseline");
@@ -1131,14 +1144,14 @@ string autokol_baselineStatement()
 // The statement autoscend wears gear by this turn: auto_maximize_current, or the baseline when it's empty.
 string autokol_wearStatement()
 {
-	string stmt = get_property("auto_maximize_current");
+	string stmt = autokol_upgradeStatement != "" ? "" : get_property("auto_maximize_current");
 	return stmt == "" ? autokol_baselineStatement() : stmt;
 }
 
 // The kit's terms (autokol_noteKit), for what the upgrade check gets and pulls but not for what autoscend wears.
 string autokol_kitTerms()
 {
-	string kit = get_property("_autokol_kitTerms");
+	string kit = autokol_upgradeStatement != "" ? autokol_upgradeNeeds : get_property("_autokol_kitTerms");
 	return kit == "" ? "" : "," + kit;
 }
 
@@ -1207,7 +1220,7 @@ boolean autokol_buyBeatsFarm(item p, int n, location z, float chance, int price,
 record autokol_route
 {
 	boolean ok;				// some way exists, now or by farming
-	string how;				// "held", "closet", "Hagnk's", "NPC", "mall", "made", "farm", "Meat" (farm Meat until it fits)
+	string how;				// "held", "closet", "store" (our own mall store), "Hagnk's", "NPC", "mall", "made", "farm", "Meat" (farm Meat until it fits)
 	boolean now;			// can be had now, within the budget
 	int meat;				// Meat it costs: the whole price, or the plan's Meat plus its mall parts
 	int waitMeat;			// farming: what buying it would take, when buying wins once the Meat is there
@@ -1275,6 +1288,10 @@ autokol_route autokol_planGet(item it, int n, int budget)
 	int need = n - item_amount(it);
 	if(need <= 0) { r.how = "held"; r.now = true; return r; }
 	if(closet_amount(it) >= need) { r.how = "closet"; r.now = true; return r; }
+	// our own store's stock is ours: taken back before any Meat is paid (user, 2026-12-20: "if buying from the mall always
+	// take your own items out before paying meat for anything"; that day autogrim bought 99 interesting-looking twigs from
+	// other stores for 44,550 Meat while its own store listed 99)
+	if(can_interact() && closet_amount(it) + shop_amount(it) >= need) { r.how = "store"; r.now = true; return r; }
 	autokol_route best;			// the cheapest route we can take now
 	// Hagnk's is one route among the rest, at its pulls' cost (user, 2026-12-10: "there should be still a preference to
 	// acquiring without using a pull ... so that pulls get prioritised for stuff that has to come in using them"): an NPC
@@ -1472,18 +1489,24 @@ boolean autokol_doGet(item it, int n, autokol_route r)
 	case "closet":
 		take_closet(need, it);
 		break;
+	case "store":
+		autokol_fetch("autokol", n, it, true);
+		break;
 	case "Hagnk's":
 		if(inRonin()) pullXWhenHaveY(it, need, item_amount(it));
 		else take_storage(need, it);
 		break;
 	case "NPC":
-		buy(need, it);
+		if(autokol_fetch("autokol", n, it, true)) break;		// our own closet and store first (see "store" in planGet)
+		buy(n - item_amount(it), it);
 		break;
 	case "mall":
+		int each = r.meat / need;		// the planned price of one, before our own stock cuts the count
+		if(autokol_fetch("autokol", n, it, true)) break;
+		need = n - item_amount(it);
 		if(inRonin()) pullXWhenHaveY(it, need, item_amount(it));		// bought into Hagnk's and pulled
 		else
 		{
-			int each = r.meat / need;
 			buy(need, it, max(each * 6 / 5, each + 10));
 		}
 		break;
@@ -1491,8 +1514,11 @@ boolean autokol_doGet(item it, int n, autokol_route r)
 		foreach p, q in r.mallParts
 		{
 			int before = item_amount(p);
-			if(inRonin()) pullXWhenHaveY(p, q, before);
-			else buy(q, p, max(autokol_mallPrice(p) * 6 / 5, autokol_mallPrice(p) + 10));
+			// our own closet and store first (see "store" in planGet); only the rest is bought
+			autokol_fetch("autokol", before + q, p, true);
+			int rest = before + q - item_amount(p);
+			if(rest > 0 && inRonin()) pullXWhenHaveY(p, rest, item_amount(p));
+			else if(rest > 0) buy(rest, p, max(autokol_mallPrice(p) * 6 / 5, autokol_mallPrice(p) + 10));
 			if(item_amount(p) < before + q)
 			{
 				print("autokol: KoLmafia couldn't buy " + q + " " + p + " (its reason is in the CLI output above).", "red");
@@ -1513,6 +1539,7 @@ string autokol_routeText(autokol_route r)
 	switch(r.how)
 	{
 	case "closet": return "from the closet";
+	case "store": return "taken back from our store";
 	case "Hagnk's": return "from Hagnk's" + (r.pulls > 0 ? " (" + r.pulls + " pull" + (r.pulls == 1 ? "" : "s") + ")" : "");
 	case "NPC": return "bought from " + (autokol_stores contains r.part ? autokol_stores[r.part] : "an NPC store") + " for " + r.meat + " Meat";
 	case "mall": return "bought from the mall for " + r.meat + " Meat" + (inRonin() ? " through Hagnk's" : "");
@@ -1556,6 +1583,43 @@ boolean autokol_get(item it, int n, int budget, string what)
 		return false;
 	}
 	return autokol_farmRoute(r, what, budget);
+}
+
+// Stat buffs (user, 2026-12-20: "there seem lots of cheap +100% sources, we could afford to keep them permanently up each
+// day cheaply, for all stats not just mox"; "enable the 'best six' plan"): the six cheapest stat potions by Meat a turn of
+// their effect that day (KoLmafia's modifiers and mall prices), together about +200% Muscle, +200% Mysticality and +250%
+// Moxie for about 41 Meat a turn. Potions only: food, drink and spleen items take organ space that goes to adventures.
+// Each is used when its effect has run out, held ones first, else got through the one getter (Standard and Ronin rules
+// hold) within AUTOKOL_STAT_BUFF_TURN_CAP Meat a turn of its effect, with no pulls or crafting turns (cap automated spending).
+boolean[item] AUTOKOL_STAT_POTIONS = $items[M-242, snake, sparkler, runproof mascara, Pork Elf toothpaste, votive of confidence];
+int AUTOKOL_STAT_BUFF_TURN_CAP = 15;
+
+void autokol_statBuffs(string who)
+{
+	foreach it in AUTOKOL_STAT_POTIONS
+	{
+		effect e = effect_modifier(it, "Effect");
+		if(e == $effect[none] || have_effect(e) > 0 || !is_unrestricted(it)) continue;
+		if(item_amount(it) == 0)
+		{
+			int turns = numeric_modifier(it, "Effect Duration").to_int();
+			autokol_route r = autokol_planGet(it, 1, turns * AUTOKOL_STAT_BUFF_TURN_CAP);
+			if(!r.ok || !r.now || r.how == "farm" || r.pulls > 0 || r.turns > 0) continue;
+			print(who + ": stat buff " + e + " (" + turns + " turns): " + autokol_routeText(r) + ".", "blue");
+			if(!autokol_doGet(it, 1, r)) continue;
+		}
+		if(item_amount(it) > 0) use(1, it);
+	}
+}
+
+// autokol_zoneSafe for the zone a script can't progress without (user, 2026-12-20: "this would be good for an 'oh dear,
+// we're not making progress' state - where the only quests are for zones which are too hard"): too dangerous as we
+// stand, so the stat potions (autokol_statBuffs) go on, then the check again.
+boolean autokol_zoneSafeBuffed(string script, location loc, monster mon, int rounds, float share, boolean appearingOnly,
+	boolean skipBosses, string advice)
+{
+	if(autokol_tooDangerous(loc, mon, rounds, share, appearingOnly, skipBosses)) autokol_statBuffs(script);
+	return autokol_zoneSafe(script, loc, mon, rounds, share, appearingOnly, skipBosses, advice);
 }
 
 // The Blood-Faced Volleyball, the familiar that does no damage which nemesis.ash wants for the Seal Clubber's Mother
@@ -2140,7 +2204,7 @@ void planDwelling()
 		print("autokol: " + why + ", and we own a " + held + (inHagnks ? " in Hagnk's" : "") + " ("
 			+ round(dwellingRestHp(held)) + " HP a rest).", "blue");
 		autokol_route hr = autokol_planGet(held, 1, budget);
-		if(!($strings[held, closet, Hagnk's] contains hr.how) || !autokol_doGet(held, 1, hr))
+		if(!($strings[held, closet, store, Hagnk's] contains hr.how) || !autokol_doGet(held, 1, hr))
 		{
 			print("autokol: no pull left today for the " + held + "; it goes up once one is.", "blue");
 			return;
@@ -2197,7 +2261,7 @@ boolean autokol_getSet(string items, string what)
 		item it = name.to_item();
 		if(it == $item[none] || item_amount(it) + equipped_amount(it) > 0) continue;
 		autokol_route r = autokol_planGet(it, 1, budget);
-		if(r.how == "closet" || r.how == "Hagnk's")		// ours already: taken at once
+		if(r.how == "closet" || r.how == "store" || r.how == "Hagnk's")		// ours already: taken at once
 		{
 			if(autokol_doGet(it, 1, r)) continue;
 		}
@@ -2939,6 +3003,26 @@ void autokol_upgrade()
 	craftAndPlanUpgrades();
 	autokol_gearPull(false);		// after the upgrade check, so gear made or bought this check raises the bar
 	autokol_noteWishes();			// the mall's gear for the wish list, once a level
+}
+
+// The upgrade check for the other auto scripts (user, 2026-12-20: "The regular upgrade loop should be part of the shared
+// functions"): autosea had 541,910 Meat and skipped the Mer-kin Library as too dangerous day after day, saying "More
+// Moxie, HP or damage reduction will open it up", while nothing bought any. The same loop, budget and rules as autokol's
+// own check, but gear is scored by the caller's maximize statement (what it wears), and needs are its terms for what
+// it can't do yet (a zone's danger), in place of autokol's quest blockers. Both are cleared after.
+void autokol_upgradeFor(string stmt, string needs)
+{
+	autokol_upgradeStatement = stmt;
+	autokol_upgradeNeeds = needs;
+	try
+	{
+		autokol_upgrade();
+	}
+	finally
+	{
+		autokol_upgradeStatement = "";
+		autokol_upgradeNeeds = "";
+	}
 }
 
 // ---- Speed-run preparation (`autokol speedprep`) ----

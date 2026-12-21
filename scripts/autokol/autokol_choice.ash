@@ -1,6 +1,7 @@
 script "autokol_choice.ash";
 since r29000;
 import <autoscend/auto_choice_adv.ash>
+import <autokol/autokol_common.ash>
 
 // autokol's choice-adventure script: autostart points choiceAdventureScript here once autoscend's setup has run. It takes
 // autokol's non-combat pick when one applies and hands every other choice to autoscend's own auto_run_choice, so
@@ -136,11 +137,7 @@ boolean autokol_tombRetryChoice(int choice, string page)
 {
 	if(choice != 1049 || !page.contains_text("another try")) return false;
 	boolean caster = $classes[Sauceror, Pastamancer] contains my_class();
-	boolean spell = false;
-	foreach sk in $skills[Saucegeyser, Wave of Sauce, Saucestorm, Stream of Sauce, Weapon of the Pastalord, Cannelloni Cannon]
-	{
-		if(have_skill(sk)) spell = true;
-	}
+	boolean spell = autokol_strongestSpell($monster[none], false) != $skill[none];
 	int pick = !caster || spell ? 2 : 1;
 	auto_log_info("Choice 1049: another try for the Epic Weapon? " + (pick == 2 ? "Okay." : "Nope: no attack spell to fight with yet."), "blue");
 	run_choice(pick);

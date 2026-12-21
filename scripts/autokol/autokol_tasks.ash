@@ -225,7 +225,6 @@ void autokol_noteLostFight(location loc, string result, int seen)
 // zone was marked from 3 of its last 4 recorded fights (autokol_oneHitRecord, autokol_singleShotZones) and stayed marked.
 // autokol_pre_adv.ash adds the regen terms for the zone actually being entered, never from the last one (user: gear
 // picked for an easy zone could lose a fight in a harder one and bump its gate).
-string autokol_regenTerms = "6mp regen,4hp regen";	// vanilla's heaviest regen weights (Ed's MP, Dark Gyffte's HP)
 
 float autokol_bestPerRound(monster mob);
 boolean autokol_oneHitZone(location loc)
@@ -265,7 +264,8 @@ void autokol_hoverboardTurns(boolean before)
 // only while the statement has none). On 2026-11-27 grimwiz farmed HP in Cobb's Knob Treasury with the fork's
 // "5.0ml 123max" on: +72 ML raised the monsters' attack past our Moxie, so they no longer missed and the stall for the
 // pet (autokol_stallCombat) never started.
-string autokol_hpFarmTerms = "20hp regen,6mp regen";
+// Since 2026-12-21 the regen itself is the baseline's, priced like every gear term (autokol_regenWeights; user: "regen and
+// hp farm should be the same"), so an HP-farming turn adds only the ML cap and the HP pins.
 
 // The most ML (all of it, as the maximizer's "ml" counts it) at which every monster there still misses: our Moxie less
 // 10 less the hardest hitter's attack without ML (autokol_monstersMiss). Below 0, ML makes them hit and is unwanted.
@@ -346,9 +346,8 @@ void autokol_addZoneRegen(location loc)
 	if(autokol_farmingFor(loc, "hp"))
 	{
 		int limit = autokol_missMlLimit(loc);
-		addToMaximize(autokol_hpFarmTerms + (limit > 0 ? ",ml " + limit + "max" : ",-1ml") + autokol_hpPins());
+		addToMaximize((limit > 0 ? "ml " + limit + "max" : "-1ml") + autokol_hpPins());
 	}
-	else if(autokol_oneHitZone(loc)) addToMaximize(autokol_regenTerms);
 }
 
 // On every HP-farming turn, a familiar that restores HP, where its heal is part of the turn's value (autokol_lowHpTask,
@@ -1245,10 +1244,15 @@ string autokol_needTerms()
 // modifiers: "max must follow a modifier", which stopped grimwiz's run on 2026-12-20), so each goes in as its min and
 // max halves at half the weight, each capped: their average, the regen a turn, is then capped too.
 float autokol_petHealPerFight();
+float autokol_meatPerHp();
+float autokol_meatPerMp();
 string autokol_regenWeights(boolean now)
 {
+	// priced like every other gear term (autokol_gearStatement): an MP at the cheapest MP we can buy, an HP at the cheapest
+	// heal, and the HP farm's the same (user, 2026-12-21: "regen and hp farm should be the same"); autokol_regenWeights
+	// still overrides
 	string regen = get_property("autokol_regenWeights");
-	if(regen == "") regen = "10mp regen,1hp regen";
+	if(regen == "") regen = to_string(max(0.01, autokol_meatPerMp()), "%.2f") + "mp regen," + to_string(max(0.01, autokol_meatPerHp()), "%.2f") + "hp regen";
 	float pet = (now && my_familiar() == autokol_hpFamiliar()) ? max(0.0, autokol_petHealPerFight()) : 0.0;
 	string out = "";
 	foreach i, raw in split_string(regen, ",")
@@ -1299,13 +1303,16 @@ string autokol_defaultStatement(boolean now)
 // default (autokol_defaultStatement) while the player's own is autoscend's default, with the needs added. The player's
 // own baseline (or "" for autoscend's default) is kept in autokol_baselineUser and put back in the tower, when it's
 // "disabled", or when it's their own and there are no needs.
+string autokol_balancedTerms(string base, string terms);
 string autokol_baselineFor(boolean now)
 {
 	string user = get_property("autokol_baselineUser");
 	string extras = autokol_needTerms();
 	boolean mine = user == "" || user.to_lower_case() == "default";
 	if((extras == "" && !mine) || user.to_lower_case() == "disabled" || autokol_inTower()) return "";
-	return (mine ? autokol_defaultStatement(now) : user) + (extras == "" ? "" : "," + autokol_mergeTerms(extras));
+	string base = mine ? autokol_defaultStatement(now) : user;
+	// the needs' terms are hints, each kept within the balance cap against the statement (autokol_balancedTerms)
+	return base + (extras == "" ? "" : "," + autokol_balancedTerms(base, autokol_mergeTerms(extras)));
 }
 
 // autoscend's baseline statement, kept up to date each turn (autokol_baselineFor).
@@ -1541,9 +1548,6 @@ float autokol_meatPerBoughtAdventure(string organ)
 	autokol_boughtAdvCache[organ] = best;
 	return best;
 }
-
-float autokol_meatPerHp();
-float autokol_meatPerMp();
 
 // The HP or MP a food or drink restores, from KoLmafia's notes on it ("8-10 MP, BEER, CANNED" for Imp Ale): the average,
 // 0 if it restores none.
@@ -2247,7 +2251,7 @@ boolean autokol_fallbackTask(boolean viaAutoscend)
 // comparison (KoLmafia's buffed_hit_stat() is then out of range).
 float autokol_critChance()
 {
-	return min(1.0, (9.0 + numeric_modifier("Critical Hit Percent")) / 100.0);
+	return min(1.0, (9.0 + autokol_mod("Critical Hit Percent")) / 100.0);
 }
 
 float autokol_fumbleChance()
@@ -2260,8 +2264,8 @@ float autokol_attackHitChance(monster mob)
 	float lands = 1.0;
 	if(buffed_hit_stat() < 100000)
 	{
-		int def = monster_defense(mob);
-		float p = autokol_rollHits(buffed_hit_stat() - def, 5 + max(0, def - 200) / 20);
+		int def = autokol_monDefense(mob);
+		float p = autokol_rollHits(buffed_hit_stat() + round(autokol_modDelta[current_hit_stat().to_string()]) - def, 5 + max(0, def - 200) / 20);
 		lands = p + (1 - p) * autokol_critChance();
 	}
 	return (1 - autokol_fumbleChance()) * lands;
@@ -2294,10 +2298,10 @@ float autokol_weaponHitDamage(monster mob, float statMult, float wdMult, float e
 	// the stat KoL hits with now (KoLmafia's current_hit_stat): Muscle or a ranged weapon's Moxie, or another where a
 	// class or effect says so (Spirit of Rigatoni's Mysticality)
 	stat s = current_hit_stat();
-	float statPart = max(0, floor(my_buffedstat(s) * statMult * factor) - monster_defense(mob));
+	float statPart = max(0, floor(autokol_stat(s) * statMult * factor) - autokol_monDefense(mob));
 	float roll = w == $item[none] ? 1.0 : max(1.0, get_power(w) * 0.15);
-	float phys = (statPart + roll * wdMult * (1 + autokol_critChance()) + numeric_modifier("Weapon Damage")
-		+ (ranged ? numeric_modifier("Ranged Damage") : 0.0) + extra) * (1 + numeric_modifier("Weapon Damage Percent") / 100.0);
+	float phys = (statPart + roll * wdMult * (1 + autokol_critChance()) + autokol_mod("Weapon Damage")
+		+ (ranged ? autokol_mod("Ranged Damage") : 0.0) + extra) * max(0.0, 1 + autokol_mod("Weapon Damage Percent") / 100.0);
 	phys *= max(0.0, 1 - mob.physical_resistance / 100.0);
 	float elemental = 0;
 	foreach el in $elements[hot, cold, spooky, stench, sleaze]
@@ -2308,39 +2312,7 @@ float autokol_weaponHitDamage(monster mob, float statMult, float wdMult, float e
 	return max(1.0, phys) + elemental;
 }
 
-// A spell's damage a cast (spells don't miss): ceil(min(cap, base + a share of buffed Mysticality + Spell Damage + that
-// element's Spell Damage)) times the percent bonus, by element (a physical one cut by physical resistance), for each of
-// its hits. The base is the middle of its range. Saucegeyser takes whichever of hot and cold does more; Saucestorm hits
-// once cold and once hot. 0 for a skill that isn't one of these spells.
-float autokol_spellHit(float base, float myst, float cap, element el, monster mob)
-{
-	float d = base + floor(my_buffedstat($stat[Mysticality]) * myst) + numeric_modifier("Spell Damage")
-		+ (el == $element[none] ? 0.0 : numeric_modifier(el + " Spell Damage"));
-	d = ceil(cap > 0 ? min(cap, d) : d) * (1 + numeric_modifier("Spell Damage Percent") / 100.0);
-	if(el == $element[none]) return d * max(0.0, 1 - mob.physical_resistance / 100.0);
-	float f = autokol_elementFactor(el, mob);
-	return f == 0 ? 1.0 : d * f;
-}
-
-float autokol_spellDamage(skill sk, monster mob)
-{
-	switch(sk)
-	{
-	case $skill[Saucestorm]: return autokol_spellHit(22, 0.2, 50, $element[cold], mob) + autokol_spellHit(22, 0.2, 50, $element[hot], mob);
-	case $skill[Saucegeyser]: return max(autokol_spellHit(65, 0.4, 0, $element[hot], mob), autokol_spellHit(65, 0.4, 0, $element[cold], mob));
-	case $skill[Saucecicle]: return autokol_spellHit(47.5, 0.3, 150, $element[cold], mob);
-	case $skill[Stream of Sauce]: return max(autokol_spellHit(10, 0.2, 24, $element[hot], mob), autokol_spellHit(10, 0.2, 24, $element[cold], mob));
-	case $skill[Wave of Sauce]: return max(autokol_spellHit(47.5, 0.3, 100, $element[hot], mob), autokol_spellHit(47.5, 0.3, 100, $element[cold], mob));
-	case $skill[Salsaball]: return autokol_spellHit(2.5, 0, 8, $element[hot], mob);
-	case $skill[Spaghetti Spear]: return autokol_spellHit(2.5, 0, 8, $element[none], mob);
-	case $skill[Ravioli Shurikens]: return 3 * autokol_spellHit(3, 0, 10, $element[none], mob);
-	case $skill[Candyblast]: return autokol_spellHit(12, 0.25, 50, $element[none], mob);
-	case $skill[Cannelloni Cannon]: return autokol_spellHit(24, 0.25, 50, $element[none], mob);
-	case $skill[Stringozzi Serpent]: return autokol_spellHit(24, 0.25, 75, $element[none], mob);
-	case $skill[Stuffed Mortar Shell]: return autokol_spellHit(48, 0.5, 0, $element[none], mob);
-	}
-	return 0;
-}
+// A spell's damage a cast: autokol_skillDamage (autokol_common.ash), the one spell table every script uses.
 
 // What an action of ours takes off this monster in an average round: a weapon attack's damage times its chance to land,
 // a spell's whole damage. -1 for an action the model doesn't know.
@@ -2356,7 +2328,7 @@ float autokol_actionPerRound(string act, monster mob)
 	case "Lunging Thrust-Smack": return hit * autokol_weaponHitDamage(mob, clubber ? 1.3 : 1.25, 3, 0);
 	case "Northern Explosion": return hit * autokol_weaponHitDamage(mob, 1.3, 3, 0);
 	}
-	float d = autokol_spellDamage(act.to_skill(), mob);
+	float d = autokol_skillDamage(act.to_skill(), mob);
 	return d > 0 ? d : -1;
 }
 
@@ -2387,6 +2359,809 @@ int autokol_freeAttackRounds(monster mob)
 boolean autokol_hitsCostNothing(location loc, monster mob)
 {
 	return expected_damage(mob) <= 0 || autokol_monsterHitChance(mob) < 0.01;
+}
+
+// ---------------------------------------------------------------- gear value: one function for every script
+// User, 2026-12-21: "put this into a shared autokol function and remove the 11-ish specific tunings, replacing them with
+// hints given to the shared function"; "there should never be such a high score for one aspect of a maximiser ...
+// unless there are very special situations such as us being invulnerable there must never be such an overwhelming
+// bias". That day autosea's pearl term (383 a point of hot resistance against 1.75 a % of spell damage) put a Saturday
+// Night Special (+2 hot resistance) on autogrim over Staff of Frozen Lard (+200% spell damage): Saucegeyser hit 298, not
+// about 900, and it lost its first Marinara Trench fight.
+//
+// A turn's value V in Meat, from the fight model on the gear and stats now (autokol_modDelta tries changes):
+//   V = chance to win x gain - recovery - chance to lose x (the turn's value and a full heal)
+// recovery being the HP its hits take at the cheapest heal (autokol_meatPerHp) and our spell's MP at the cheapest MP
+// (autokol_meatPerMp). A maximizer weight is what a point of a modifier adds to V, in Meat a turn:
+//  - survival (Moxie, max HP, DR, initiative): the change in V for a few more points;
+//  - damage: what a point of damage is worth on average from the attack's damage without its % bonus up to a one-hit
+//    kill, times what the modifier adds to that attack, so a % bonus counts as that share of the attack's damage (user:
+//    "10% damage bonus scores the same as a +5 damage item when 50hp damage is expected as +20 damage when 200 damage
+//    is usually done ... cap this to one hit kills");
+//  - a hint's gain (Meat a turn a point on a won fight, as the caller prices it) times the chance to win; resistance at
+//    most 20 a point (user: "no resist weighting above 20");
+//  - regen: autokol_regenWeights (an HP at the cheapest heal, an MP at the cheapest MP, capped at what's missing);
+//  - a hint's need (no price: wanted, such as -combat for a noncombat or item drop for a quest drop): 40% of the score;
+// and no term may then make up more than 40% of the gear's score on the gear worn, unless no monster there can hurt us.
+// Spell gear and weapon gear are both tried where we know a damage spell, each maximized and valued by V, and the better
+// worn (user: "when this class of weapon is available it generally takes over and even clubbers become casters").
+//
+// Hints, comma separated: "gain <Meat a point> <keyword> [<n>max]", "<weight> <keyword> [<n>max]" for a need, rules
+// passed on as they are ("+equip X", "-equip X", "+outfit X", "sea", "-tie", "effective", "melee", "-familiar", or
+// "rule <term>" for a weird fight's own weighted term), and
+// the flags "defensive" (survival only: no gains), "spellonly" and "weapononly".
+float autokol_absf(float x)
+{
+	return x < 0 ? 0 - x : x;
+}
+
+record autokol_hint
+{
+	string kind;	// "gain", "need", "rule" or "flag"
+	float weight;
+	string key;		// the maximizer keyword ("item", "hot resistance")
+	boolean capped;
+	float cap;
+	string raw;
+};
+
+autokol_hint[int] autokol_parseHints(string hints)
+{
+	autokol_hint[int] out;
+	foreach i, raw in split_string(hints, ",")
+	{
+		string tok = trim(raw);
+		string low = tok.to_lower_case();
+		if(tok == "") continue;
+		autokol_hint h;
+		h.raw = tok;
+		if($strings[defensive, spellonly, weapononly] contains low)
+		{
+			h.kind = "flag";
+			out[count(out)] = h;
+			continue;
+		}
+		if(low.starts_with("rule "))	// a weird fight's own rule, weight and all (the Slime Tube's slime resistance)
+		{
+			h.kind = "rule";
+			h.raw = tok.substring(5);
+			out[count(out)] = h;
+			continue;
+		}
+		string body = tok;
+		h.kind = "need";
+		if(low.starts_with("gain "))
+		{
+			h.kind = "gain";
+			body = tok.substring(5);
+		}
+		autokol_term t = autokol_parseTerm(body);
+		boolean weighted = create_matcher("^\\s*-?[0-9.]", body).find();
+		if(tok.starts_with("+") || !t.ok || !weighted || low.contains_text("equip") || low.contains_text("outfit"))
+		{
+			h.kind = "rule";
+			out[count(out)] = h;
+			continue;
+		}
+		h.weight = t.weight;
+		h.key = t.key;
+		h.capped = t.capped;
+		h.cap = t.cap;
+		out[count(out)] = h;
+	}
+	return out;
+}
+
+// the modifier a maximizer keyword reads ("hot resistance" is "Hot Resistance")
+string autokol_hintModifier(string key)
+{
+	switch(key)
+	{
+	case "item": case "item drop": return "Item Drop";
+	case "meat": case "meat drop": return "Meat Drop";
+	case "exp": return "Experience";
+	case "ml": return "Monster Level";
+	case "hp": return "Maximum HP";
+	case "mp": return "Maximum MP";
+	case "dr": return "Damage Reduction";
+	case "da": return "Damage Absorption";
+	case "combat": return "Combat Rate";
+	case "mainstat": return my_primestat().to_string();
+	case "mus": return "Muscle";
+	case "mys": case "myst": return "Mysticality";
+	case "mox": return "Moxie";
+	case "hp regen": case "hp regen min": return "HP Regen Min";
+	case "hp regen max": return "HP Regen Max";
+	case "mp regen": case "mp regen min": return "MP Regen Min";
+	case "mp regen max": return "MP Regen Max";
+	}
+	string out = "";
+	foreach i, w in split_string(key, " ")
+	{
+		if(w == "") continue;
+		out += (out == "" ? "" : " ") + w.substring(0, 1).to_upper_case() + w.substring(1);
+	}
+	return out;
+}
+
+// what the gear and buffs on now give of a keyword's modifier
+float autokol_hintNow(string key)
+{
+	string mod = autokol_hintModifier(key);
+	if($strings[Muscle, Mysticality, Moxie] contains mod) return my_buffedstat(mod.to_stat());
+	return numeric_modifier(mod);
+}
+
+// What gear can reach of a term: one simulated maximize of it alone, kept for 50 turns (user, 2026-12-21: every weight
+// needs a generic stop to runaway breakage; "what's worn or 20" let a 491-a-point DR weight through in the Briny Deeps).
+float[string] autokol_reachCache;
+int autokol_reachAt = -1;
+float autokol_reachValue(string key, boolean negative);
+float autokol_reach(string key, boolean negative)
+{
+	if(autokol_reachAt < 0 || my_turncount() - autokol_reachAt >= 50 || my_turncount() < autokol_reachAt)
+	{
+		clear(autokol_reachCache);
+		autokol_reachAt = my_turncount();
+	}
+	string ck = (negative ? "-" : "") + key;
+	if(autokol_reachCache contains ck) return autokol_reachCache[ck];
+	float raw = autokol_reachValue(key, negative);
+	float r = max(autokol_absf(raw), autokol_absf(autokol_hintNow(key)));
+	autokol_reachCache[ck] = r;
+	return r;
+}
+
+// The amount of a term the simulated maximize of it alone reaches (of minus it, for negative): the most, or the least,
+// gear can make it. What's on now when KoLmafia has no modifier for it.
+float[string] autokol_reachValueCache;
+float autokol_reachValue(string key, boolean negative)
+{
+	if(autokol_reachAt < 0 || my_turncount() - autokol_reachAt >= 50 || my_turncount() < autokol_reachAt)
+	{
+		clear(autokol_reachCache);
+		clear(autokol_reachValueCache);
+		autokol_reachAt = my_turncount();
+	}
+	string ck = (negative ? "-" : "") + key;
+	if(autokol_reachValueCache contains ck) return autokol_reachValueCache[ck];
+	string mod = autokol_hintModifier(key);
+	float r = 0;
+	// only a real modifier: an unknown maximizer keyword fails, and a failed command leaves ASH's error state behind
+	if(mod.to_modifier() != $modifier[none] && maximize(ck, true))
+	{
+		if($strings[Muscle, Mysticality, Moxie] contains mod)
+		{
+			stat st = mod.to_stat();
+			r = my_basestat(st) * (1 + numeric_modifier("Generated:_spec", mod + " Percent") / 100) + numeric_modifier("Generated:_spec", mod);
+		}
+		else r = numeric_modifier("Generated:_spec", mod);
+	}
+	else r = autokol_hintNow(key);
+	autokol_reachValueCache[ck] = r;
+	return r;
+}
+
+// A term's share of a gear score: its weight times what gear can reach of it (autokol_reach), up to its cap; a need, its
+// cap when it has one. A term KoLmafia has no modifier for counts 20 points, or its cap.
+float autokol_termScore(float weight, string key, boolean capped, float cap, boolean need)
+{
+	float amount = autokol_reach(key, weight < 0);
+	if(amount <= 0) amount = capped ? autokol_absf(cap) : 20.0;
+	if(capped) amount = need ? autokol_absf(cap) : min(amount, autokol_absf(cap));
+	return autokol_absf(weight) * amount;
+}
+
+// the monsters a fight here can be with, by how often each turns up (combats only), summing to 1
+float[monster] autokol_gearMonsters(location loc, monster mon)
+{
+	float[monster] out;
+	if(mon != $monster[none])
+	{
+		out[mon] = 1;
+		return out;
+	}
+	float total = 0;
+	foreach m, rate in appearance_rates(loc)
+	{
+		if(m == $monster[none] || rate <= 0) continue;
+		out[m] = rate;
+		total += rate;
+	}
+	foreach m in out out[m] = out[m] / total;
+	return out;
+}
+
+// our damage a round in an attack mode, with autokol_modDelta's changes; autokol_gearSpellMp is the spell's MP
+int autokol_gearSpellMp = 0;
+float autokol_modeDamage(monster m, string mode)
+{
+	autokol_gearSpellMp = 0;
+	if(mode == "weapon") return max(0.0, autokol_actionPerRound("attack", m));
+	autokol_spell sp = autokol_pickSpell(m, autokol_monHp(m), false);
+	if(sp.sk == $skill[none]) return 0;
+	autokol_gearSpellMp = mp_cost(sp.sk);
+	return autokol_spellDamage(sp, m);
+}
+
+// the chance n rounds of hits that land with chance p, hit each, take hp
+float autokol_loseChance(int n, float p, float hit, float hp)
+{
+	if(hit <= 0 || p <= 0 || n <= 0) return 0;
+	if(hp <= 0) return 1;
+	int need = max(1, ceil(hp / hit));	// at least one hit, so the count below never runs from 1 down to 0
+	if(need > n) return 0;
+	float total = 0;
+	for x from need to n
+	{
+		float ways = 1;
+		for j from 1 to x ways = ways * (n - x + j) / j;
+		total += ways * (p ** x) * ((1 - p) ** (n - x));
+	}
+	return min(1.0, total);
+}
+
+record autokol_gearCtx
+{
+	float hpPrice;
+	float mpPrice;
+	float turnValue;
+	float gain;
+	string mode;
+};
+
+// one fight's V. autokol_dmgOverride, when 0 or more, is our damage a round instead of the model's.
+// The stun a combat script casts when a weapon fight takes more than a round (SimpleSmack: "stun if you got 'em"), with
+// its cost in MP (Soulsauce at Soul Food's rate, 5 for 15 MP) and the rounds it holds the monster (the wiki's lower
+// figure). none when there's none to cast now.
+record autokol_stun
+{
+	skill sk;
+	float mp;
+	int rounds;
+};
+autokol_stun autokol_stunNow()
+{
+	autokol_stun out;
+	if(have_skill($skill[Soul Bubble]) && my_soulsauce() >= 5) return new autokol_stun($skill[Soul Bubble], 15.0, 3);
+	return out;
+}
+
+float autokol_dmgOverride = -1;
+float autokol_lastLose = 0;
+float autokol_lastHurt = 0;		// the chance the last fight valued costs HP: a hit lands before it ends
+float autokol_fightValue(monster m, autokol_gearCtx c)
+{
+	float d = autokol_modeDamage(m, c.mode);
+	if(autokol_dmgOverride >= 0) d = autokol_dmgOverride;
+	float hpM = max(1, autokol_monHp(m));
+	float k = d <= 0 ? 30.0 : max(1.0, hpM / d);
+	float jump = min(1.0, max(0.0, (jump_chance(m) + autokol_modDelta["Initiative"]) / 100.0));
+	float acts = (1 - jump) + max(0.0, k - 1);
+	float rounds = min(30.0, k);
+	float mpUsed = k * autokol_gearSpellMp;
+	// with 100 Soulsauce the combat script finishes a weapon fight with Soul Blaze: 100 Soulsauce, 300 MP at Soul Food's
+	// rate (user, 2026-12-21: "price up soul blaze, that cost 2 turns of meat"; autogrim spent it on a pumped-up bass that
+	// plain attacks were killing)
+	if(c.mode == "weapon" && have_skill($skill[Soul Blaze]) && my_soulsauce() >= 100)
+	{
+		mpUsed += 300;
+		k = 1;
+		acts = 1 - jump;
+		rounds = 1;
+	}
+	// a weapon fight of more than a round gets the combat script's stun: its cost, its round, and the rounds it holds
+	else if(c.mode == "weapon" && k > 1)
+	{
+		autokol_stun st = autokol_stunNow();
+		if(st.sk != $skill[none])
+		{
+			mpUsed += st.mp;
+			acts = (1 - jump) + max(0.0, k - st.rounds);	// a hit before our first move still lands
+			rounds += 1;
+		}
+	}
+	float p = autokol_monsterHitChance(m);
+	// KoLmafia's hit at the gear on now; a change in ML or Moxie moves it as KoL's formula does (attack minus Moxie, plus a
+	// quarter of the attack), DR takes its points off
+	float over = autokol_monAttack(m) - autokol_stat($stat[Moxie]);
+	float hit = max(0.0, expected_damage(m) - autokol_modDelta["Damage Reduction"]
+		+ autokol_modDelta["Monster Level"] * (over > 0 ? 1.25 : 0.25) - (over > 0 ? autokol_modDelta["Moxie"] : 0));
+	float hp = my_maxhp() + autokol_modDelta["Maximum HP"];
+	// KoL ends a fight as a loss at round 30: an attack that can't kill by then loses (no damage at all included, so the
+	// value of damage counts the whole kill even where the monsters barely hit), and the count below never runs past 30
+	float lose = (d <= 0 || k > 30 || acts > 30) ? 1.0 : autokol_loseChance(min(30, ceil(acts)), p, hit, hp);
+	autokol_lastLose = lose;
+	autokol_lastHurt = (hit <= 0 || p <= 0) ? 0 : 1 - (1 - min(1.0, p)) ** min(30.0, acts);
+	// every round after the first costs a little (1% of a turn's value): a faster kill is slightly better, and a slope
+	// leads up to the round-30 loss (user, 2026-12-21: "it's rude to the kol servers to make them work harder than they need")
+	// MP the gear regenerates in a turn costs nothing (user, 2026-12-21: the Staff of Frozen Lard's 15-20 MP a turn)
+	float mpRegen = (autokol_mod("MP Regen Min") + autokol_mod("MP Regen Max")) / 2;
+	return (1 - lose) * c.gain - acts * p * hit * c.hpPrice - max(0.0, mpUsed - mpRegen) * c.mpPrice
+		- max(0.0, rounds - 1) * 0.01 * c.turnValue
+		- lose * (c.turnValue + hp * c.hpPrice);
+}
+
+float autokol_zoneFightValue(float[monster] mobs, autokol_gearCtx c)
+{
+	float v = 0;
+	foreach m, w in mobs v += w * autokol_fightValue(m, c);
+	return v;
+}
+
+// what a few more points of a survival modifier add to V, per point
+float autokol_gearSlope(float[monster] mobs, autokol_gearCtx c, string mod, float step)
+{
+	float base = autokol_zoneFightValue(mobs, c);
+	autokol_modDelta[mod] = step;
+	float up = autokol_zoneFightValue(mobs, c);
+	remove autokol_modDelta[mod];
+	return max(0.0, (up - base) / step);
+}
+
+// what a point of damage a round is worth against this monster: on average from the attack's damage without its %
+// bonus up to a one-hit kill, nothing past that
+float autokol_damagePointValue(monster m, autokol_gearCtx c, string pctMod)
+{
+	autokol_modDelta[pctMod] = 0 - numeric_modifier(pctMod);
+	float d0 = autokol_modeDamage(m, c.mode);
+	remove autokol_modDelta[pctMod];
+	// the average over the whole kill, from no damage up to a one-hit kill: the attack's stat and damage bonuses are worth
+	// their share of the kill even when we already one-hit kill (user, 2026-12-21: "for a caster [Mysticality is] always
+	// high, but can be capped at the point it's not needed higher"); the cap is the term's ceiling (autokol_valueCeiling)
+	float hpM = max(1.0, autokol_monHp(m));
+	autokol_dmgOverride = 0;
+	float low = autokol_fightValue(m, c);
+	autokol_dmgOverride = hpM;
+	float high = autokol_fightValue(m, c);
+	autokol_dmgOverride = -1;
+	return max(0.0, (high - low) / hpM);
+}
+
+// what a point of a modifier adds to the attack's damage; a % bonus from none of it, so it counts as that share of the
+// attack's damage without it
+float autokol_damageSlope(monster m, string mode, string mod, float step, boolean fromNone)
+{
+	float start = fromNone ? 0 - numeric_modifier(mod) : 0;
+	autokol_modDelta[mod] = start;
+	float a = autokol_modeDamage(m, mode);
+	autokol_modDelta[mod] = start + step;
+	float b = autokol_modeDamage(m, mode);
+	remove autokol_modDelta[mod];
+	return max(0.0, (b - a) / step);
+}
+
+float autokol_gearWin = 1;	// the chance to win a fight here in the gear the last statement was built on
+
+// Where more of a modifier stops being needed, as a change from what's on now. Stepping up (doubling the step) until a point
+// adds under 2% of what the first step's points added; when more adds nothing at all (we already one-hit kill, hits
+// already do nothing), stepping down to where the value starts to fall, so the cap is the point it's needed to, and gear
+// can trade what's above it. A weight applies only up to there (its Nmax): damage at a one-hit kill, DR once hits do
+// nothing, initiative at a sure first move.
+float autokol_valueCeiling(float[monster] mobs, autokol_gearCtx c, string mod, float step)
+{
+	float base = autokol_zoneFightValue(mobs, c);
+	float prev = base;
+	float d = 0;
+	float first = -1;
+	float s0 = step;
+	for i from 1 to 10
+	{
+		autokol_modDelta[mod] = d + step;
+		float v = autokol_zoneFightValue(mobs, c);
+		float slope = (v - prev) / step;
+		if(first < 0) first = slope;
+		if(first <= 0 || slope <= 0.02 * first) break;
+		d += step;
+		prev = v;
+		step = step * 2;
+	}
+	if(first <= 0)
+	{
+		// already past it: how far down before the value falls (more than 2% of a turn's value, or 1 Meat)
+		float now = numeric_modifier(mod);
+		if($strings[Muscle, Mysticality, Moxie] contains mod) now = my_buffedstat(mod.to_stat());
+		float tol = max(1.0, 0.02 * autokol_absf(base));
+		step = s0;
+		float down = 0;
+		for i from 1 to 10
+		{
+			if(down + step > now) break;
+			autokol_modDelta[mod] = 0 - (down + step);
+			if(autokol_zoneFightValue(mobs, c) < base - tol) break;
+			down += step;
+			step = step * 2;
+		}
+		d = 0 - down;
+	}
+	remove autokol_modDelta[mod];
+	return d;
+}
+
+// A fight term's value a point over the whole range gear can move it: from now up to the most a simulated maximize of it
+// reaches, and down to the least (of minus it); whichever matters more, sign kept. So a loss gear can cause is priced at
+// what it costs: losing 400 stats to a red shirt costs the kills and hits it loses, not 400 times a slope measured
+// upward from gear that already one-hit kills (user, 2026-12-21: "losing 400 stats should have killed the red shirt").
+float autokol_rangeSlope(float[monster] mobs, autokol_gearCtx c, string key)
+{
+	string mod = autokol_hintModifier(key);
+	float now = autokol_hintNow(key);
+	float hi = autokol_reachValue(key, false);
+	float lo = autokol_reachValue(key, true);
+	float base = autokol_zoneFightValue(mobs, c);
+	float up = 0;
+	float down = 0;
+	if(hi > now + 0.5)
+	{
+		autokol_modDelta[mod] = hi - now;
+		up = (autokol_zoneFightValue(mobs, c) - base) / (hi - now);
+	}
+	if(lo < now - 0.5)
+	{
+		autokol_modDelta[mod] = lo - now;
+		down = (base - autokol_zoneFightValue(mobs, c)) / (now - lo);
+	}
+	remove autokol_modDelta[mod];
+	return autokol_absf(down) > autokol_absf(up) ? down : up;
+}
+
+autokol_gearCtx autokol_gearContext(autokol_hint[int] hs, string mode)
+{
+	boolean defensive = false;
+	foreach i, h in hs if(h.kind == "flag" && h.raw.to_lower_case() == "defensive") defensive = true;
+	autokol_gearCtx c;
+	c.hpPrice = max(0.0, autokol_meatPerHp());
+	c.mpPrice = max(0.0, autokol_meatPerMp());
+	c.turnValue = autokol_turnValue(my_meat());
+	float gain = 0;
+	if(!defensive)
+	{
+		foreach i, h in hs
+		{
+			if(h.kind == "gain") gain += h.weight * (h.capped ? min(autokol_hintNow(h.key), h.cap) : autokol_hintNow(h.key));
+		}
+	}
+	c.gain = max(c.turnValue, gain);
+	c.mode = mode;
+	return c;
+}
+
+// The maximizer statement for a zone (or one monster) and an attack mode, from the hints: every weight in Meat a turn.
+string autokol_gearStatement(location loc, monster mon, string hints, string mode)
+{
+	autokol_hint[int] hs = autokol_parseHints(hints);
+	boolean defensive = false;
+	foreach i, h in hs if(h.kind == "flag" && h.raw.to_lower_case() == "defensive") defensive = true;
+	autokol_gearCtx c = autokol_gearContext(hs, mode);
+	float[monster] mobs = autokol_gearMonsters(loc, mon);
+	float[string] w;
+	boolean[string] capped;
+	float[string] cap;
+	float hurt = 0;			// the chance a fight here costs HP
+	boolean[string] fightTerm;	// survival, damage and regen terms; the rest (gains, needs) are non-combat
+	autokol_gearWin = 1;
+	if(count(mobs) > 0)
+	{
+		float win = 0;
+		foreach m, rate in mobs
+		{
+			autokol_fightValue(m, c);
+			win += rate * (1 - autokol_lastLose);
+			if(!autokol_hitsCostNothing(loc, m)) hurt += rate * autokol_lastHurt;
+		}
+		autokol_gearWin = win;
+		w["moxie"] += autokol_gearSlope(mobs, c, "Moxie", 10);
+		w["hp"] += autokol_gearSlope(mobs, c, "Maximum HP", 50);
+		w["dr"] += autokol_gearSlope(mobs, c, "Damage Reduction", 5);
+		w["initiative"] += autokol_gearSlope(mobs, c, "Initiative", 20);
+		stat hs2 = current_hit_stat();
+		foreach m, rate in mobs
+		{
+			if(mode == "spell")
+			{
+				float vpd = autokol_damagePointValue(m, c, "Spell Damage Percent");
+				if(vpd <= 0) continue;
+				w["spell damage percent"] += rate * vpd * autokol_damageSlope(m, mode, "Spell Damage Percent", 10, true);
+				w["mysticality"] += rate * vpd * autokol_damageSlope(m, mode, "Mysticality", 10, false);
+				w["spell damage"] += rate * vpd * autokol_damageSlope(m, mode, "Spell Damage", 10, false);
+			}
+			else
+			{
+				float vpd = autokol_damagePointValue(m, c, "Weapon Damage Percent");
+				if(vpd <= 0) continue;
+				w["weapon damage percent"] += rate * vpd * autokol_damageSlope(m, mode, "Weapon Damage Percent", 10, true);
+				w[hs2.to_string().to_lower_case()] += rate * vpd * autokol_damageSlope(m, mode, hs2.to_string(), 10, false);
+				w["weapon damage"] += rate * vpd * autokol_damageSlope(m, mode, "Weapon Damage", 10, false);
+			}
+		}
+	}
+	// each fight term priced over the range gear can move it (autokol_rangeSlope), ML included: more of it makes every
+	// fight harder, so its weight is what that costs (negative where it does)
+	if(count(mobs) > 0)
+	{
+		w["ml"] += 0;
+		foreach k, v in w
+		{
+			float rs = autokol_rangeSlope(mobs, c, k);
+			string rss = rs.to_string().to_lower_case();
+			if(rss.contains_text("nan") || rss.contains_text("infinity")) continue;
+			if(autokol_absf(rs) > autokol_absf(v)) w[k] = rs;
+		}
+	}
+	// each fight term only up to where it stops adding value (autokol_valueCeiling)
+	if(count(mobs) > 0)
+	{
+		float[string] steps;
+		foreach k in $strings[moxie, mysticality, muscle, spell damage percent, spell damage, weapon damage percent, weapon damage] steps[k] = 10.0;
+		steps["hp"] = 50.0;
+		steps["dr"] = 5.0;
+		steps["initiative"] = 20.0;
+		foreach k, v in w
+		{
+			fightTerm[k] = true;
+			if(v <= 0 || !(steps contains k)) continue;
+			float more = autokol_valueCeiling(mobs, c, autokol_hintModifier(k), steps[k]);
+			capped[k] = true;
+			cap[k] = autokol_hintNow(k) + more;
+		}
+	}
+	// gains, on a won fight
+	foreach i, h in hs
+	{
+		if(h.kind != "gain" || defensive) continue;
+		float g = h.weight * autokol_gearWin;
+		w[h.key] += g;
+		if(h.capped) { capped[h.key] = true; cap[h.key] = h.cap; }
+	}
+	// regen, priced the same way
+	foreach i, raw in split_string(autokol_regenWeights(true), ",")
+	{
+		autokol_term t = autokol_parseTerm(raw);
+		if(!t.ok) continue;
+		w[t.key] += t.weight;
+		fightTerm[t.key] = true;
+		if(t.capped) { capped[t.key] = true; cap[t.key] = t.cap; }
+	}
+	// a weight that isn't a number (a model edge case) is left out
+	boolean[string] bad;
+	foreach k, v in w if(v.to_string().to_lower_case().contains_text("nan") || v.to_string().to_lower_case().contains_text("infinity")) bad[k] = true;
+	foreach k in bad remove w[k];
+	// share limits: a fight term at most 40% of the score; a non-combat term (gain, need) more the less fights hurt, with
+	// no limit where none can (user, 2026-12-21: "if you never get hit you can be flexible about non-combat weights")
+	float ncLimit = 0.4 + 0.6 * (1 - min(1.0, hurt));
+	// needs: their limit's share of the score so far, in proportion to each other
+	float total = 0;
+	foreach k, v in w total += autokol_termScore(v, k, capped contains k, cap[k], false);
+	float biggest = 0;
+	foreach i, h in hs if(h.kind == "need") biggest = max(biggest, autokol_absf(h.weight));
+	foreach i, h in hs
+	{
+		if(h.kind != "need") continue;
+		float reach = h.capped ? autokol_absf(h.cap) : max(autokol_absf(autokol_hintNow(h.key)), 20.0);
+		float nw = total > 0 ? min(1.0, ncLimit) * total * (autokol_absf(h.weight) / biggest) / reach : autokol_absf(h.weight);
+		w[h.key] += (h.weight < 0 ? -1 : 1) * nw;
+		if(h.capped) { capped[h.key] = true; cap[h.key] = h.cap; }
+	}
+	// the balance cap: no term over its limit's share of the score, each on what gear can reach of it (autokol_termScore)
+	if(count(w) > 1)
+	{
+		boolean[string] isNeed;
+		foreach i, h in hs if(h.kind == "need") isNeed[h.key] = true;
+		float all = 0;
+		float[string] score;
+		foreach k, v in w
+		{
+			score[k] = autokol_termScore(v, k, capped contains k, cap[k], isNeed contains k);
+			all += score[k];
+		}
+		foreach k, v in w
+		{
+			if((fightTerm contains k) && v < 0) continue;	// a cost (ML where fights get harder) stays whole
+			float lim = (fightTerm contains k) ? 0.4 : ncLimit;
+			if(lim >= 0.999) continue;
+			float others = all - score[k];
+			if(score[k] > 0 && score[k] > others * (lim / (1 - lim))) w[k] = v * others * (lim / (1 - lim)) / score[k];
+		}
+	}
+	string out = "";
+	foreach i, h in hs if(h.kind == "rule") out += (out == "" ? "" : ", ") + h.raw;
+	foreach k, v in w
+	{
+		if(autokol_absf(v) < 0.001) continue;
+		out += (out == "" ? "" : ", ") + to_string(v, "%.3f") + " " + k + (capped contains k ? " " + to_string(cap[k], "%.0f") + "max" : "");
+	}
+	return out;
+}
+
+// V for the gear on now
+float autokol_gearValueNow(location loc, monster mon, string hints, string mode)
+{
+	autokol_gearCtx c = autokol_gearContext(autokol_parseHints(hints), mode);
+	float[monster] mobs = autokol_gearMonsters(loc, mon);
+	return count(mobs) == 0 ? c.gain : autokol_zoneFightValue(mobs, c);
+}
+
+// Wear the best gear for a zone (or one monster) from the hints: each attack mode's statement maximized and valued, the
+// better kept; chosen again after 10 turns, a level, or new hints. Sets autokol_attackMode. False if a maximize failed.
+// Whether the gear on now meets the hints' rules (+outfit, +equip, -equip, sea), so it could be kept instead.
+boolean autokol_rulesMet(string hints)
+{
+	foreach i, h in autokol_parseHints(hints)
+	{
+		if(h.kind != "rule") continue;
+		string r = h.raw.to_lower_case();
+		string rest = h.raw.substring(min(h.raw.length(), h.raw.index_of(" ") + 1));
+		if(r.starts_with("+outfit ") && !is_wearing_outfit(rest)) return false;
+		if(r.starts_with("+equip ") && !have_equipped(rest.to_item())) return false;
+		if(r.starts_with("-equip ") && have_equipped(rest.to_item())) return false;
+		if(r == "sea" && !boolean_modifier("Adventure Underwater") && have_effect($effect[Fishy]) == 0) return false;
+	}
+	return true;
+}
+
+// What the gear on now scores on a statement's need terms (the hints' needs, at the statement's weights, up to their caps),
+// so the model check doesn't throw away an outfit for a quest need it meets.
+float autokol_needScore(string stmt, string hints)
+{
+	boolean[string] needs;
+	foreach i, h in autokol_parseHints(hints) if(h.kind == "need") needs[h.key] = true;
+	float out = 0;
+	foreach i, raw in split_string(stmt, ",")
+	{
+		autokol_term t = autokol_parseTerm(raw);
+		if(!t.ok || !(needs contains t.key)) continue;
+		float now = autokol_hintNow(t.key);
+		if(t.capped) now = t.weight >= 0 ? min(now, t.cap) : max(now, 0 - t.cap);
+		out += t.weight * now;
+	}
+	return out;
+}
+
+string[string] autokol_gearChosen;
+int[string] autokol_gearChosenAt;
+string[string] autokol_gearChosenMode;
+boolean autokol_wearFor(string who, location loc, monster mon, string hints)
+{
+	string key = loc + "|" + mon + "|" + hints + "|" + my_level();
+	if((autokol_gearChosen contains key) && my_turncount() - autokol_gearChosenAt[key] < 10)
+	{
+		autokol_attackMode = autokol_gearChosenMode[key];
+		if(autokol_gearChosen[key] == "") return true;	// the outfit that was on was kept (below)
+		return maximize(autokol_gearChosen[key], false);
+	}
+	string low = hints.to_lower_case();
+	string[int] modes;
+	if(!low.contains_text("weapononly") && autokol_strongestSpell($monster[none], false) != $skill[none]) modes[count(modes)] = "spell";
+	if(!low.contains_text("spellonly") || count(modes) == 0) modes[count(modes)] = "weapon";
+	// the outfit on now, valued by the model with its real stats, ML and penalties, in its better mode
+	item[slot] before;
+	foreach sl in $slots[hat, weapon, off-hand, back, shirt, pants, acc1, acc2, acc3] before[sl] = equipped_item(sl);
+	float vBefore = 0;
+	string modeBefore = "";
+	float winBefore = 1;
+	if(autokol_rulesMet(hints))
+	{
+		foreach i, md in modes
+		{
+			float v = autokol_gearValueNow(loc, mon, hints, md);
+			string vs = v.to_string().to_lower_case();
+			if(vs.contains_text("nan") || vs.contains_text("infinity")) continue;
+			if(modeBefore == "" || v > vBefore)
+			{
+				vBefore = v;
+				modeBefore = md;
+				autokol_gearStatement(loc, mon, hints, md);
+				winBefore = autokol_gearWin;
+			}
+		}
+	}
+	string[string] stmts;
+	float[string] needBefore;
+	foreach i, md in modes
+	{
+		stmts[md] = autokol_gearStatement(loc, mon, hints, md);
+		needBefore[md] = autokol_needScore(stmts[md], hints);
+	}
+	string best = "";
+	string bestMode = "";
+	float bestV = 0;
+	float bestWin = 1;
+	string last = "";
+	foreach i, md in modes
+	{
+		if(!maximize(stmts[md], false)) continue;
+		last = md;
+		float v = autokol_gearValueNow(loc, mon, hints, md);
+		autokol_gearStatement(loc, mon, hints, md);		// sets autokol_gearWin for this mode
+		float win = autokol_gearWin;
+		string vs = v.to_string().to_lower_case();
+		if(vs.contains_text("nan") || vs.contains_text("infinity")) v = -999999;	// ASH ranks NaN above every number
+		if(best == "" || v > bestV)
+		{
+			best = stmts[md];
+			bestMode = md;
+			bestV = v;
+			bestWin = win;
+		}
+	}
+	if(best == "") return false;
+	if(bestMode != last && !maximize(best, false)) return false;
+	// the model checks the result: an outfit worth less than the one that was on is never kept (the weights are slopes;
+	// the model sees the whole outfit, as a red shirt's -50% stats and +20 ML)
+	float needAfter = autokol_needScore(best, hints);
+	if(modeBefore != "" && bestV + needAfter < vBefore + needBefore[bestMode] - 0.01 * autokol_absf(vBefore))
+	{
+		foreach sl, it in before if(equipped_item(sl) != it) equip(sl, it);
+		print("AUTOKOL_GEAR " + who + " " + (mon != $monster[none] ? mon.to_string() : loc.to_string()) + ": kept the outfit that was on ("
+			+ modeBefore + ", a turn worth about " + round(vBefore) + " Meat, win " + round(100 * winBefore) + "%); the new one was worth "
+			+ round(bestV) + " | " + best, "blue");
+		autokol_gearChosen[key] = "";
+		autokol_gearChosenAt[key] = my_turncount();
+		autokol_gearChosenMode[key] = modeBefore;
+		autokol_attackMode = modeBefore;
+		return true;
+	}
+	autokol_gearChosen[key] = best;
+	autokol_gearChosenAt[key] = my_turncount();
+	autokol_gearChosenMode[key] = bestMode;
+	autokol_attackMode = bestMode;
+	print("AUTOKOL_GEAR " + who + " " + (mon != $monster[none] ? mon.to_string() : loc.to_string()) + ": " + bestMode
+		+ " gear, a turn worth about " + round(bestV) + " Meat, win " + round(100 * bestWin) + "% | " + best, "blue");
+	return true;
+}
+
+// autoscend's baseline statement in a run, or its default
+string autokol_runStatement()
+{
+	string s = get_property("auto_maximize_baseline");
+	if(s == "" || s.to_lower_case() == "default" || s.to_lower_case() == "disabled") s = defaultMaximizeStatement();
+	return s;
+}
+
+// Terms added to autoscend's own statement (it wears the gear in a run): each kept within the balance cap, its score at
+// most 40% of the statement's (autokol_termScore), pins and rules as they are.
+string autokol_balancedTerms(string base, string terms)
+{
+	float baseScore = 0;
+	foreach i, raw in split_string(base, ",")
+	{
+		autokol_term t = autokol_parseTerm(raw);
+		if(t.ok && !raw.contains_text("+") && !raw.contains_text("equip")) baseScore += autokol_termScore(t.weight, t.key, t.capped, t.cap, false);
+	}
+	string out = "";
+	foreach i, raw in split_string(terms, ",")
+	{
+		string tok = trim(raw);
+		if(tok == "") continue;
+		autokol_term t = autokol_parseTerm(tok);
+		if(!t.ok || tok.starts_with("+") || tok.contains_text("equip") || baseScore <= 0)
+		{
+			out += (out == "" ? "" : ",") + tok;
+			continue;
+		}
+		float score = autokol_termScore(t.weight, t.key, t.capped, t.cap, true);
+		float weight = t.weight;
+		if(score > 0.4 * baseScore) weight = weight * 0.4 * baseScore / score;
+		out += (out == "" ? "" : ",") + to_string(weight, "%.3f") + t.key + (t.capped ? " " + to_string(t.cap, "%.0f") + "max" : "");
+	}
+	return out;
+}
+
+// The item drop that makes this item's drop certain in a zone (100% / its best rate - 100%), as a need term; "" if
+// nothing there drops it.
+string autokol_itemFarmTerm(item it, location loc)
+{
+	float best = 0;
+	foreach m, rate in appearance_rates(loc)
+	{
+		if(m == $monster[none] || rate <= 0) continue;
+		foreach i, d in item_drops_array(m)
+		{
+			if(d.drop == it && d.rate > best) best = d.rate;
+		}
+	}
+	if(best <= 0) return "";
+	return "1item " + max(0, ceil(100 * (100 / best - 1))) + "max";
 }
 
 // HP an HP-restoring familiar gave back in each of its last 10 fights this life (in-combat HP gains from the session log,
@@ -2687,7 +3462,7 @@ boolean[location] autokol_safeFarmZones()
 }
 
 // HP regen we can bring to a fight: an HP-restoring familiar (autokol_hpFamiliar), or HP regen from what we have on or
-// could put on (autokol_hpFarmTerms go in the maximizer on an HP-farming turn).
+// could put on (the baseline's regen terms, autokol_regenWeights).
 boolean autokol_haveHpRegen()
 {
 	if(autokol_hpFamiliar() != $familiar[none] || numeric_modifier("HP Regen Min") > 0)
@@ -3119,7 +3894,7 @@ boolean autokol_nemesisLegendaryEpicWeapon(int status)
 		{
 			// the Clownlord's door is a superlikely, so -combat doesn't help; item drop finds the clown gear sooner
 			auto_log_info("Nemesis: only " + autokol_nemesisWearableClowniness() + " Clowniness to wear; looking for clown gear in the Fun House.", "blue");
-			addToMaximize("50item 300max");
+			addToMaximize(autokol_balancedTerms(autokol_runStatement(), "1item 300max"));	// an item farm, within the balance cap
 		}
 		auto_log_info("Nemesis: hunting the Clownlord Beelzebozo for the Legendary Epic Weapon's missing piece.", "blue");
 		addToMaximize("100clowniness 100max");
@@ -3222,7 +3997,7 @@ boolean autokol_nemesisCave(int status)
 			// spore pod drop caps at +43%. The fork also sniffed him and banished the other mushroom guy; vanilla's monster data can't be added to.
 			auto_log_info("Nemesis: collecting fizzing spore pods (" + item_amount($item[fizzing spore pod]) + "/6).", "blue");
 			provideItem(50, $location[The Fungal Nethers], true);
-			addToMaximize("100item 50max");
+			addToMaximize(autokol_balancedTerms(autokol_runStatement(), autokol_itemFarmTerm($item[fizzing spore pod], $location[The Fungal Nethers])));
 			if (autoAdv($location[The Fungal Nethers]))
 			{
 				return true;

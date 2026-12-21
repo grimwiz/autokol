@@ -25,6 +25,12 @@ from pathlib import Path
 METHODS = {"COMBINE", "SMITH", "WSMITH", "ASMITH", "MUSE", "SUSE", "COOK", "MIX",
            "WOOL", "NEWSPAPER", "WAX", "METEOROID", "BURNING_LEAVES"}
 
+# Recipes that only work under an effect KoLmafia's data doesn't name, written as NEEDS:<effect>; the planner skips them
+# unless it's active (autokol_smith.ash, loadRecipes). 100 interesting-looking twigs make a house of twigs and spit only
+# in Form of...Bird! (wiki: Interesting-looking twig): on 2026-12-20 autogrim bought 100 for 46,800 Meat and the make
+# failed. The bird form (a llama lama gong) is left out (user: "such a niche complexity we can live without it").
+NEEDS = {"house of twigs and spit": "Form of...Bird!"}
+
 
 def main():
     data, out = Path(sys.argv[1]), Path(sys.argv[2])
@@ -57,6 +63,8 @@ def main():
             skipped += 1
             continue
         manual = "|MANUAL" if "MANUAL" in [m.strip() for m in p[1].split(",")] else ""
+        needs = NEEDS.get(html.unescape(p[0]).lower())
+        manual += f"|NEEDS:{needs}" if needs else ""
         lines.append(f"{len(lines)}\t{out_id}|{method}|{','.join(parts)}{manual}\n")
     out.write_text("".join(lines))
     print(f"{len(lines)} recipes written to {out}; {skipped} skipped (names not matched)")
