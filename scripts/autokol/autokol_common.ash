@@ -285,6 +285,45 @@ int autokol_monAttack(monster m) { return monster_attack(m) + round(autokol_modD
 int autokol_monDefense(monster m) { return monster_defense(m) + round(autokol_modDelta["Monster Level"]); }
 float autokol_monHp(monster m) { return monster_hp(m) + autokol_modDelta["Monster Level"]; }
 
+// Rounds to kill and the rounds a monster gets to hit us: one model for the gear value, the danger check and the
+// recovery cost (user, 2026-12-21: "unify the model for rounds to kill"; the danger check's fixed 4 rounds kept autogrim
+// out of the Coral Corral though one Saucegeyser kills there). Rounds to kill: HP over our damage a round (30, KoL's
+// limit, with none). The monster's hits: its first move when it beats our initiative (jump_chance: 100% is a sure first
+// move), then a round for each round we still need after our first. A one-hit kill with a sure first move takes no hit.
+float autokol_killRounds(float hp, float dmg)
+{
+	return dmg <= 0 ? 30.0 : max(1.0, hp / dmg);
+}
+float autokol_jumpChance(monster m)
+{
+	return min(1.0, max(0.0, (jump_chance(m) + autokol_modDelta["Initiative"]) / 100.0));
+}
+// Monsters a zone's rule says to flee from, not fight (user, 2026-12-21: the Coral Corral's wild seahorse "is not to be
+// fought, its to be fled from"; at 1,000,005 HP a fight with it runs to round 30 and is lost). Fleeing takes the round:
+// it can hit once if it beats our initiative, and the turn brings in nothing.
+boolean[monster] autokol_fleeMonsters = $monsters[wild seahorse];
+// The wild seahorse is tamed, not fled, only when it's still to tame and we're ready: expert with the lasso (20 practice
+// throws), a sea lasso and 3 sea cowbells in hand, as autosea's taming step needs (user, 2026-12-21: "you need items to
+// do the hunt... it needs to be fled from if unready"). Taming is autosea's own filter (as_seahorseFilter).
+boolean autokol_tamingSeahorse()
+{
+	return get_property("seahorseName") == "" && get_property("lassoTrainingCount").to_int() >= 20
+		&& item_amount($item[sea lasso]) > 0 && item_amount($item[sea cowbell]) >= 3;
+}
+boolean autokol_flees(monster m)
+{
+	if(m == $monster[wild seahorse] && autokol_tamingSeahorse()) return false;
+	return autokol_fleeMonsters contains m;
+}
+// the rounds a taming takes (3 sea cowbells and the lasso), for the model when it's tamed instead of fought
+int AUTOKOL_TAME_ROUNDS = 4;
+
+float autokol_hitExposure(monster m, float k)
+{
+	if(autokol_flees(m)) return 1 - autokol_jumpChance(m);
+	return (1 - autokol_jumpChance(m)) + max(0.0, k - 1);
+}
+
 int autokol_stat(stat s)
 {
 	return my_buffedstat(s) + round(autokol_modDelta[s.to_string()]);
@@ -506,11 +545,15 @@ skill autokol_strongestSpell(monster mon, boolean inFight)
 // The attack the gear was chosen for (autokol_wearFor, autokol_tasks.ash): "spell", or "weapon" when weapon gear scored
 // higher, and then the account's own combat settings fight.
 string autokol_attackMode = "spell";
+// the weapon model's damage a round for a monster (autokol_tasks.ash sets it; called by name, as this file can't import it)
+string autokol_weaponDamageFn = "";
 
 // The combat filter for fights with no plan of their own: the spell autokol_pickSpell chooses each round; with none to
 // cast, or weapon gear on (autokol_attackMode), the account's own combat settings (an empty answer).
 string autokol_spellFilter(int round, monster enemy, string text)
 {
+	// the zone's rule (autokol_fleeMonsters); a seahorse being tamed has autosea's own filter, so this one always runs
+	if(autokol_flees(enemy) || enemy == $monster[wild seahorse]) return "runaway";
 	if(autokol_attackMode == "weapon") return "";
 	autokol_spell sp = autokol_pickSpell(enemy, monster_hp(), true);
 	return sp.sk == $skill[none] ? "" : "skill " + sp.sk;
@@ -527,7 +570,9 @@ float autokol_damagePerRound(monster mon)
 	if(autokol_attackMode == "weapon")
 	{
 		autokol_spellMp = 0;
-		return 0;	// no estimate for weapon attacks here: each script's fixed rounds
+		// the weapon model (autokol_tasks.ash, which names its function here); none loaded: each script's fixed rounds
+		if(autokol_weaponDamageFn == "") return 0;
+		return call float autokol_weaponDamageFn(mon);
 	}
 	autokol_spell sp = autokol_spellFilterOn ? autokol_pickSpell(mon, monster_hp(mon), false)
 		: autokol_pickSpellAs(mon, monster_hp(mon), false, false);
@@ -535,13 +580,16 @@ float autokol_damagePerRound(monster mon)
 	return sp.sk == $skill[none] ? 0 : autokol_spellDamage(sp, mon);
 }
 
-// The rounds a monster gets to attack: one for our opening action and the rounds we need to kill it, never more than
-// cap (the script's fixed rounds, so this can only lower the risk counted). Stuns aren't counted (user, 2026-12-18).
-int autokol_monsterRounds(monster mon, int cap)
+// The rounds a monster gets to hit us (autokol_hitExposure on our damage a round now), never more than cap (the script's
+// fixed rounds, so this can only lower the risk counted); cap when there's no damage estimate. Stuns aren't counted
+// (user, 2026-12-18).
+float autokol_monsterRounds(monster mon, int cap)
 {
+	if(autokol_flees(mon)) return autokol_hitExposure(mon, 1);
+	if(mon == $monster[wild seahorse]) return autokol_hitExposure(mon, AUTOKOL_TAME_ROUNDS);	// tamed (autokol_tamingSeahorse)
 	float dmg = autokol_damagePerRound(mon);
 	if(dmg <= 0) return cap;
-	return min(cap, 1 + ceil(monster_hp(mon) / dmg));
+	return min(cap.to_float(), autokol_hitExposure(mon, autokol_killRounds(monster_hp(mon), dmg)));
 }
 
 // What a turn in a zone costs in recovery, calculated from the fight model every time it's asked, never recorded (user,
@@ -561,8 +609,9 @@ float autokol_zoneRecoveryCost(location loc, int rounds)
 		if(rate <= 0) continue;
 		all += rate;
 		if(mon == $monster[none]) continue;		// a non-combat
-		int r = autokol_monsterRounds(mon, autokol_damagePerRound(mon) > 0 ? 30 : rounds);
+		float r = autokol_monsterRounds(mon, autokol_damagePerRound(mon) > 0 ? 30 : rounds);
 		hp += rate * autokol_expectedHit(mon) * r;
+		if(autokol_flees(mon)) continue;	// fled: no spell cast
 		mp += rate * autokol_spellMp * max(0, r - 1);
 	}
 	if(all <= 0) return 0;
@@ -606,7 +655,7 @@ int autokol_worstHit(location loc, boolean appearingOnly, boolean skipBosses)
 }
 
 // whether this much a round, for this many rounds, takes share of maximum HP or more
-boolean autokol_hitsTooHard(int hit, int rounds, float share)
+boolean autokol_hitsTooHard(int hit, float rounds, float share)
 {
 	return hit * rounds >= my_maxhp() * share;
 }
@@ -617,7 +666,7 @@ boolean autokol_hitsTooHard(int hit, int rounds, float share)
 monster autokol_dangerMonster;
 int autokol_dangerHit;
 
-int autokol_dangerRounds;	// the rounds the danger monster gets (autokol_monsterRounds)
+float autokol_dangerRounds;	// the rounds the danger monster gets to hit us (autokol_monsterRounds)
 
 // Each monster's hit counts for the rounds it gets before we kill it (autokol_monsterRounds), at most rounds.
 boolean autokol_tooDangerous(location loc, monster mon, int rounds, float share, boolean appearingOnly, boolean skipBosses)
@@ -638,7 +687,7 @@ boolean autokol_tooDangerous(location loc, monster mon, int rounds, float share,
 	{
 		mons = get_monsters(loc);
 	}
-	int worst = -1;
+	float worst = -1;
 	autokol_dangerMonster = $monster[none];
 	autokol_dangerHit = 0;
 	autokol_dangerRounds = rounds;
@@ -646,7 +695,7 @@ boolean autokol_tooDangerous(location loc, monster mon, int rounds, float share,
 	{
 		if(mon == $monster[none] && skipBosses && m.boss) continue;
 		int hit = autokol_expectedHit(m);
-		int r = autokol_monsterRounds(m, rounds);
+		float r = autokol_monsterRounds(m, rounds);
 		if(hit * r > worst)
 		{
 			worst = hit * r;
@@ -674,7 +723,7 @@ boolean autokol_zoneSafe(string script, location loc, monster mon, int rounds, f
 		monster m = autokol_dangerMonster;
 		autokol_warn(script, "Skipping " + loc + ": " + m + " does about " + autokol_dangerHit + " a round on average (hits of about "
 			+ expected_damage(m) + ", landing " + round(100 * autokol_monsterHitChance(m)) + "% of the time against your Moxie) for "
-			+ autokol_dangerRounds + " rounds, and you have " + my_maxhp() + " HP." + (advice == "" ? "" : " " + advice));
+			+ to_string(autokol_dangerRounds, "%.1f") + " rounds, and you have " + my_maxhp() + " HP." + (advice == "" ? "" : " " + advice));
 	}
 	return false;
 }

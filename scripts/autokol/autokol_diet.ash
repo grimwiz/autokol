@@ -41,19 +41,20 @@ void autokol_dietWarn(string msg)
 }
 
 // ---------------------------------------------------------------- what a turn earns
-// The best a turn is known to earn in the sea zones autosea farms (its running averages, autosea_zoneValue_<id>): what
-// spending adventures (drinks, food, spleen) and collecting instead of farming are measured against. Not the last zone
-// you happened to adventure in.
+// The best a turn earns in the sea zones autosea farms: what spending adventures (drinks, food, spleen) and collecting
+// instead of farming are measured against. Calculated now by autosea's zone value (it names its function here,
+// autokol_seaZoneValueFn), never remembered (user, 2026-12-21: "i've vetoed remembered stats as dropping into an
+// outdated hole"); without autosea loaded, autosea_defaultTurnValue.
+string autokol_seaZoneValueFn = "";
 int autokol_seaTurnValue()
 {
 	int best = 0;
-	foreach loc in $locations[The Briny Deeps, The Briniest Deepests, The Coral Corral, The Mer-Kin Outpost,
-		The Marinara Trench, Anemone Mine, Madness Reef, The Dive Bar]
+	if(autokol_seaZoneValueFn != "")
 	{
-		string v = get_property("autosea_zoneValue_" + loc.to_int());
-		if(v != "")
+		foreach loc in $locations[The Briny Deeps, The Briniest Deepests, The Coral Corral, The Mer-Kin Outpost,
+			The Marinara Trench, Anemone Mine, Madness Reef, The Dive Bar]
 		{
-			best = max(best, v.to_int());
+			if(can_adventure(loc)) best = max(best, call int autokol_seaZoneValueFn(loc));
 		}
 	}
 	return max(autokol_turnValueFloor, best > 0 ? best : autokol_setting("autosea", "defaultTurnValue", "400").to_int());

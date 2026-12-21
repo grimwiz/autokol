@@ -2332,6 +2332,13 @@ float autokol_actionPerRound(string act, monster mob)
 	return d > 0 ? d : -1;
 }
 
+// a plain attack's damage a round, for the shared rounds model in autokol_common.ash (autokol_damagePerRound)
+float autokol_weaponPerRound(monster mob)
+{
+	return max(0.0, autokol_actionPerRound("attack", mob));
+}
+autokol_weaponDamageFn = "autokol_weaponPerRound";
+
 // The most an action we have takes off this monster in an average round, with the weapon on now.
 float autokol_bestPerRound(monster mob)
 {
@@ -2350,7 +2357,7 @@ int autokol_freeAttackRounds(monster mob)
 {
 	float e = autokol_actionPerRound("attack", mob);
 	if(e <= 0 || monster_hp(mob) <= 0) return -1;
-	return ceil(monster_hp(mob) / e);
+	return ceil(autokol_killRounds(monster_hp(mob), e));	// the shared rounds model
 }
 
 // A monster here that can't cost us HP: KoLmafia expects its hits to do nothing, or it almost never lands one (the fight
@@ -2632,12 +2639,27 @@ float autokol_lastLose = 0;
 float autokol_lastHurt = 0;		// the chance the last fight valued costs HP: a hit lands before it ends
 float autokol_fightValue(monster m, autokol_gearCtx c)
 {
+	if(autokol_flees(m))
+	{
+		// fled by the zone's rule: nothing gained, a hit if it moves first, never lost
+		autokol_lastLose = 0;
+		autokol_lastHurt = autokol_monsterHitChance(m) > 0 && expected_damage(m) > 0 ? 1 - autokol_jumpChance(m) : 0;
+		return 0 - autokol_hitExposure(m, 1) * autokol_monsterHitChance(m) * max(0.0, expected_damage(m) - autokol_modDelta["Damage Reduction"]) * c.hpPrice;
+	}
+	if(m == $monster[wild seahorse])
+	{
+		// tamed with 3 cowbells and the lasso (autokol_tamingSeahorse): the quest's gain, its hits over those rounds
+		float tameActs = autokol_hitExposure(m, AUTOKOL_TAME_ROUNDS);
+		autokol_lastLose = 0;
+		autokol_lastHurt = 1 - autokol_jumpChance(m);
+		return c.gain - tameActs * autokol_monsterHitChance(m) * max(0.0, expected_damage(m) - autokol_modDelta["Damage Reduction"]) * c.hpPrice;
+	}
 	float d = autokol_modeDamage(m, c.mode);
 	if(autokol_dmgOverride >= 0) d = autokol_dmgOverride;
 	float hpM = max(1, autokol_monHp(m));
-	float k = d <= 0 ? 30.0 : max(1.0, hpM / d);
-	float jump = min(1.0, max(0.0, (jump_chance(m) + autokol_modDelta["Initiative"]) / 100.0));
-	float acts = (1 - jump) + max(0.0, k - 1);
+	float k = autokol_killRounds(hpM, d);		// the shared rounds model (autokol_common.ash)
+	float jump = autokol_jumpChance(m);
+	float acts = autokol_hitExposure(m, k);
 	float rounds = min(30.0, k);
 	float mpUsed = k * autokol_gearSpellMp;
 	// with 100 Soulsauce the combat script finishes a weapon fight with Soul Blaze: 100 Soulsauce, 300 MP at Soul Food's
@@ -3225,7 +3247,7 @@ float autokol_zoneHitsPerFight(location loc)
 	{
 		if(mob == $monster[none] || rate <= 0) continue;
 		float perRound = autokol_bestPerRound(mob);
-		hits += rate / 100.0 * (perRound > 0 && monster_hp(mob) > 0 ? ceil(monster_hp(mob) / perRound) : 1);
+		hits += rate / 100.0 * (perRound > 0 && monster_hp(mob) > 0 ? ceil(autokol_killRounds(monster_hp(mob), perRound)) : 1);
 		share += rate / 100.0;
 	}
 	return share > 0 ? max(1.0, hits / share) : 1.0;
@@ -3360,12 +3382,11 @@ float autokol_lowHpFightCost(location loc, int hp)
 		// (KoLmafia's jump_chance is ours to win it).
 		float perRound = autokol_bestPerRound(mob);
 		boolean canDamage = perRound > 0 && monster_hp(mob) > 0;
-		int rounds = canDamage ? ceil(monster_hp(mob) / perRound) : 99;
+		int rounds = canDamage ? ceil(autokol_killRounds(monster_hp(mob), perRound)) : 99;	// the shared rounds model
 		float hitLoss = autokol_monsterHitChance(mob) * expected_damage(mob);
-		float first = 1 - jump_chance(mob) / 100.0;
 		if(rounds <= 1)
 		{
-			cost += rate / 100.0 * first * hitLoss;
+			cost += rate / 100.0 * autokol_hitExposure(mob, 1) * hitLoss;
 		}
 		else if(autokol_hitsCostNothing(loc, mob) && autokol_freeAttackRounds(mob) > 0 && autokol_freeAttackRounds(mob) <= 20)
 		{
@@ -3376,7 +3397,7 @@ float autokol_lowHpFightCost(location loc, int hp)
 		{
 			if(rounds > 2) return -1;
 			if(petHeal == -2) petHeal = autokol_petHealPerFight();
-			float lost = (1 + first) * hitLoss;
+			float lost = autokol_hitExposure(mob, rounds) * hitLoss;
 			if(petHeal < 0 || lost > petHeal || 2 * expected_damage(mob) >= hp) return -1;
 			cost += rate / 100.0 * lost;
 		}
