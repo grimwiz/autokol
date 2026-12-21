@@ -240,6 +240,9 @@ boolean autokol_canMakeAsMafia(item it)
 // parts, and only buying it whole or farming it are left.
 int[item] autokol_partsOf(item it)
 {
+	// loaded here, not only by the upgrade check: prevalhalla planned the twig house from KoLmafia's unconditional recipe
+	// on 2026-12-21 because nothing had loaded the table (and its NEEDS blocks) yet
+	loadRecipes();
 	if(autokol_recipes contains it) return recipeParts(it);
 	int[item] none;
 	// blocked by its NEEDS effect (loadRecipes): KoLmafia's own recipe for it has no condition, and on 2026-12-20 autogrim
