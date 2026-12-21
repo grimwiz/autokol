@@ -587,6 +587,37 @@ int autokol_owned(item it)
 	return available_amount(it) + autokol_stored(it);
 }
 
+// Whether the next ascension may use an item: autokol ascend always picks Standard. is_unrestricted can't answer before
+// the jump: KoLmafia reads Standard's bans only while the character is restricted, and otherwise says yes to everything
+// (2026-12-21: in autogrim's aftercore it passed the ginormous pumpkin and the house of twigs and spit, which life 3's
+// Standard then refused, so a gong, twigs and a pumpkin were bought for nothing). So the bans are read from KoL's
+// standard.php the way KoLmafia's StandardRequest does: "<b>category</b><p>names<p>", each name a <span class="i">; an
+// item is banned when it's named under Items or Bookshelf Books. Read once a session; if the page can't be read,
+// is_unrestricted's answer stands.
+boolean[string] autokol_standardBans;
+boolean autokol_standardRead = false;
+
+boolean autokol_nextLifeAllows(item it)
+{
+	if(!autokol_standardRead)
+	{
+		autokol_standardRead = true;
+		string day = today_to_string();		// yyyyMMdd, KoL's day
+		string page = visit_url("standard.php?date=" + day.substring(0, 4) + "-" + day.substring(4, 6) + "-" + day.substring(6, 8), false);
+		matcher sect = create_matcher("<b>(.*?)</b><p>(.*?)<p>", page);
+		while(sect.find())
+		{
+			string cat = sect.group(1).to_lower_case();
+			if(cat != "items" && cat != "bookshelf books") continue;
+			matcher name = create_matcher("<span class=\"i\">(.*?)(, )?</span>", sect.group(2));
+			while(name.find()) autokol_standardBans[name.group(1).to_lower_case()] = true;
+		}
+		if(count(autokol_standardBans) == 0) print("autokol: couldn't read Standard's bans from standard.php; trusting is_unrestricted.", "red");
+	}
+	if(count(autokol_standardBans) == 0) return is_unrestricted(it);
+	return !(autokol_standardBans contains it.to_string().to_lower_case());
+}
+
 // ---- Poisonous gear (user, 2026-11-23) ----
 // Gear that cuts the main stat by a quarter or more, or whose max HP swing as it goes on or comes off would leave us under
 // 75%: "identify poisonous pulls, such as the ... salt shirt
@@ -1804,7 +1835,11 @@ void autokol_buyWishes(int budget)
 	{
 		string[int] p = split_string(e, ":");
 		item it = count(p) >= 5 ? p[0].to_int().to_item() : $item[none];
-		if(it == $item[none] || available_amount(it) + closet_amount(it) + storage_amount(it) + display_amount(it) + shop_amount(it) > 0) continue;
+		if(it == $item[none] || available_amount(it) + closet_amount(it) + storage_amount(it) + display_amount(it) + shop_amount(it) > 0
+			|| !autokol_nextLifeAllows(it))
+		{
+			continue;
+		}
 		worth[it] = p[1].to_int();
 		weighed[it] = p[3].to_float() / max(1, p[4].to_int());
 		order[count(order)] = it;
@@ -3323,7 +3358,7 @@ int autokol_addCraftPick(autokol_craftPick[int] picks, item it, int want, string
 	int planned = 0;
 	foreach i, p in picks if(p.it == it) planned += p.n;
 	int n = want - autokol_heldAnywhere(it) - planned;
-	if(n <= 0 || meatLeft <= 0) return 0;
+	if(n <= 0 || meatLeft <= 0 || !autokol_nextLifeAllows(it)) return 0;		// the next life's Standard must allow it
 	autokol_freeCraftTurns = max(0, turnsLeft);		// the adventures left are free (autokol_freeCraftTurns)
 	autokol_route r = autokol_planGet(it, item_amount(it) + 1, meatLeft);
 	autokol_freeCraftTurns = 0;
@@ -3376,7 +3411,7 @@ item autokol_nextDwelling(int budget, int turnsLeft)
 	{
 		item d = name.to_item();
 		if(m.type != "dwelling" || d == $item[none] || ($items[Distant Woods Getaway Brochure, Chateau Mantegna room key] contains d)
-			|| !is_unrestricted(d) || m.hp_restored <= 0)
+			|| !autokol_nextLifeAllows(d) || m.hp_restored <= 0)
 		{
 			continue;
 		}

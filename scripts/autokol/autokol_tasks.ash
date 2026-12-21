@@ -4812,6 +4812,9 @@ void autokol_buyShoppingList()
 	foreach it in $items[cottage, wet stew, WA, ND, bartender-in-the-box]
 	{
 		if(item_amount(it) + closet_amount(it) + storage_amount(it) > 0) continue;
+		string allows = "autokol_nextLifeAllows";		// autokol_upgrade.ash: the next life's Standard must allow it
+		boolean allowed = call boolean allows(it);
+		if(!allowed) continue;
 		int before = my_meat();
 		call boolean getNow(it, min(budget - spent, my_meat() - meatReserve()), it + " for the next ascension's stock");
 		spent += max(0, before - my_meat());
