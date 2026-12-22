@@ -1,8 +1,10 @@
 # Design-time check of the fight model (autokol_tasks.ash) against both accounts' session logs since 2026-11-21:
-# monster to-hit by margin, our weapon attack by margin, Saucestorm/Saucegeyser against the formula's base.
-# Usage: python3 fight_check.py <dir holding monsters.txt and items.txt unzipped from the KoLmafia jar> <KoLmafia folder>...
+# monster to-hit by margin, our weapon attack by margin, Saucestorm/Saucegeyser against the formula's base, the hits we
+# take against the wiki's damage formula by Damage Absorption, and item drops against rate x (1 + item drop).
+# Usage: python3 fight_check.py <dir holding monsters.txt, items.txt, equipment.txt and modifiers.txt unzipped from the
+# KoLmafia jar's data folder> <KoLmafia folder>...
 # Each KoLmafia folder's sessions/<character>_2026*.txt are read, the character from its saveState in GLOBAL_prefs.txt.
-import re,glob,collections,statistics as st,sys,os
+import re,glob,collections,statistics as st,sys,os,math
 S=sys.argv[1]
 def accounts(folders):
     for d in folders:
@@ -83,3 +85,101 @@ for k in sorted(atk):
 for s_,L in spell.items():
     ratio=[d/b for d,b in L if b>0]
     print(f"\n{s_}: {len(L)} casts; damage over the formula's base: median {st.median(ratio):.2f}, 10th pct {sorted(ratio)[len(ratio)//10]:.2f}, 90th {sorted(ratio)[9*len(ratio)//10]:.2f}")
+
+# ---- the hits we take, and item drops (user, 2026-12-22: "Use the data collected from runs to improve the model based on
+# measurements"). Each hit from a physical, non-boss monster with fixed stats is set against the wiki's formula before
+# absorption (its attack + ML, less its delevels this fight, over our buffed Moxie, + 22.5% of the attack, - Damage
+# Reduction), by the Damage Absorption on at the time: armour power (hat, shirt, pants, shield), item modifiers and the
+# effects gained in the log. Passive skills aren't in the logs, so DA and DR are a little under and the share comes out a
+# little over. Drops: every plain-rate drop of a won fight at autoscend's logged item drop bonus.
+mdrops={}
+for l in open(S+'/monsters.txt',errors='replace'):
+    p=l.rstrip('\n').split('\t')
+    if len(p)<4 or p[0].lower() not in mons: continue
+    elem=bool(re.search(r'\bE: \w+',p[3])) or any(e!='none' for e in re.findall(r'EA: (\w+)',p[3]))
+    L=[]
+    for d in p[4:]:
+        m=re.match(r'(.*) \(([a-z]*)(\d+)\)$',d)
+        if m: L.append((m[1].lower(),m[2],int(m[3])))
+    mdrops[p[0].lower()]=(elem,L)
+power={}; kind={}; sect=""
+for l in open(S+'/equipment.txt',errors='replace'):
+    if l.startswith('#'): sect=l.lower(); continue
+    p=l.rstrip('\n').split('\t')
+    if len(p)>=2 and p[1].isdigit():
+        power[p[0].lower()]=int(p[1])
+        kind[p[0].lower()]='armour' if any(k in sect for k in ('hats','pants','shirts')) or (len(p)>3 and p[3].startswith('shield')) else ''
+mods=collections.defaultdict(dict)
+for l in open(S+'/modifiers.txt',errors='replace'):
+    p=l.rstrip('\n').split('\t')
+    if len(p)<3: continue
+    for key in ('Damage Absorption','Damage Reduction'):
+        m=re.search(key+r': \+?(-?\d+)',p[2])
+        if m: mods[(p[0],p[1].lower())][key]=int(m[1])
+def wiki_absorb(da): return min(0.9,max(0.0,(math.sqrt(max(0,da)*10)-10)/100))
+hits=[]; dropE=collections.defaultdict(float); dropO=collections.defaultdict(int); dropN=collections.defaultdict(int)
+for acct,pat in accounts(sys.argv[2:]):
+    for f in sorted(glob.glob(pat)):
+        if f[-12:-4] < "20261121": continue
+        mox=None; ml=0; equip={}; effects=set(); item=None; mon=None; loss=collections.defaultdict(list); got=collections.Counter(); won=False; atkdrop=[]
+        def finish2():
+            if not (mon and mon in mons and mox is not None): return
+            a,d,hp,boss=mons[mon]; elem,L=mdrops[mon]
+            da=sum(power.get(i,0) for i in equip.values() if kind.get(i)); dr=0
+            for src,names in (('Item',equip.values()),('Effect',effects)):
+                for i in names:
+                    da+=mods.get((src,i),{}).get('Damage Absorption',0); dr+=mods.get((src,i),{}).get('Damage Reduction',0)
+            if not elem and not boss:
+                for r,lost in loss.items():
+                    A=max(1,a+ml-sum(v for rr,v in atkdrop if rr<=r))
+                    raw=max(0,A-mox)+0.225*A-dr
+                    if raw>=20: hits.append((acct,raw,max(lost),da))
+            if won and item is not None:
+                for name,flag,rate in L:
+                    if flag!='' or rate<=0 or rate>=100: continue
+                    p=min(1.0,rate/100*(1+item/100)); b=min(9,int(p*10))
+                    o=1 if got[name]>0 else 0
+                    if o: got[name]-=1
+                    dropE[b]+=p; dropN[b]+=1; dropO[b]+=o
+        for l in open(f,errors='replace'):
+            m=re.match(r'> \[INFO\] mus: (\d+)([+-]\d+)\. mys: (\d+)([+-]\d+)\. mox: (\d+)([+-]\d+)',l)
+            if m: mox=int(m[5])+int(m[6]); continue
+            m=re.match(r'> \[INFO\] ML: (-?\d+)',l)
+            if m: ml=int(m[1]); continue
+            m=re.match(r'> \[INFO\] Meat Drop: [-\d.]+\s+Item Drop: ([-\d.]+)',l)
+            if m: item=float(m[1]); continue
+            if l.startswith('> [INFO] equipment'):
+                equip={k:v.lower() for k,v in re.findall(r'([\w-]+)=\[([^\]]*)\]',l)}; continue
+            m=re.match(r'You acquire an effect: (.*?) \(',l)
+            if m: effects.add(m[1].lower()); continue
+            m=re.match(r'You lose an effect: (.*)',l)
+            if m: effects.discard(m[1].strip().lower()); continue
+            m=re.match(r'Encounter: (.*)',l)
+            if m:
+                finish2(); mon=m[1].strip().lower(); loss=collections.defaultdict(list); got=collections.Counter(); won=False; atkdrop=[]; continue
+            m=re.match(r'You acquire an item: (.*?)( \(\d+\))?$',l)
+            if m and mon: got[m[1].strip().lower()]+=1; continue
+            m=re.match(r'Round (\d+): (.*)',l)
+            if not m or mon is None: continue
+            r=int(m[1]); t=m[2]
+            if 'wins the fight' in t: won=True
+            a2=re.match(r'You lose (\d+) hit point',t)
+            if a2: loss[r].append(int(a2[1])); continue
+            a2=re.search(r'drops (\d+) attack power',t)
+            if a2: atkdrop.append((r,int(a2[1])))
+        finish2()
+print(f"\nHITS TAKEN against the wiki's formula before absorption, by Damage Absorption ({len(hits)} hits):")
+print("    DA      hits  hit/formula  wiki's 1-absorbed  share of the wiki's absorption seen")
+for lo,hi in ((0,50),(50,150),(150,300),(300,450),(450,600),(600,800),(800,5000)):
+    L=[h for h in hits if lo<=h[3]<hi]
+    if len(L)<15: continue
+    med=st.median(h[2]/h[1] for h in L); w=st.median(wiki_absorb(h[3]) for h in L)
+    print(f" {lo:4d}-{hi:<4d} {len(L):6d}  {med:8.2f}  {1-w:12.2f}  {(1-med)/w if w>0.05 else float('nan'):16.2f}")
+num=den=0
+for acct,raw,lost,da in hits:
+    w=wiki_absorb(da)
+    if w>=0.2 and lost/raw<=2: num+=(1-lost/raw)*w; den+=w*w
+if den: print(f" least squares, where the wiki absorbs 20% or more: {num/den:.2f} of the wiki's absorption (AUTOKOL_DA_EFFECT)")
+print("\nITEM DROPS, plain rates on won fights, by the chance rate x (1 + item drop) gives:\n  chance     drops  expected   seen  seen/expected")
+for b in sorted(dropN):
+    print(f" {b*10:3d}-{b*10+10:<3d}% {dropN[b]:7d}  {dropE[b]:8.1f} {dropO[b]:6d}  {dropO[b]/dropE[b]:8.2f}")

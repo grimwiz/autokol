@@ -517,6 +517,7 @@ float gearValue(item it, string mod)
 	{
 		v += get_power(it);
 	}
+	if(mod == "Damage Absorption") v *= AUTOKOL_DA_EFFECT;		// at its measured worth (autokol_common.ash)
 	return v;
 }
 

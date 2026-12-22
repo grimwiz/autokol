@@ -101,8 +101,6 @@ void autokol_raiseStatFloor(location loc, string why, int seen);
 void autokol_setStatFloor(location loc, int floor, string why, string how);
 int autokol_gateStatNow();
 int autokol_gateStatNow(stat s);
-stat autokol_gateShort(location loc);
-int autokol_gateNeed(location loc, stat s);
 
 // The most a bump may raise a zone's floor to: 5 over what the zone wanted before (autokol_raiseStatFloor has the
 // history), uncapped where KoL gives the zone no recommendation (recommended_stat 0, as for the Haert of the Cyrpt).
@@ -171,28 +169,116 @@ boolean autokol_skipTask(string task, string key, string why)
 	return false;
 }
 
-// The danger check every script shares (autokol_zoneSafe: the zone's worst monster's hits, as they land against our
-// Moxie, over the rounds it gets before we kill it, against 90% of max HP, as autosea, autohobo and autodread use it),
-// now in autokol's own task loop too (user, 2026-12-21: "the 'if you cant do that accurately' has changed state"): the
-// 2026-11-24 rule left zones to the loss gate until damage could be modelled per weapon and across the hit/miss cliff,
-// which the fight model has done since 2026-12-10 (autokol 2fca6a4), with who moves first since 2026-12-21. The loss
-// gate raises the main stat, which can't fix this: on 2026-12-21 autogrim, a Pastamancer at 10 Muscle and 11-12 max HP,
-// died to one hit six times in 20 turns of the Nemesis task (Fun House, Unquiet Garves) while its Mysticality passed
-// each raised floor. Bosses are left to the boss gate.
+// The safety gates (autokol_zoneSurvivable) are calculated once, by the pre-adventure script, where the zone is known and
+// autoscend has dressed for it (user, 2026-12-22: "unify the check so that there is no gap to fall into - doing it just
+// once"). A second calculation here, in the last zone's gear, read the Haunted Gallery as safe while the pre-adventure
+// check, in the Gallery's gear, didn't; autogrim's day stopped on the same refusal twice. A stop records the task's hold
+// (autokol_holdForDanger) and this only reads it. Held until one of the gates can be met: base Muscle has grown by the max
+// HP short, or base Moxie by the Moxie short (each against the best the pre-adventure check's weighted dressing reached),
+// or the gear and buffs on now reach a need (a pull or purchase for it, autokol_holdNeeds), or we level up; then the
+// pre-adventure check decides again. Before that it was the 2026-11-24 rule (deaths gate the zone), which the fight model
+// replaced.
+// A hold (";" between fields: the record map itself splits on "|"): "<zone>;<level>;<base Muscle>;<base Moxie>;<best max
+// HP>;<best Moxie>;<best initiative>;<HP needed>;<Moxie needed>;<initiative needed>;<monster>"
+void autokol_holdForDanger(string task, location loc, int hpBest, int moxBest, int initBest)
+{
+	autokol_setRec("autokol_dangerHolds", task, loc + ";" + my_level() + ";" + my_basestat($stat[Muscle]) + ";"
+		+ my_basestat($stat[Moxie]) + ";" + hpBest + ";" + moxBest + ";" + initBest + ";" + autokol_needHp + ";"
+		+ autokol_needMox + ";" + autokol_needInit + ";" + autokol_unsafeMonster);
+}
+
+// Old holds the zone's gates no longer need (user, 2026-12-22: "when measuring fitness for a zone go back over old holds
+// and remove those which have been superceded"): the gates move together, Moxie lowering a monster's hit and so the max HP
+// it wants, which the release rule (autokol_dangerHeld), taking each gate on its own, doesn't see. On 2026-12-22 autogrim's Dark Neck
+// would have stayed held at 26 Moxie and 34 max HP, where the Hellion's biggest hit was under max HP (5 Hellions, no
+// damage taken). So each time the pre-adventure check measures a zone, every hold's zone is measured too, as we are now,
+// and the holds it passes go (cleared ones as well). A hold lifted on gear worn for another zone only means the
+// pre-adventure check decides again when the task goes there.
+void autokol_sweepHolds()
+{
+	string[string] holds = autokol_lifeMap("autokol_dangerHolds");
+	boolean[string] gone;
+	foreach task, hold in holds
+	{
+		string[int] h = split_string(hold, ";");
+		location zone = h[0].to_location();
+		if(hold != "" && zone != $location[none] && !autokol_zoneSurvivable(zone)) continue;
+		gone[task] = true;
+		if(hold != "") print("autokol: " + task + "'s hold at " + zone + " is superseded: the zone passes the gates now.", "blue");
+	}
+	if(count(gone) == 0) return;
+	foreach task in gone remove holds[task];
+	autokol_saveLifeMap("autokol_dangerHolds", holds);
+}
+
+// Whether task's hold still holds it.
+boolean autokol_dangerHeld(string task)
+{
+	string[int] h = split_string(autokol_rec("autokol_dangerHolds", task), ";");
+	return count(h) >= 11 && my_level() <= h[1].to_int()
+		&& my_basestat($stat[Muscle]) - h[2].to_int() < h[7].to_int() - h[4].to_int()
+		&& my_basestat($stat[Moxie]) - h[3].to_int() < h[8].to_int() - h[5].to_int()
+		&& my_maxhp() < h[7].to_int() && my_buffedstat($stat[Moxie]) < h[8].to_int()
+		&& numeric_modifier("Initiative") < h[9].to_int();
+}
+
+// When powerlevelling is next (user, 2026-12-22: "when a powerlevelling becomes due, that may be a time to make a pull or
+// mall purchase"): a held task's gate becomes a need (autokol_addNeed), the gate with the smallest share left to reach
+// (the gates are "or"s: one is enough). The need's terms go in the maximizer statement, so the upgrade check plans gear
+// for it, and it gets one pull chance, which the gear pull spends on what helps the need most (autokol_gearPull). Gear
+// that reaches the need releases the hold (autokol_dangerHeld). One hold a time, and once for the same terms; true when a
+// need was added, so the next loop's upgrade check acts on it before any powerlevelling.
+void autokol_addNeed(location loc, string task, string terms, string why);
+boolean autokol_holdNeeds()
+{
+	string[string] needs = autokol_lifeMap("autokol_zoneNeedTerms");
+	foreach task, hold in autokol_lifeMap("autokol_dangerHolds")
+	{
+		if(hold == "" || !autokol_dangerHeld(task)) continue;
+		string[int] h = split_string(hold, ";");
+		string[int] kw = {0: "hp", 1: "moxie", 2: "initiative"};
+		string pick = "";
+		int pickNeed = 0;
+		float pickShare = 2.0;
+		for i from 0 to 2
+		{
+			int best = h[4 + i].to_int();
+			int need = h[7 + i].to_int();
+			if(need <= 0) continue;
+			float share = (need - best) / to_float(need);
+			if(share < pickShare)
+			{
+				pick = kw[i];
+				pickNeed = need;
+				pickShare = share;
+			}
+		}
+		if(pick == "") continue;
+		string terms = "10" + pick + " " + pickNeed + "max";
+		string zone = h[0];
+		if((needs contains zone) && !needs[zone].starts_with(task + "@")) continue;		// a kit or stuck need of its own
+		if(needs[zone] == task + "@" + terms) continue;		// asked for already
+		autokol_addNeed(zone.to_location(), task, terms, task + " waits behind " + zone + "'s " + h[10] + ", and powerlevelling is next");
+		return true;
+	}
+	return false;
+}
+
 boolean autokol_taskAllowed(string task)
 {
 	if(autokol_inTower()) return true;
 	location loc = autokol_taskZone(task);
-	if(loc != $location[none] && !autokol_zoneSafe("autokol", loc, $monster[none], 4, 0.9, true, true, "More max HP opens it."))
+	string hold = autokol_rec("autokol_dangerHolds", task);
+	if(hold != "")
 	{
-		string gated = get_property("_autokol_gatePullTasks");		// once a task a day, as the stat gate
-		if(!contains_text("," + gated + ",", "," + task + ","))
+		string[int] h = split_string(hold, ";");
+		if(autokol_dangerHeld(task))
 		{
-			set_property("_autokol_gatePullTasks", gated + (gated == "" ? "" : ",") + task);
-			autokol_pullChance(task + " held back by " + loc + "'s " + autokol_dangerMonster, "hp");
+			return autokol_skipTask(task, "danger" + hold, h[0] + ", where a " + h[10] + " can kill us in one hit: it wants "
+				+ h[7] + " max HP (the best gear there gave " + h[4] + "), or " + h[8] + " Moxie (" + h[5] + "), or " + h[9]
+				+ " initiative (" + h[6] + ").");
 		}
-		return autokol_skipTask(task, "danger" + my_maxhp(), loc + ", where a " + autokol_dangerMonster + " does about "
-			+ autokol_dangerHit + " a round for " + to_string(autokol_dangerRounds, "%.1f") + " rounds against our " + my_maxhp() + " max HP.");
+		autokol_setRec("autokol_dangerHolds", task, "");		// a gate can be met: the pre-adventure check decides again
 	}
 	if(loc != $location[none] && !autokol_canHurtGhosts(loc))
 	{
@@ -207,10 +293,8 @@ boolean autokol_taskAllowed(string task)
 			set_property("_autokol_gatePullTasks", gated + (gated == "" ? "" : ",") + task);
 			autokol_pullChance(task + " held back by " + loc + "'s stat gate");
 		}
-		stat short = autokol_gateShort(loc);
-		return autokol_skipTask(task, "stat" + short + autokol_gateStatNow(short) + "/" + autokol_gateNeed(loc, short), loc
-			+ ", which wants " + autokol_gateNeed(loc, short) + " " + short + (short == my_primestat() ? "" : " (a third of its "
-			+ autokol_statNeededFor(loc) + " " + my_primestat() + ")") + " and we have " + autokol_gateStatNow(short) + " without buffs.");
+		return autokol_skipTask(task, "stat" + autokol_gateStatNow() + "/" + autokol_statNeededFor(loc), loc + ", which wants "
+			+ autokol_statNeededFor(loc) + " " + my_primestat() + " and we have " + autokol_gateStatNow() + " without buffs.");
 	}
 	return true;
 }
@@ -608,30 +692,6 @@ int autokol_gateStatNow()
 	return autokol_gateStatNow(my_primestat());
 }
 
-// The off-stat gates (user, 2026-12-21: "create extra gates, where 1/3 of the mainstat is a gate for each of the
-// offstats, e.g. a 45 gate on mys infers 15 point gates on mox and mus"): a zone that wants N of the main stat wants a
-// third of N (rounded up) of each other stat too, read the same way (gear in, buffs out). The main stat alone let gear
-// stack it: on 2026-12-21 autogrim, a Pastamancer, passed the Fun House's 49-50 Mysticality (22 base + 25 from a beetle
-// antenna at level 5) at 11 Muscle, 11 Moxie and 14 max HP, and the Clownlord Beelzebozo killed it in one hit 3 times.
-// The first stat short of its gate, or $stat[none].
-stat autokol_gateShort(location loc)
-{
-	int need = autokol_statNeededFor(loc);
-	if(need <= 0) return $stat[none];
-	if(autokol_gateStatNow() < need) return my_primestat();
-	foreach s in $stats[Muscle, Mysticality, Moxie]
-	{
-		if(s != my_primestat() && autokol_gateStatNow(s) < ceil(need / 3.0)) return s;
-	}
-	return $stat[none];
-}
-
-int autokol_gateNeed(location loc, stat s)
-{
-	int need = autokol_statNeededFor(loc);
-	return s == my_primestat() ? need : ceil(need / 3.0);
-}
-
 // The gate reads our stat in whatever gear the last turn left on, so the floor is set above that too: the stat the gate
 // saw when it let this turn's task or zone through (_autokol_gateStat), else the billiards task's pool cue drops us below
 // a floor that the next turn's gear clears again. seen is autoscend's buffed figure from before the fight, so the
@@ -691,7 +751,7 @@ int autokol_statNeededFor(location loc)
 
 boolean autokol_statsTooLowFor(location loc)
 {
-	return autokol_gateShort(loc) != $stat[none];
+	return autokol_gateStatNow() < autokol_statNeededFor(loc);
 }
 
 // Whether the task just run tried to adventure and KoL turned it away: autokol's pre-adventure script ran for this turn
@@ -2256,6 +2316,10 @@ boolean autokol_fallbackTask(boolean viaAutoscend)
 			return autokol_fallbackAdventure(zone);
 		}
 	}
+	if(autokol_holdNeeds())		// a held task's gate as a need: a pull or purchase before powerlevelling
+	{
+		return true;
+	}
 	if(viaAutoscend && LX_attemptPowerLevel())
 	{
 		return true;
@@ -2312,16 +2376,37 @@ float autokol_fumbleChance()
 	return boolean_modifier("Never Fumble") ? 0.0 : 1.0 / 22;
 }
 
-float autokol_attackHitChance(monster mob)
+// statBonus: points a skill adds to the hit stat for the roll (the smacks, below)
+float autokol_attackHitChance(monster mob, float statBonus)
 {
 	float lands = 1.0;
 	if(buffed_hit_stat() < 100000)
 	{
 		int def = autokol_monDefense(mob);
-		float p = autokol_rollHits(buffed_hit_stat() + round(autokol_modDelta[current_hit_stat().to_string()]) - def, 5 + max(0, def - 200) / 20);
+		float p = autokol_rollHits(buffed_hit_stat() + round(statBonus) + round(autokol_modDelta[current_hit_stat().to_string()]) - def, 5 + max(0, def - 200) / 20);
 		lands = p + (1 - p) * autokol_critChance();
 	}
 	return (1 - autokol_fumbleChance()) * lands;
+}
+
+float autokol_attackHitChance(monster mob)
+{
+	return autokol_attackHitChance(mob, 0);
+}
+
+// A smack's chance to land (wiki_cache Lunge_Smack, Thrust-Smack, Lunging_Thrust-Smack): a Seal Clubber wielding a club
+// always hits, whatever the monster's defence (not while QWOPped Up); otherwise the roll with the skill's bonus to the
+// hit stat. Until 2026-12-22 every skill had the plain attack's chance: with a sea-worn candlestick, a club, the model
+// gave grimwiz's Lunge Smack 18% where it landed 6 of 6, and the session logs (both accounts since 2026-11-21, clubs other
+// than the legendary one) have Lunge Smack landing 98% and Lunging Thrust-Smack 100% with the hit stat 15 or more under
+// the defence, where plain attacks landed 10-48%.
+float autokol_smackHitChance(monster mob, float statBonus)
+{
+	if(my_class() == $class[Seal Clubber] && item_type(equipped_item($slot[weapon])) == "club" && have_effect($effect[QWOPped Up]) == 0)
+	{
+		return 1 - autokol_fumbleChance();
+	}
+	return autokol_attackHitChance(mob, statBonus);
 }
 
 // autokol_rollHits and autokol_monsterHitChance: autokol_common.ash (the danger check of every script uses them)
@@ -2343,7 +2428,7 @@ float autokol_elementFactor(element dmg, monster mob)
 // attack's weapon multiplier, doubled on a critical, plus flat Weapon Damage (and Ranged Damage), all times the percent
 // bonus and cut by the monster's physical resistance; elemental weapon damage on top, by element. statMult and wdMult
 // are a skill's multipliers (Lunging Thrust-Smack: 1.25 or 1.3 and 3), extra its flat damage (Lunge Smack's 5).
-float autokol_weaponHitDamage(monster mob, float statMult, float wdMult, float extra)
+float autokol_weaponHitDamage(monster mob, float statMult, float wdMult, float extra, float crit)
 {
 	item w = equipped_item($slot[weapon]);
 	boolean ranged = w != $item[none] && weapon_type(w) == $stat[Moxie];
@@ -2353,7 +2438,7 @@ float autokol_weaponHitDamage(monster mob, float statMult, float wdMult, float e
 	stat s = current_hit_stat();
 	float statPart = max(0, floor(autokol_stat(s) * statMult * factor) - autokol_monDefense(mob));
 	float roll = w == $item[none] ? 1.0 : max(1.0, get_power(w) * 0.15);
-	float phys = (statPart + roll * wdMult * (1 + autokol_critChance()) + autokol_mod("Weapon Damage")
+	float phys = (statPart + roll * wdMult * (1 + crit) + autokol_mod("Weapon Damage")
 		+ (ranged ? autokol_mod("Ranged Damage") : 0.0) + extra) * max(0.0, 1 + autokol_mod("Weapon Damage Percent") / 100.0);
 	phys *= max(0.0, 1 - mob.physical_resistance / 100.0);
 	float elemental = 0;
@@ -2363,6 +2448,12 @@ float autokol_weaponHitDamage(monster mob, float statMult, float wdMult, float e
 		if(d > 0) elemental += max(1.0, d * autokol_elementFactor(el, mob));
 	}
 	return max(1.0, phys) + elemental;
+}
+
+// the same with critical hits at their usual chance
+float autokol_weaponHitDamage(monster mob, float statMult, float wdMult, float extra)
+{
+	return autokol_weaponHitDamage(mob, statMult, wdMult, extra, autokol_critChance());
 }
 
 // A spell's damage a cast: autokol_skillDamage (autokol_common.ash), the one spell table every script uses.
@@ -2376,19 +2467,48 @@ float autokol_actionPerRound(string act, monster mob)
 	switch(act)
 	{
 	case "attack": return hit * autokol_weaponHitDamage(mob, 1, 1, 0);
-	case "Lunge Smack": return hit * autokol_weaponHitDamage(mob, 1, 1, 5);
-	case "Thrust-Smack": return hit * autokol_weaponHitDamage(mob, 1, 2, 0);
-	case "Lunging Thrust-Smack": return hit * autokol_weaponHitDamage(mob, clubber ? 1.3 : 1.25, 3, 0);
+	case "Lunge Smack": return autokol_smackHitChance(mob, 0) * autokol_weaponHitDamage(mob, 1, 1, 5);
+	// Thrust-Smack rolls as if the stat were 20 higher; Lunging Thrust-Smack 30% higher (25% off-class) or 30, the greater
+	case "Thrust-Smack": return autokol_smackHitChance(mob, 20) * autokol_weaponHitDamage(mob, 1, 2, 0);
+	case "Lunging Thrust-Smack": return autokol_smackHitChance(mob, max(30.0, autokol_stat(current_hit_stat()) * (clubber ? 0.3 : 0.25)))
+		* autokol_weaponHitDamage(mob, clubber ? 1.3 : 1.25, 3, 0);
 	case "Northern Explosion": return hit * autokol_weaponHitDamage(mob, 1.3, 3, 0);
+	// a regular attack that is always a critical hit, for a gallon of Fury (wiki_cache Furious_Wallop); a critical lands
+	case "Furious Wallop": return (1 - autokol_fumbleChance()) * autokol_weaponHitDamage(mob, 1, 1, 0, 1.0);
 	}
 	float d = autokol_skillDamage(act.to_skill(), mob);
 	return d > 0 ? d : -1;
 }
 
-// a plain attack's damage a round, for the shared rounds model in autokol_common.ash (autokol_damagePerRound)
+// The weapon action that does the most to this monster a round, with the weapon on now: a plain attack or a weapon skill
+// we know and can pay for (MP at our max, as the spell model plans). Not Furious Wallop: Fury comes a gallon a fight won
+// (wiki_cache Fury), so it's a one-off, not a rate; counted every round it made a sea-worn candlestick's outfit read 115 a
+// round where its Thrust-Smacks do 32-50. The fight itself still uses it when it's the best action (autokol_fightAction). Until
+// 2026-12-22 weapon gear was valued on a plain attack alone, so spell gear won for grimwiz, a Seal Clubber (Muscle 361,
+// Mysticality 277), in every pearl zone, and its fights went from its Lunging Thrust-Smack's 1,260 a hit to Saucegeyser's
+// 211 (user: "We have a model for weapons and spells so that we can work out what is best now").
+string autokol_bestWeaponAction(monster mob)
+{
+	string best = "attack";
+	float bestDmg = autokol_actionPerRound("attack", mob);
+	foreach act in $strings[Lunge Smack, Thrust-Smack, Lunging Thrust-Smack, Northern Explosion]
+	{
+		skill sk = act.to_skill();
+		if(!auto_have_skill(sk) || my_maxmp() < mp_cost(sk)) continue;
+		float d = autokol_actionPerRound(act, mob);
+		if(d > bestDmg)
+		{
+			best = act;
+			bestDmg = d;
+		}
+	}
+	return best;
+}
+
+// our weapon's damage a round, for the shared rounds model in autokol_common.ash (autokol_damagePerRound)
 float autokol_weaponPerRound(monster mob)
 {
-	return max(0.0, autokol_actionPerRound("attack", mob));
+	return max(0.0, autokol_actionPerRound(autokol_bestWeaponAction(mob), mob));
 }
 autokol_weaponDamageFn = "autokol_weaponPerRound";
 
@@ -2418,7 +2538,7 @@ int autokol_freeAttackRounds(monster mob)
 // which went stale as our stats changed.
 boolean autokol_hitsCostNothing(location loc, monster mob)
 {
-	return expected_damage(mob) <= 0 || autokol_monsterHitChance(mob) < 0.01;
+	return autokol_monsterDamage(mob) <= 0 || autokol_monsterHitChance(mob) < 0.01;
 }
 
 // ---------------------------------------------------------------- gear value: one function for every script
@@ -2637,7 +2757,12 @@ int autokol_gearSpellMp = 0;
 float autokol_modeDamage(monster m, string mode)
 {
 	autokol_gearSpellMp = 0;
-	if(mode == "weapon") return max(0.0, autokol_actionPerRound("attack", m));
+	if(mode == "weapon")
+	{
+		string act = autokol_bestWeaponAction(m);		// the best the weapon does: a skill's MP counts as a spell's does
+		if(act != "attack") autokol_gearSpellMp = mp_cost(act.to_skill());
+		return max(0.0, autokol_actionPerRound(act, m));
+	}
 	autokol_spell sp = autokol_pickSpell(m, autokol_monHp(m), false);
 	if(sp.sk == $skill[none]) return 0;
 	autokol_gearSpellMp = mp_cost(sp.sk);
@@ -2671,7 +2796,7 @@ record autokol_gearCtx
 };
 
 // one fight's V. autokol_dmgOverride, when 0 or more, is our damage a round instead of the model's.
-// The stun a combat script casts when a weapon fight takes more than a round (SimpleSmack: "stun if you got 'em"), with
+// The stun cast when a weapon fight takes more than a round (as SimpleSmack did: "stun if you got 'em"; autokol_fightAction now), with
 // its cost in MP (Soulsauce at Soul Food's rate, 5 for 15 MP) and the rounds it holds the monster (the wiki's lower
 // figure). none when there's none to cast now.
 record autokol_stun
@@ -2687,6 +2812,74 @@ autokol_stun autokol_stunNow()
 	return out;
 }
 
+// The action for a round of a fight, for the shared filter (autokol_spellFilter, autokol_common.ash): what the fight
+// model says is best now, on the weapon in hand and the MP and Fury we have (user, 2026-12-22: "We have a model for
+// weapons and spells so that we can work out what is best now"). In spell gear, the spell autokol_pickSpell chooses, and
+// a weapon action only with no spell to cast. In weapon gear, every weapon action we can pay for and that spell compete:
+// against a monster that can hit us, the cheapest that kills it this round, else the one that does the most; against one
+// that can't, the cheapest that finishes by round 30. The moves autokol_fightValue counts are made here too: Soul Blaze at
+// 100 Soulsauce, and the stun first when the pick won't kill.
+record autokol_act
+{
+	string macro;
+	float dmg;
+	int mp;
+};
+
+string autokol_fightAction(int round, monster mob)
+{
+	boolean weaponGear = autokol_attackMode == "weapon";
+	autokol_spell sp = autokol_pickSpell(mob, monster_hp(), true);
+	if(!weaponGear && sp.sk != $skill[none]) return "skill " + sp.sk;
+	if(weaponGear && have_skill($skill[Soul Blaze]) && my_soulsauce() >= 100) return "skill Soul Blaze";
+	autokol_act[int] acts;
+	foreach act in $strings[attack, Lunge Smack, Thrust-Smack, Lunging Thrust-Smack, Northern Explosion, Furious Wallop]
+	{
+		int mp = 0;
+		if(act != "attack")
+		{
+			skill sk = act.to_skill();
+			mp = act == "Furious Wallop" ? 0 : mp_cost(sk);
+			if(!have_skill(sk) || my_mp() < mp || (act == "Furious Wallop" && my_fury() < 1)) continue;
+		}
+		float d = autokol_actionPerRound(act, mob);
+		if(d > 0) acts[count(acts)] = new autokol_act(act == "attack" ? "attack" : "skill " + act, d, mp);
+	}
+	if(sp.sk != $skill[none]) acts[count(acts)] = new autokol_act("skill " + sp.sk, autokol_spellDamage(sp, mob), mp_cost(sp.sk));
+	if(count(acts) == 0) return "attack";
+	float hp = monster_hp();
+	boolean hitter = autokol_canHitUs(mob);
+	int left = max(1, 30 - round);
+	int best = 0;
+	foreach i, a in acts
+	{
+		autokol_act b = acts[best];
+		boolean better;
+		if(hitter)
+		{
+			boolean ak = a.dmg >= hp;
+			boolean bk = b.dmg >= hp;
+			better = ak != bk ? ak : (ak ? a.mp < b.mp : a.dmg > b.dmg);
+		}
+		else
+		{
+			boolean af = a.dmg * left >= hp;
+			boolean bf = b.dmg * left >= hp;
+			better = af != bf ? af : (af ? (a.mp < b.mp || (a.mp == b.mp && a.dmg > b.dmg)) : a.dmg > b.dmg);
+		}
+		if(better) best = i;
+	}
+	autokol_act pick = acts[best];
+	autokol_stun st = autokol_stunNow();
+	if(weaponGear && st.sk != $skill[none] && hitter && pick.dmg < hp
+		&& !contains_text(get_property("_lastCombatActions"), "sk" + st.sk.to_int() + ";"))
+	{
+		return "skill " + st.sk;
+	}
+	return pick.macro;
+}
+autokol_fightActionFn = "autokol_fightAction";
+
 float autokol_dmgOverride = -1;
 float autokol_lastLose = 0;
 float autokol_lastHurt = 0;		// the chance the last fight valued costs HP: a hit lands before it ends
@@ -2696,8 +2889,8 @@ float autokol_fightValue(monster m, autokol_gearCtx c)
 	{
 		// fled by the zone's rule: nothing gained, a hit if it moves first, never lost
 		autokol_lastLose = 0;
-		autokol_lastHurt = autokol_monsterHitChance(m) > 0 && expected_damage(m) > 0 ? 1 - autokol_jumpChance(m) : 0;
-		return 0 - autokol_hitExposure(m, 1) * autokol_monsterHitChance(m) * max(0.0, expected_damage(m) - autokol_modDelta["Damage Reduction"]) * c.hpPrice;
+		autokol_lastHurt = autokol_monsterHitChance(m) > 0 && autokol_monsterDamage(m) > 0 ? 1 - autokol_jumpChance(m) : 0;
+		return 0 - autokol_hitExposure(m, 1) * autokol_monsterHitChance(m) * max(0.0, autokol_monsterDamage(m) - autokol_modDelta["Damage Reduction"]) * c.hpPrice;
 	}
 	if(m == $monster[wild seahorse])
 	{
@@ -2705,7 +2898,7 @@ float autokol_fightValue(monster m, autokol_gearCtx c)
 		float tameActs = autokol_hitExposure(m, AUTOKOL_TAME_ROUNDS);
 		autokol_lastLose = 0;
 		autokol_lastHurt = 1 - autokol_jumpChance(m);
-		return c.gain - tameActs * autokol_monsterHitChance(m) * max(0.0, expected_damage(m) - autokol_modDelta["Damage Reduction"]) * c.hpPrice;
+		return c.gain - tameActs * autokol_monsterHitChance(m) * max(0.0, autokol_monsterDamage(m) - autokol_modDelta["Damage Reduction"]) * c.hpPrice;
 	}
 	float d = autokol_modeDamage(m, c.mode);
 	if(autokol_dmgOverride >= 0) d = autokol_dmgOverride;
@@ -2715,7 +2908,7 @@ float autokol_fightValue(monster m, autokol_gearCtx c)
 	float acts = autokol_hitExposure(m, k);
 	float rounds = min(30.0, k);
 	float mpUsed = k * autokol_gearSpellMp;
-	// with 100 Soulsauce the combat script finishes a weapon fight with Soul Blaze: 100 Soulsauce, 300 MP at Soul Food's
+	// with 100 Soulsauce the shared filter finishes a weapon fight with Soul Blaze (autokol_fightAction): 100 Soulsauce, 300 MP at Soul Food's
 	// rate (user, 2026-12-21: "price up soul blaze, that cost 2 turns of meat"; autogrim spent it on a pumped-up bass that
 	// plain attacks were killing)
 	if(c.mode == "weapon" && have_skill($skill[Soul Blaze]) && my_soulsauce() >= 100)
@@ -2725,7 +2918,7 @@ float autokol_fightValue(monster m, autokol_gearCtx c)
 		acts = 1 - jump;
 		rounds = 1;
 	}
-	// a weapon fight of more than a round gets the combat script's stun: its cost, its round, and the rounds it holds
+	// a weapon fight of more than a round gets the stun (autokol_fightAction): its cost, its round, and the rounds it holds
 	else if(c.mode == "weapon" && k > 1)
 	{
 		autokol_stun st = autokol_stunNow();
@@ -2740,7 +2933,7 @@ float autokol_fightValue(monster m, autokol_gearCtx c)
 	// KoLmafia's hit at the gear on now; a change in ML or Moxie moves it as KoL's formula does (attack minus Moxie, plus a
 	// quarter of the attack), DR takes its points off
 	float over = autokol_monAttack(m) - autokol_stat($stat[Moxie]);
-	float hit = max(0.0, expected_damage(m) - autokol_modDelta["Damage Reduction"]
+	float hit = max(0.0, autokol_monsterDamage(m) - autokol_modDelta["Damage Reduction"]
 		+ autokol_modDelta["Monster Level"] * (over > 0 ? 1.25 : 0.25) - (over > 0 ? autokol_modDelta["Moxie"] : 0));
 	float hp = my_maxhp() + autokol_modDelta["Maximum HP"];
 	// KoL ends a fight as a loss at round 30: an attack that can't kill by then loses (no damage at all included, so the
@@ -2810,8 +3003,8 @@ float autokol_gearWin = 1;	// the chance to win a fight here in the gear the las
 
 // Where more of a modifier stops being needed, as a change from what's on now. Stepping up (doubling the step) until a point
 // adds under 2% of what the first step's points added; when more adds nothing at all (we already one-hit kill, hits
-// already do nothing), stepping down to where the value starts to fall, so the cap is the point it's needed to, and gear
-// can trade what's above it. A weight applies only up to there (its Nmax): damage at a one-hit kill, DR once hits do
+// already do nothing), stepping down to where the value first falls, so the cap is the point it's needed to, and gear
+// can trade only what's above it. A weight applies only up to there (its Nmax): damage at a one-hit kill, DR once hits do
 // nothing, initiative at a sure first move.
 float autokol_valueCeiling(float[monster] mobs, autokol_gearCtx c, string mod, float step)
 {
@@ -2833,10 +3026,14 @@ float autokol_valueCeiling(float[monster] mobs, autokol_gearCtx c, string mod, f
 	}
 	if(first <= 0)
 	{
-		// already past it: how far down before the value falls (more than 2% of a turn's value, or 1 Meat)
+		// already past it: how far down before the value falls at all. Not by a margin (user, 2026-12-22: a gain "can only go
+		// as high as it not costing recovery meat"): until then it was 2% of a turn's value, about 25 Meat, which small hits
+		// healed cheaply stay under, so Muscle and weapon damage were capped far below a one-hit kill and the maximizer
+		// traded grimwiz's legendary seal-clubbing club (attacks 247-325 a round, can't miss) for a sea-worn candlestick's
+		// +25% Meat (16 a round, landing 18%): 9-20 round fights for about 40 Meat of drops.
 		float now = numeric_modifier(mod);
 		if($strings[Muscle, Mysticality, Moxie] contains mod) now = my_buffedstat(mod.to_stat());
-		float tol = max(1.0, 0.02 * autokol_absf(base));
+		float tol = 0.01;
 		step = s0;
 		float down = 0;
 		for i from 1 to 10
@@ -3095,12 +3292,17 @@ float autokol_needScore(string stmt, string hints)
 string[string] autokol_gearChosen;
 int[string] autokol_gearChosenAt;
 string[string] autokol_gearChosenMode;
+string[string] autokol_gearStmtOf;	// the statement each choice was valued on, kept outfits too (autokol_castGearBuffs)
+location autokol_lastGearLoc;		// the zone and statement autokol_wearFor last dressed for
+string autokol_lastGearStmt;
 boolean autokol_wearFor(string who, location loc, monster mon, string hints)
 {
 	string key = loc + "|" + mon + "|" + hints + "|" + my_level();
 	if((autokol_gearChosen contains key) && my_turncount() - autokol_gearChosenAt[key] < 10)
 	{
 		autokol_attackMode = autokol_gearChosenMode[key];
+		autokol_lastGearLoc = loc;
+		autokol_lastGearStmt = autokol_gearStmtOf[key];
 		if(autokol_gearChosen[key] == "") return true;	// the outfit that was on was kept (below)
 		return autokol_maximize(autokol_gearChosen[key], false);
 	}
@@ -3173,16 +3375,33 @@ boolean autokol_wearFor(string who, location loc, monster mon, string hints)
 		autokol_gearChosen[key] = "";
 		autokol_gearChosenAt[key] = my_turncount();
 		autokol_gearChosenMode[key] = modeBefore;
+		autokol_gearStmtOf[key] = stmts[modeBefore];
+		autokol_lastGearLoc = loc;
+		autokol_lastGearStmt = stmts[modeBefore];
 		autokol_attackMode = modeBefore;
 		return true;
 	}
 	autokol_gearChosen[key] = best;
 	autokol_gearChosenAt[key] = my_turncount();
 	autokol_gearChosenMode[key] = bestMode;
+	autokol_gearStmtOf[key] = best;
+	autokol_lastGearLoc = loc;
+	autokol_lastGearStmt = best;
 	autokol_attackMode = bestMode;
 	print("AUTOKOL_GEAR " + who + " " + (mon != $monster[none] ? mon.to_string() : loc.to_string()) + ": " + bestMode
 		+ " gear, a turn worth about " + round(bestV) + " Meat, win " + round(100 * bestWin) + "% | " + best, "blue");
 	return true;
+}
+
+// Buff skills for the zone just dressed for, on the same statement the gear was valued on (autokol_wearFor): survival,
+// damage and the zone's gains as the fight model weighs them, so a buff is chosen the way a piece of gear is (user,
+// 2026-12-22: autosea's own "meat drop, 0.5 exp" for its buffs "affects survivability and is unique, fold it into the
+// shared"). Nothing when the last dressing was for another zone. autokol_castBuffs keeps its limits (songs, expressions,
+// thralls) and mpSpare.
+void autokol_castGearBuffs(string script, location loc, int mpSpare)
+{
+	if(autokol_lastGearStmt == "" || autokol_lastGearLoc != loc) return;
+	autokol_castBuffs(script, autokol_lastGearStmt, mpSpare, false, false, "", 0);
 }
 
 // autoscend's baseline statement in a run, or its default
@@ -3424,7 +3643,7 @@ float autokol_lowHpFightCost(location loc, int hp)
 		{
 			continue;
 		}
-		if(mob.boss || expected_damage(mob) >= hp)
+		if(mob.boss || autokol_monsterDamage(mob) >= hp)
 		{
 			return -1;
 		}
@@ -3436,7 +3655,7 @@ float autokol_lowHpFightCost(location loc, int hp)
 		float perRound = autokol_bestPerRound(mob);
 		boolean canDamage = perRound > 0 && monster_hp(mob) > 0;
 		int rounds = canDamage ? ceil(autokol_killRounds(monster_hp(mob), perRound)) : 99;	// the shared rounds model
-		float hitLoss = autokol_monsterHitChance(mob) * expected_damage(mob);
+		float hitLoss = autokol_monsterHitChance(mob) * autokol_monsterDamage(mob);
 		if(rounds <= 1)
 		{
 			cost += rate / 100.0 * autokol_hitExposure(mob, 1) * hitLoss;
@@ -3451,7 +3670,7 @@ float autokol_lowHpFightCost(location loc, int hp)
 			if(rounds > 2) return -1;
 			if(petHeal == -2) petHeal = autokol_petHealPerFight();
 			float lost = autokol_hitExposure(mob, rounds) * hitLoss;
-			if(petHeal < 0 || lost > petHeal || 2 * expected_damage(mob) >= hp) return -1;
+			if(petHeal < 0 || lost > petHeal || 2 * autokol_monsterDamage(mob) >= hp) return -1;
 			cost += rate / 100.0 * lost;
 		}
 		autokol_fightShare += rate / 100.0;
@@ -3822,7 +4041,7 @@ boolean autokol_farmFirstTask()
 	boolean safe = true;
 	foreach mob, rate in appearance_rates(zone, false)
 	{
-		if(mob != $monster[none] && rate > 0 && expected_damage(mob) * 3 > my_hp()) safe = false;
+		if(mob != $monster[none] && rate > 0 && autokol_monsterDamage(mob) * 3 > my_hp()) safe = false;
 	}
 	print("autokol: farming " + want + " in " + zone + " before the quests" + (safe ? ", without healing first" : "") + ".", "blue");
 	return autokol_farmTurn(zone, "item", safe, "");
@@ -4641,6 +4860,10 @@ boolean autokol_processTasks()
 			set_property("_autokol_lastTask", task_function);	// whose providers' shortfalls the turn's log shows
 			autokol_noteTaskZone(task_function, my_location());
 			remove_property("_autokol_refusals");		// a turn played breaks a run of refusals
+		}
+		else if(get_property("_autokol_dangerStop") == my_turncount() + "@" + my_location())
+		{
+			remove_property("_autokol_dangerStop");		// the safety gate cancelled it (autokol_pre_adv.ash), not KoL
 		}
 		else if(autokol_refusedHere(turns, encounter))
 		{

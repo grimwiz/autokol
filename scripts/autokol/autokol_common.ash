@@ -278,6 +278,36 @@ float autokol_mod(string name)
 	return numeric_modifier(name) + autokol_modDelta[name];
 }
 
+// How much of the wiki's Damage Absorption we count (wiki_cache Damage_Absorption: sqrt(DA x 10) - 10 percent off a hit,
+// capped at 90%), as measured from the session logs, not guessed (user, 2026-12-22: "Use the data collected from runs to
+// improve the model based on measurements"). fight_check.py sets every hit from a physical, non-boss monster against the
+// wiki's formula at the armour and effects on at the time: over 3,991 hits (both accounts, 2026-11-21 to 12-22) the
+// absorption seen was 1.03 of the wiki's, 0.97 at 800 DA and over. So the wiki's figure stands. A quarter was tried that
+// day on a guess, after grimwiz's pearl-zone hits of 90-155 were set against a model reading of 32-57: but that reading
+// was taken in a later outfit (930 DA), not the ones those fights were fought in. KoLmafia's expected_damage takes the
+// wiki's share off; autokol_monsterDamage restates it at this factor, and every use of a monster's hit goes through it,
+// so a new measurement only changes this number.
+float AUTOKOL_DA_EFFECT = 1.0;
+
+float autokol_wikiAbsorb(float da)
+{
+	return min(0.9, max(0.0, (square_root(max(0.0, da) * 10) - 10) / 100));
+}
+
+// the share of a hit our Damage Absorption takes, with autokol_modDelta's change
+float autokol_absorbShare()
+{
+	return AUTOKOL_DA_EFFECT * autokol_wikiAbsorb(autokol_mod("Damage Absorption"));
+}
+
+// KoLmafia's expected hit (expected_damage, on the gear on now) with Damage Absorption at AUTOKOL_DA_EFFECT
+float autokol_monsterDamage(monster m)
+{
+	float e = expected_damage(m);
+	if(e <= 0) return e;
+	return e / (1 - autokol_wikiAbsorb(numeric_modifier("Damage Absorption"))) * (1 - autokol_absorbShare());
+}
+
 // A monster's stats with autokol_modDelta's change in Monster Level: in KoL, ML adds to a monster's attack, defence and
 // HP alike, so gear with +ML makes every fight harder (user, 2026-12-21: a red shirt's +20 ML "turns a one hit kill into a
 // possible death"; the model read the monsters at the ML already worn, so the shirt's ML looked free).
@@ -360,7 +390,7 @@ float autokol_monsterHitChance(monster mob)
 // was refused the Coral Corral on a 297 hit, though it took about 1 hit in 5 rounds across the sea zones).
 int autokol_expectedHit(monster mon)
 {
-	return round(expected_damage(mon) * autokol_monsterHitChance(mon));
+	return round(autokol_monsterDamage(mon) * autokol_monsterHitChance(mon));
 }
 
 // ---------------------------------------------------------------- kill speed
@@ -495,7 +525,7 @@ float autokol_skillDamage(skill sk, monster mon)
 // Whether a monster's hits can cost us HP: the fight model's test (autokol_hitsCostNothing's, autokol_tasks.ash).
 boolean autokol_canHitUs(monster mon)
 {
-	return expected_damage(mon) > 0 && autokol_monsterHitChance(mon) >= 0.01;
+	return autokol_monsterDamage(mon) > 0 && autokol_monsterHitChance(mon) >= 0.01;
 }
 
 // The damage spell to cast at a monster with hpLeft HP (user, 2026-12-21: "if the monster can hit us, do max damage
@@ -505,7 +535,7 @@ boolean autokol_canHitUs(monster mon)
 // round. Not: the most damage per MP. Among spells we know that can hurt it and that we can cast: on the MP we have in a
 // fight, on our max MP when planning. Not Stuffed Mortar Shell (lands a round late) or Shrap (a whosit a cast). sk is
 // none when there's no such spell.
-autokol_spell autokol_pickSpellAs(monster mon, float hpLeft, boolean inFight, boolean hitter)
+autokol_spell autokol_pickSpellWith(monster mon, float hpLeft, int mpHave, boolean hitter)
 {
 	autokol_spell best = autokol_spellOf($skill[none]);
 	autokol_spell kill = best;
@@ -514,7 +544,7 @@ autokol_spell autokol_pickSpellAs(monster mon, float hpLeft, boolean inFight, bo
 	{
 		if(!have_skill(sp.sk) || $skills[Stuffed Mortar Shell, Shrap] contains sp.sk) continue;
 		int mp = mp_cost(sp.sk);
-		if(inFight ? my_mp() < mp : my_maxmp() < mp) continue;
+		if(mpHave < mp) continue;
 		float dmg = autokol_spellDamage(sp, mon);
 		if(dmg <= 0) continue;
 		if(hitter && autokol_spellDamageLow(sp, mon) >= hpLeft && (kill.sk == $skill[none] || mp < mp_cost(kill.sk)))
@@ -531,6 +561,11 @@ autokol_spell autokol_pickSpellAs(monster mon, float hpLeft, boolean inFight, bo
 	return kill.sk != $skill[none] ? kill : best;
 }
 
+autokol_spell autokol_pickSpellAs(monster mon, float hpLeft, boolean inFight, boolean hitter)
+{
+	return autokol_pickSpellWith(mon, hpLeft, inFight ? my_mp() : my_maxmp(), hitter);
+}
+
 autokol_spell autokol_pickSpell(monster mon, float hpLeft, boolean inFight)
 {
 	return autokol_pickSpellAs(mon, hpLeft, inFight, autokol_canHitUs(mon));
@@ -543,18 +578,24 @@ skill autokol_strongestSpell(monster mon, boolean inFight)
 }
 
 // The attack the gear was chosen for (autokol_wearFor, autokol_tasks.ash): "spell", or "weapon" when weapon gear scored
-// higher, and then the account's own combat settings fight.
+// higher.
 string autokol_attackMode = "spell";
-// the weapon model's damage a round for a monster (autokol_tasks.ash sets it; called by name, as this file can't import it)
+// the weapon model's damage a round for a monster, and the fight model's action for a round (autokol_tasks.ash sets them;
+// called by name, as this file can't import it)
 string autokol_weaponDamageFn = "";
+string autokol_fightActionFn = "";
 
-// The combat filter for fights with no plan of their own: the spell autokol_pickSpell chooses each round; with none to
-// cast, or weapon gear on (autokol_attackMode), the account's own combat settings (an empty answer).
+// The one combat filter for fights with no plan of their own, in every script (user, 2026-12-22: "remove the duplicated
+// combat script, we strategically want generic shared functions. of the shared script is not optimal then fix it there,
+// once"): each round the action the fight model picks (autokol_fightAction, autokol_tasks.ash), spell or weapon, so the
+// fight is the one the gear was valued on. Until then weapon gear, or no spell to cast, handed the fight to the account's
+// own combat settings: grimwiz's used Lunge Smack at 60-157 a hit in gear valued on Lunging Thrust-Smack, and its fights
+// ran 9-20 rounds. Only a script without the fight model loaded still falls back to a spell or those settings.
 string autokol_spellFilter(int round, monster enemy, string text)
 {
 	// the zone's rule (autokol_fleeMonsters); a seahorse being tamed has autosea's own filter, so this one always runs
 	if(autokol_flees(enemy) || enemy == $monster[wild seahorse]) return "runaway";
-	if(autokol_attackMode == "weapon") return "";
+	if(autokol_fightActionFn != "") return call string autokol_fightActionFn(round, enemy);
 	autokol_spell sp = autokol_pickSpell(enemy, monster_hp(), true);
 	return sp.sk == $skill[none] ? "" : "skill " + sp.sk;
 }
@@ -578,6 +619,33 @@ float autokol_damagePerRound(monster mon)
 		: autokol_pickSpellAs(mon, monster_hp(mon), false, false);
 	autokol_spellMp = sp.sk == $skill[none] ? 0 : mp_cost(sp.sk);
 	return sp.sk == $skill[none] ? 0 : autokol_spellDamage(sp, mon);
+}
+
+// The rounds our damage needs to kill a monster that has hpLeft HP, from now, on the MP we have: each round the spell
+// autokol_spellFilter would pick (autokol_pickSpellWith), on its lowest roll, its MP coming off; with no spell left to
+// cast, the weapon model (autokol_weaponDamageFn); 30 when nothing hurts it. For a safety net that must not run short
+// (user, 2026-12-22: autosea's weapon practice "needs to happen with some safety net, waiting until the fight is almost
+// lost is too late": a diving belle's damage phase took 6 rounds as MP ran down from Saucegeyser to Salsaball).
+int autokol_finishRounds(monster mon, float hpLeft)
+{
+	int mp = my_mp();
+	boolean hitter = autokol_canHitUs(mon);
+	int r = 0;
+	while(hpLeft > 0 && r < 30)
+	{
+		autokol_spell sp = autokol_pickSpellWith(mon, hpLeft, mp, hitter);
+		float dmg = sp.sk == $skill[none] ? 0 : autokol_spellDamageLow(sp, mon);
+		if(dmg <= 0)
+		{
+			float w = autokol_weaponDamageFn == "" ? 0 : call float autokol_weaponDamageFn(mon);
+			if(w <= 0) return 30;
+			return min(30, r + ceil(hpLeft / w));
+		}
+		mp -= mp_cost(sp.sk);
+		hpLeft -= dmg;
+		r += 1;
+	}
+	return r;
 }
 
 // The rounds a monster gets to hit us (autokol_hitExposure on our damage a round now), never more than cap (the script's
@@ -625,6 +693,19 @@ float autokol_zoneRecoveryCost(location loc, int rounds)
 // lists for the zone (get_monsters); skipBosses leaves bosses out. Each script keeps its own rounds and HP share.
 monster autokol_worstMonster;
 
+// skipBosses only applies where the zone has other monsters: a boss alone in its zone (the Knob Goblin King in the Throne
+// Room) is the zone, and skipping it left nothing to check (user, 2026-12-22: "skipping bosses was a useless complexity
+// if the boss is alone in the zone"; autogrim died to the King in one hit on 2026-12-22).
+boolean autokol_skipsBosses(monster[int] mons, boolean skipBosses)
+{
+	if(!skipBosses) return false;
+	foreach i, m in mons
+	{
+		if(!m.boss) return true;
+	}
+	return false;
+}
+
 int autokol_worstHit(location loc, boolean appearingOnly, boolean skipBosses)
 {
 	int worst = 0;
@@ -641,6 +722,7 @@ int autokol_worstHit(location loc, boolean appearingOnly, boolean skipBosses)
 	{
 		mons = get_monsters(loc);
 	}
+	skipBosses = autokol_skipsBosses(mons, skipBosses);
 	foreach i, mon in mons
 	{
 		if(skipBosses && mon.boss) continue;
@@ -657,8 +739,8 @@ int autokol_worstHit(location loc, boolean appearingOnly, boolean skipBosses)
 // The chance a monster kills us with its first move (user, 2026-12-21: "count a first round insta-kill chance", too
 // tough over 10%): it moves first (1 - autokol_jumpChance), lands (autokol_monsterHitChance), and its hit reaches our
 // max HP. The hit is the wiki's formula (wiki_cache Weapon_Damage.md): (its attack over our Moxie, at least 0, + 20 to 25%
-// of its attack - Damage Reduction) x (1 - the Damage Absorption share, (sqrt(DA / 10) - 1) / 10 between 0 and 0.9),
-// the roll triangular (the sum of two). Its middle is KoLmafia's expected_damage (both read 12 for a creepy clown and 9
+// of its attack - Damage Reduction) x (1 - the Damage Absorption share: the wiki's, as measured, autokol_absorbShare),
+// the roll triangular (the sum of two). Its middle is autokol_monsterDamage (KoLmafia's expected_damage read 12 for a creepy clown and 9
 // for a lemon-in-the-box on autogrim's gear); elemental resistance isn't taken off. Averages can't see this cliff: on
 // 2026-12-21 a creepy clown's 12 x 0.85 moves read as safe against autogrim's 11-13 max HP, and it died in 1 round, 5
 // times in 20 turns.
@@ -682,11 +764,80 @@ float autokol_instaKillChance(monster m)
 	if(first <= 0 || lands <= 0 || atk <= 0) return 0.0;
 	float diff = max(0.0, atk - autokol_stat($stat[Moxie]));
 	float dr = numeric_modifier("Damage Reduction") + autokol_modDelta["Damage Reduction"];
-	float da = numeric_modifier("Damage Absorption") + autokol_modDelta["Damage Absorption"];
-	float absorb = min(0.9, max(0.0, (square_root(max(0.0, da) / 10) - 1) / 10));
+	float absorb = autokol_absorbShare();		// Damage Absorption as measured (AUTOKOL_DA_EFFECT)
 	float hp = my_maxhp() + autokol_modDelta["Maximum HP"];
 	float u = (hp / (1 - absorb) - diff + dr) / atk;		// the share of its attack the roll needs to kill
 	return first * lands * autokol_triAbove(u, 0.20, 0.25);
+}
+
+// The safety gates (user, 2026-12-22: "set either hp high enough to guarantee survival when hit or mox high enough to
+// guarantee not being hit", "these are 'or' gates, and there is a third, sufficient initiative to guarantee to hit
+// first"; they replace the off-stat gates, which a weapon's main stat slipped past). A monster is safe when any one holds:
+// our Moxie means it never lands (autokol_monsterHitChance 0), our max HP is over its biggest hit (autokol_maxHitOn), or our
+// initiative means we always act first (autokol_jumpChance 1).
+// Its biggest hit on us, with the gear and buffs on now: the wiki's formula at the top of its roll (25% of its attack).
+int autokol_maxHitOn(monster m)
+{
+	float atk = autokol_monAttack(m);
+	if(atk <= 0) return 0;
+	float diff = max(0.0, atk - autokol_stat($stat[Moxie]));
+	float dr = numeric_modifier("Damage Reduction") + autokol_modDelta["Damage Reduction"];
+	float absorb = autokol_absorbShare();		// Damage Absorption as measured (AUTOKOL_DA_EFFECT)
+	return max(0, ceil((diff + 0.25 * atk - dr) * (1 - absorb)));
+}
+
+// The Moxie at which it never lands: the hit roll (autokol_rollHits) with no winning pair.
+int autokol_noHitMoxie(monster m)
+{
+	int atk = autokol_monAttack(m);
+	int mox = max(0, atk + 11);
+	while(autokol_rollHits(atk - mox, 5 + max(0, mox - 200) / 20) > 0) mox += 1;
+	return mox;
+}
+
+// The initiative at which we always act first: KoLmafia's jump chance moves a point for each point of initiative.
+int autokol_sureJumpInit(monster m)
+{
+	return ceil(numeric_modifier("Initiative") + 100 - jump_chance(m));		// autokol_modDelta's share cancels out
+}
+
+// Whether every monster that can appear in loc now passes one of the gates (bosses as autokol_skipsBosses: a lone boss
+// counts). When one doesn't, autokol_unsafeMonster names the one wanting the most max HP, and the autokol_need* figures
+// are the most of each gate across the monsters that failed: any one of them reached opens the zone.
+monster autokol_unsafeMonster;
+int autokol_needHp;
+int autokol_needMox;
+int autokol_needInit;
+
+boolean autokol_zoneSurvivable(location loc)
+{
+	monster[int] mons;
+	foreach m, rate in appearance_rates(loc)
+	{
+		if(rate > 0 && m != $monster[none]) mons[count(mons)] = m;
+	}
+	boolean skip = autokol_skipsBosses(mons, true);
+	autokol_unsafeMonster = $monster[none];
+	autokol_needHp = 0;
+	autokol_needMox = 0;
+	autokol_needInit = 0;
+	int hp = my_maxhp() + round(autokol_modDelta["Maximum HP"]);
+	int hpWorst = 0;
+	foreach i, m in mons
+	{
+		if(skip && m.boss) continue;
+		int hit = autokol_maxHitOn(m);
+		if(autokol_monsterHitChance(m) <= 0 || hit < hp || autokol_jumpChance(m) >= 1.0) continue;
+		autokol_needHp = max(autokol_needHp, hit + 1);
+		autokol_needMox = max(autokol_needMox, autokol_noHitMoxie(m));
+		autokol_needInit = max(autokol_needInit, autokol_sureJumpInit(m));
+		if(hit >= hpWorst)
+		{
+			hpWorst = hit;
+			autokol_unsafeMonster = m;
+		}
+	}
+	return autokol_unsafeMonster == $monster[none];
 }
 
 // whether this much a round, for this many rounds, takes share of maximum HP or more
@@ -723,6 +874,7 @@ boolean autokol_tooDangerous(location loc, monster mon, int rounds, float share,
 	{
 		mons = get_monsters(loc);
 	}
+	skipBosses = autokol_skipsBosses(mons, skipBosses);
 	float worst = -1;
 	autokol_dangerMonster = $monster[none];
 	autokol_dangerHit = 0;
@@ -754,7 +906,7 @@ boolean autokol_tooDangerous(location loc, monster mon, int rounds, float share,
 	if(autokol_dangerInsta > AUTOKOL_INSTAKILL_LIMIT)
 	{
 		autokol_dangerMonster = killer;
-		autokol_dangerHit = round(expected_damage(killer));
+		autokol_dangerHit = round(autokol_monsterDamage(killer));
 		autokol_dangerRounds = 1 - autokol_jumpChance(killer);
 		return true;
 	}
@@ -797,7 +949,7 @@ boolean autokol_zoneSafe(string script, location loc, monster mon, int rounds, f
 			return false;
 		}
 		autokol_warn(script, "Skipping " + loc + ": " + m + " does about " + autokol_dangerHit + " a round on average (hits of about "
-			+ expected_damage(m) + ", landing " + round(100 * autokol_monsterHitChance(m)) + "% of the time against your Moxie) for "
+			+ autokol_monsterDamage(m) + ", landing " + round(100 * autokol_monsterHitChance(m)) + "% of the time against your Moxie) for "
 			+ to_string(autokol_dangerRounds, "%.1f") + " rounds, and you have " + my_maxhp() + " HP." + (advice == "" ? "" : " " + advice));
 	}
 	return false;

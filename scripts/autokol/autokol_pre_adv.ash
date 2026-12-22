@@ -50,6 +50,72 @@ void main()
 	int ours = now_to_int() - started;
 	int before = now_to_int();
 	cli_execute("call scripts/autoscend/auto_pre_adv.ash");
+	// The safety gates, for every zone, first visits too (user, 2026-12-22: "add the calculation for all zones", done
+	// once, "no gap to fall into"): the task gate only knows a task's zone after its first turn there, and on 2026-12-22
+	// autogrim died on two first visits (a Hellion in the Dark Neck, the Knob Goblin King). Here the zone is known and
+	// autoscend has dressed for it, so the gates see the gear that will be worn (autokol_zoneSurvivable: each monster
+	// can't land, or can't kill in one hit, or we always act first). Unsafe: the task's hold is recorded
+	// (autokol_holdForDanger, read by the task gate) and this adventure is cancelled (below). Only inside a task: autokol's
+	// own farms pick their zones themselves.
+	// A failure in autoscend's gear is grey (user, 2026-12-22: "it may be met by changing gear or it may be that the zone
+	// is too hard and we must wait ... three tests with mus/mox/init weighing before failing"): before stopping, dress
+	// again up to three times, autoscend's statement plus one heavy term capped at what the zone wants, max HP (Muscle's
+	// share of it included, and HP gear), then Moxie, then initiative; the first that passes is worn into the fight,
+	// healed to the HP it needs. None passing puts autoscend's gear back on and stops.
+	string task = get_property("_autokol_currentTask");
+	location loc = my_location();
+	if(!autokol_inTower()) autokol_sweepHolds();		// old holds this measure supersedes, before this zone's own
+	boolean safe = task == "" || autokol_inTower() || autokol_zoneSurvivable(loc);
+	int hpBest = 0;		// the best each gate's figure reached in the dressings below, for the hold
+	int moxBest = 0;
+	int initBest = 0;
+	if(!safe)
+	{
+		string stmt = get_property("auto_maximize_current");
+		int[string] need;
+		need["hp"] = autokol_needHp;
+		need["Moxie"] = autokol_needMox;
+		need["initiative"] = autokol_needInit;
+		hpBest = my_maxhp();
+		moxBest = my_buffedstat($stat[Moxie]);
+		initBest = round(numeric_modifier("Initiative"));
+		foreach term in $strings[hp, Moxie, initiative]
+		{
+			autokol_maximize(stmt + ", 10 " + term + " " + need[term] + "max", false);
+			hpBest = max(hpBest, my_maxhp());
+			moxBest = max(moxBest, my_buffedstat($stat[Moxie]));
+			initBest = max(initBest, round(numeric_modifier("Initiative")));
+			if(autokol_zoneSurvivable(loc))
+			{
+				safe = true;
+				print("autokol: " + loc + " is safe in gear weighted for " + term + " (wants " + need[term] + ").", "blue");
+				if(my_hp() < need["hp"]) cli_execute("try; ash restore_hp(" + min(my_maxhp(), need["hp"]) + ");");
+				break;
+			}
+		}
+		if(!safe)
+		{
+			autokol_maximize(stmt, false);		// autoscend's gear back, and the figures from it
+			safe = autokol_zoneSurvivable(loc);
+		}
+	}
+	if(!safe)
+	{
+		// Not a stop (user, 2026-12-22: "stopping is wrong, it should trigger the gate"): the hold is recorded and only this
+		// adventure is cancelled. An abort here stops autoscend, and the restart around it failed twice that day; an error
+		// state instead makes adv1 return false with no turn spent, and autoscend goes on to its next task (as it did that
+		// morning when this script failed to load on grimwiz), where the task gate holds this one. ASH has no plain
+		// "fail", so a command that doesn't exist sets the error state, after the reason is printed.
+		autokol_noteTaskZone(task, loc);
+		autokol_holdForDanger(task, loc, hpBest, moxBest, initBest);
+		set_property("_autokol_dangerStop", my_turncount() + "@" + loc);
+		print("autokol: not going into " + loc + " for " + task + ": a " + autokol_unsafeMonster + " can kill us in one hit ("
+			+ autokol_maxHitOn(autokol_unsafeMonster) + " against our " + my_maxhp() + " max HP). It wants " + autokol_needHp
+			+ " max HP, or " + autokol_needMox + " Moxie (we have " + my_buffedstat($stat[Moxie]) + "), or " + autokol_needInit
+			+ " initiative (we have " + round(numeric_modifier("Initiative")) + "). The task waits behind the gate.", "red");
+		cli_execute("autokol_safety_gate_cancels_this_adventure");
+		return;
+	}
 	autokol_hoverboardTurns(false);		// count this adventure if it's worn
 	set_property("_autokol_preAdvMs", ours + "|" + (now_to_int() - before));
 }
