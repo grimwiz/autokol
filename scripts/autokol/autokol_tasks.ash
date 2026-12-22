@@ -222,18 +222,32 @@ boolean autokol_dangerHeld(string task)
 		&& numeric_modifier("Initiative") < h[9].to_int();
 }
 
+// A safety gate's figure as maximizer terms, for the re-dressing before a fight (autokol_pre_adv.ash) and a hold's need.
+// Max HP asks for some Muscle as well, for every class: a point of Muscle is a point of max HP or more (autokol_itemHp)
+// and makes the free melee attack hit harder (user, 2026-12-22: "even a caster can use a free melee attack to save
+// spending mp, so hp is worse than mus"; autogrim, a Pastamancer, attacked 54 times that day to 117 Saucestorms).
+string autokol_gateTerms(string kw, int need)
+{
+	return "10 " + kw + " " + need + "max" + (kw == "hp" ? ",1 mus" : "");
+}
+
 // When powerlevelling is next (user, 2026-12-22: "when a powerlevelling becomes due, that may be a time to make a pull or
 // mall purchase"): a held task's gate becomes a need (autokol_addNeed), the gate with the smallest share left to reach
 // (the gates are "or"s: one is enough). The need's terms go in the maximizer statement, so the upgrade check plans gear
 // for it, and it gets one pull chance, which the gear pull spends on what helps the need most (autokol_gearPull). Gear
 // that reaches the need releases the hold (autokol_dangerHeld). One hold a time, and once for the same terms; true when a
 // need was added, so the next loop's upgrade check acts on it before any powerlevelling.
+// The steel liver's task doesn't wait for powerlevelling (approved 2026-12-22): its hold becomes a need as soon as the
+// task gate reads it (autokol_processTasks). autogrim's Dark Neck was held from turn 151 to 246 that day at about 23 max
+// HP of the 38 it wanted, with other quests to do all the while and 14 pulls left at turn 182.
+// only: the one task to look at, or "" for every held task; when: why now, for the log.
 void autokol_addNeed(location loc, string task, string terms, string why);
-boolean autokol_holdNeeds()
+boolean autokol_holdNeeds(string only, string when)
 {
 	string[string] needs = autokol_lifeMap("autokol_zoneNeedTerms");
 	foreach task, hold in autokol_lifeMap("autokol_dangerHolds")
 	{
+		if(only != "" && task != only) continue;
 		if(hold == "" || !autokol_dangerHeld(task)) continue;
 		string[int] h = split_string(hold, ";");
 		string[int] kw = {0: "hp", 1: "moxie", 2: "initiative"};
@@ -254,11 +268,11 @@ boolean autokol_holdNeeds()
 			}
 		}
 		if(pick == "") continue;
-		string terms = "10" + pick + " " + pickNeed + "max";
+		string terms = autokol_gateTerms(pick, pickNeed);
 		string zone = h[0];
 		if((needs contains zone) && !needs[zone].starts_with(task + "@")) continue;		// a kit or stuck need of its own
-		if(needs[zone] == task + "@" + terms) continue;		// asked for already
-		autokol_addNeed(zone.to_location(), task, terms, task + " waits behind " + zone + "'s " + h[10] + ", and powerlevelling is next");
+		if(needs[zone] == task + "@" + terms.replace_string(",", ";")) continue;		// asked for already
+		autokol_addNeed(zone.to_location(), task, terms, task + " waits behind " + zone + "'s " + h[10] + ", and " + when);
 		return true;
 	}
 	return false;
@@ -418,8 +432,8 @@ float autokol_modValue(item it, string mod)
 	return v;
 }
 
-// The max HP an item moves, on a base max HP: its own max HP and max HP percent, and the max HP that its Muscle percent
-// and all-stats percent move (max HP comes from Muscle: about 1.5 a point for Seal Clubbers and Turtle Tamers, 1 for
+// The max HP an item moves, on a base max HP: its own max HP and max HP percent, and the max HP that its Muscle, Muscle
+// percent and all-stats percent move (max HP comes from Muscle: about 1.5 a point for Seal Clubbers and Turtle Tamers, 1 for
 // the rest). The red shirt (+20 ML, -50% to all stats; grimwiz holds 65 in Hagnk's) halves Muscle, so it moves max
 // HP about as much as the scrubs, the other way (user, 2026-11-23: "red shirt limits stats to 50%, big ml bonus ... can
 // get worn when needing ml").
@@ -429,7 +443,7 @@ float autokol_itemHp(item it, float base)
 	float perMuscle = ($classes[Seal Clubber, Turtle Tamer] contains my_class()) ? 1.5 : 1.0;
 	float statPct = autokol_modValue(it, "Muscle Percent") + autokol_modValue(it, "All Attributes Percent");
 	return autokol_modValue(it, "Maximum HP") + autokol_modValue(it, "Maximum HP Percent") * base / 100.0
-		+ statPct * my_basestat($stat[Muscle]) * perMuscle / 100.0;
+		+ (autokol_modValue(it, "Muscle") + statPct * my_basestat($stat[Muscle]) / 100.0) * perMuscle;
 }
 
 // The HP farm's gear never has less max HP than the adventuring gear (user, 2026-12-12: "the hp farm gear must not reduce
@@ -2316,7 +2330,7 @@ boolean autokol_fallbackTask(boolean viaAutoscend)
 			return autokol_fallbackAdventure(zone);
 		}
 	}
-	if(autokol_holdNeeds())		// a held task's gate as a need: a pull or purchase before powerlevelling
+	if(autokol_holdNeeds("", "powerlevelling is next"))		// a held task's gate as a need: a pull or purchase before powerlevelling
 	{
 		return true;
 	}
@@ -4829,6 +4843,8 @@ boolean autokol_processTasks()
 		}
 		if(!autokol_taskAllowed(task_function))
 		{
+			// the steel liver held for danger: its pull or purchase now, at the next loop's upgrade check
+			if(task_function == "LX_steelOrgan" && !tower && autokol_holdNeeds(task_function, "the steel liver is worth a pull now")) return true;
 			continue;
 		}
 		if(task_function == "L13_towerNSNagamar")		// the getter before autoscend's pulls (autokol_upgrade.ash)

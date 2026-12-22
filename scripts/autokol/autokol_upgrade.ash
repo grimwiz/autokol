@@ -504,11 +504,14 @@ float[string] statementWeights(string stmt)
 // Our own totals of the capped modifiers, read once a check (autokol_spanReset clears them, as what we wear changes).
 float[string] autokol_totalCol;
 
-// What an item gives of a modifier, with a stat's percent bonus as points of the base stat and armour's power as its
-// damage absorption.
+// What an item gives of a modifier, with a stat's percent bonus as points of the base stat, armour's power as its
+// damage absorption, and Muscle as max HP (autokol_itemHp), as the maximizer's hp counts it: +Muscle gear raises max HP
+// and melee damage at once (user, 2026-12-22: "a more balanced approach is +mus, then damage goes up with
+// hp"). Without it, Muscle gear was worth nothing to a zone that wanted max HP.
 float gearValue(item it, string mod)
 {
 	if(it == $item[none]) return 0;
+	if(mod == "Maximum HP") return autokol_itemHp(it, my_maxhp());
 	float v = autokol_modValue(it, mod);
 	if(mod == "Muscle") v += autokol_modValue(it, "Muscle Percent") * my_basestat($stat[Muscle]) / 100.0;
 	if(mod == "Mysticality") v += autokol_modValue(it, "Mysticality Percent") * my_basestat($stat[Mysticality]) / 100.0;

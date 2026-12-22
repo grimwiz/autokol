@@ -81,7 +81,7 @@ void main()
 		initBest = round(numeric_modifier("Initiative"));
 		foreach term in $strings[hp, Moxie, initiative]
 		{
-			autokol_maximize(stmt + ", 10 " + term + " " + need[term] + "max", false);
+			autokol_maximize(stmt + "," + autokol_gateTerms(term, need[term]), false);
 			hpBest = max(hpBest, my_maxhp());
 			moxBest = max(moxBest, my_buffedstat($stat[Moxie]));
 			initBest = max(initBest, round(numeric_modifier("Initiative")));
