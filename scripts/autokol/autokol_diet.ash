@@ -708,5 +708,5 @@ void autokol_bedtime()
 		}
 	}
 	autokol_dietInfo("Wearing gear for extra adventures at rollover.");
-	maximize("Adventures, -tie", false);
+	autokol_maximize("Adventures, -tie", false);
 }

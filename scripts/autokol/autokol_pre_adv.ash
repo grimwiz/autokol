@@ -46,6 +46,7 @@ void main()
 		autokol_healToThreshold();
 	}
 	autokol_hoverboardTurns(true);		// kept off once it has done its day's adventures
+	autokol_stripExcluded(get_property("auto_maximize_current"));	// -equip pieces off, so autoscend fills their slots
 	int ours = now_to_int() - started;
 	int before = now_to_int();
 	cli_execute("call scripts/autoscend/auto_pre_adv.ash");

@@ -100,6 +100,9 @@ int autokol_statNeededFor(location loc);
 void autokol_raiseStatFloor(location loc, string why, int seen);
 void autokol_setStatFloor(location loc, int floor, string why, string how);
 int autokol_gateStatNow();
+int autokol_gateStatNow(stat s);
+stat autokol_gateShort(location loc);
+int autokol_gateNeed(location loc, stat s);
 
 // The most a bump may raise a zone's floor to: 5 over what the zone wanted before (autokol_raiseStatFloor has the
 // history), uncapped where KoL gives the zone no recommendation (recommended_stat 0, as for the Haert of the Cyrpt).
@@ -168,10 +171,29 @@ boolean autokol_skipTask(string task, string key, string why)
 	return false;
 }
 
+// The danger check every script shares (autokol_zoneSafe: the zone's worst monster's hits, as they land against our
+// Moxie, over the rounds it gets before we kill it, against 90% of max HP, as autosea, autohobo and autodread use it),
+// now in autokol's own task loop too (user, 2026-12-21: "the 'if you cant do that accurately' has changed state"): the
+// 2026-11-24 rule left zones to the loss gate until damage could be modelled per weapon and across the hit/miss cliff,
+// which the fight model has done since 2026-12-10 (autokol 2fca6a4), with who moves first since 2026-12-21. The loss
+// gate raises the main stat, which can't fix this: on 2026-12-21 autogrim, a Pastamancer at 10 Muscle and 11-12 max HP,
+// died to one hit six times in 20 turns of the Nemesis task (Fun House, Unquiet Garves) while its Mysticality passed
+// each raised floor. Bosses are left to the boss gate.
 boolean autokol_taskAllowed(string task)
 {
 	if(autokol_inTower()) return true;
 	location loc = autokol_taskZone(task);
+	if(loc != $location[none] && !autokol_zoneSafe("autokol", loc, $monster[none], 4, 0.9, true, true, "More max HP opens it."))
+	{
+		string gated = get_property("_autokol_gatePullTasks");		// once a task a day, as the stat gate
+		if(!contains_text("," + gated + ",", "," + task + ","))
+		{
+			set_property("_autokol_gatePullTasks", gated + (gated == "" ? "" : ",") + task);
+			autokol_pullChance(task + " held back by " + loc + "'s " + autokol_dangerMonster, "hp");
+		}
+		return autokol_skipTask(task, "danger" + my_maxhp(), loc + ", where a " + autokol_dangerMonster + " does about "
+			+ autokol_dangerHit + " a round for " + to_string(autokol_dangerRounds, "%.1f") + " rounds against our " + my_maxhp() + " max HP.");
+	}
 	if(loc != $location[none] && !autokol_canHurtGhosts(loc))
 	{
 		return autokol_skipTask(task, "ghosts" + my_turncount(), loc + ", whose ghosts autoscend won't face"
@@ -185,8 +207,10 @@ boolean autokol_taskAllowed(string task)
 			set_property("_autokol_gatePullTasks", gated + (gated == "" ? "" : ",") + task);
 			autokol_pullChance(task + " held back by " + loc + "'s stat gate");
 		}
-		return autokol_skipTask(task, "stat" + autokol_gateStatNow() + "/" + autokol_statNeededFor(loc), loc + ", which wants "
-			+ autokol_statNeededFor(loc) + " " + my_primestat() + " and we have " + autokol_gateStatNow() + " without buffs.");
+		stat short = autokol_gateShort(loc);
+		return autokol_skipTask(task, "stat" + short + autokol_gateStatNow(short) + "/" + autokol_gateNeed(loc, short), loc
+			+ ", which wants " + autokol_gateNeed(loc, short) + " " + short + (short == my_primestat() ? "" : " (a third of its "
+			+ autokol_statNeededFor(loc) + " " + my_primestat() + ")") + " and we have " + autokol_gateStatNow(short) + " without buffs.");
 	}
 	return true;
 }
@@ -574,9 +598,38 @@ int autokol_buffStat(stat s)
 	return round(sum);
 }
 
+int autokol_gateStatNow(stat s)
+{
+	return my_buffedstat(s) - autokol_buffStat(s);
+}
+
 int autokol_gateStatNow()
 {
-	return my_buffedstat(my_primestat()) - autokol_buffStat(my_primestat());
+	return autokol_gateStatNow(my_primestat());
+}
+
+// The off-stat gates (user, 2026-12-21: "create extra gates, where 1/3 of the mainstat is a gate for each of the
+// offstats, e.g. a 45 gate on mys infers 15 point gates on mox and mus"): a zone that wants N of the main stat wants a
+// third of N (rounded up) of each other stat too, read the same way (gear in, buffs out). The main stat alone let gear
+// stack it: on 2026-12-21 autogrim, a Pastamancer, passed the Fun House's 49-50 Mysticality (22 base + 25 from a beetle
+// antenna at level 5) at 11 Muscle, 11 Moxie and 14 max HP, and the Clownlord Beelzebozo killed it in one hit 3 times.
+// The first stat short of its gate, or $stat[none].
+stat autokol_gateShort(location loc)
+{
+	int need = autokol_statNeededFor(loc);
+	if(need <= 0) return $stat[none];
+	if(autokol_gateStatNow() < need) return my_primestat();
+	foreach s in $stats[Muscle, Mysticality, Moxie]
+	{
+		if(s != my_primestat() && autokol_gateStatNow(s) < ceil(need / 3.0)) return s;
+	}
+	return $stat[none];
+}
+
+int autokol_gateNeed(location loc, stat s)
+{
+	int need = autokol_statNeededFor(loc);
+	return s == my_primestat() ? need : ceil(need / 3.0);
 }
 
 // The gate reads our stat in whatever gear the last turn left on, so the floor is set above that too: the stat the gate
@@ -638,7 +691,7 @@ int autokol_statNeededFor(location loc)
 
 boolean autokol_statsTooLowFor(location loc)
 {
-	return autokol_statNeededFor(loc) > 0 && autokol_gateStatNow() < autokol_statNeededFor(loc);
+	return autokol_gateShort(loc) != $stat[none];
 }
 
 // Whether the task just run tried to adventure and KoL turned it away: autokol's pre-adventure script ran for this turn
@@ -3049,7 +3102,7 @@ boolean autokol_wearFor(string who, location loc, monster mon, string hints)
 	{
 		autokol_attackMode = autokol_gearChosenMode[key];
 		if(autokol_gearChosen[key] == "") return true;	// the outfit that was on was kept (below)
-		return maximize(autokol_gearChosen[key], false);
+		return autokol_maximize(autokol_gearChosen[key], false);
 	}
 	string low = hints.to_lower_case();
 	string[int] modes;
@@ -3091,7 +3144,7 @@ boolean autokol_wearFor(string who, location loc, monster mon, string hints)
 	string last = "";
 	foreach i, md in modes
 	{
-		if(!maximize(stmts[md], false)) continue;
+		if(!autokol_maximize(stmts[md], false)) continue;
 		last = md;
 		float v = autokol_gearValueNow(loc, mon, hints, md);
 		autokol_gearStatement(loc, mon, hints, md);		// sets autokol_gearWin for this mode
@@ -3107,7 +3160,7 @@ boolean autokol_wearFor(string who, location loc, monster mon, string hints)
 		}
 	}
 	if(best == "") return false;
-	if(bestMode != last && !maximize(best, false)) return false;
+	if(bestMode != last && !autokol_maximize(best, false)) return false;
 	// the model checks the result: an outfit worth less than the one that was on is never kept (the weights are slopes;
 	// the model sees the whole outfit, as a red shirt's -50% stats and +20 ML)
 	float needAfter = autokol_needScore(best, hints);

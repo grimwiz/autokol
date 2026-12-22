@@ -654,6 +654,41 @@ int autokol_worstHit(location loc, boolean appearingOnly, boolean skipBosses)
 	return worst;
 }
 
+// The chance a monster kills us with its first move (user, 2026-12-21: "count a first round insta-kill chance", too
+// tough over 10%): it moves first (1 - autokol_jumpChance), lands (autokol_monsterHitChance), and its hit reaches our
+// max HP. The hit is the wiki's formula (wiki_cache Weapon_Damage.md): (its attack over our Moxie, at least 0, + 20 to 25%
+// of its attack - Damage Reduction) x (1 - the Damage Absorption share, (sqrt(DA / 10) - 1) / 10 between 0 and 0.9),
+// the roll triangular (the sum of two). Its middle is KoLmafia's expected_damage (both read 12 for a creepy clown and 9
+// for a lemon-in-the-box on autogrim's gear); elemental resistance isn't taken off. Averages can't see this cliff: on
+// 2026-12-21 a creepy clown's 12 x 0.85 moves read as safe against autogrim's 11-13 max HP, and it died in 1 round, 5
+// times in 20 turns.
+float AUTOKOL_INSTAKILL_LIMIT = 0.10;
+
+// P(U >= x) for U triangular on [a, b] with its mode in the middle
+float autokol_triAbove(float x, float a, float b)
+{
+	if(x <= a) return 1.0;
+	if(x >= b) return 0.0;
+	float c = (a + b) / 2;
+	if(x <= c) return 1.0 - (x - a) * (x - a) / ((b - a) * (c - a));
+	return (b - x) * (b - x) / ((b - a) * (b - c));
+}
+
+float autokol_instaKillChance(monster m)
+{
+	float first = 1.0 - autokol_jumpChance(m);
+	float lands = autokol_monsterHitChance(m);
+	float atk = autokol_monAttack(m);
+	if(first <= 0 || lands <= 0 || atk <= 0) return 0.0;
+	float diff = max(0.0, atk - autokol_stat($stat[Moxie]));
+	float dr = numeric_modifier("Damage Reduction") + autokol_modDelta["Damage Reduction"];
+	float da = numeric_modifier("Damage Absorption") + autokol_modDelta["Damage Absorption"];
+	float absorb = min(0.9, max(0.0, (square_root(max(0.0, da) / 10) - 1) / 10));
+	float hp = my_maxhp() + autokol_modDelta["Maximum HP"];
+	float u = (hp / (1 - absorb) - diff + dr) / atk;		// the share of its attack the roll needs to kill
+	return first * lands * autokol_triAbove(u, 0.20, 0.25);
+}
+
 // whether this much a round, for this many rounds, takes share of maximum HP or more
 boolean autokol_hitsTooHard(int hit, float rounds, float share)
 {
@@ -667,6 +702,7 @@ monster autokol_dangerMonster;
 int autokol_dangerHit;
 
 float autokol_dangerRounds;	// the rounds the danger monster gets to hit us (autokol_monsterRounds)
+float autokol_dangerInsta;	// the zone's chance (by how often each monster appears) of a first-move kill
 
 // Each monster's hit counts for the rounds it gets before we kill it (autokol_monsterRounds), at most rounds.
 boolean autokol_tooDangerous(location loc, monster mon, int rounds, float share, boolean appearingOnly, boolean skipBosses)
@@ -691,6 +727,37 @@ boolean autokol_tooDangerous(location loc, monster mon, int rounds, float share,
 	autokol_dangerMonster = $monster[none];
 	autokol_dangerHit = 0;
 	autokol_dangerRounds = rounds;
+	// a first-move kill over AUTOKOL_INSTAKILL_LIMIT: for one monster its own chance, for a zone weighted by how often each
+	// appears (non-combats count as safe turns)
+	autokol_dangerInsta = 0;
+	monster killer = $monster[none];
+	float killerChance = 0;
+	if(mon != $monster[none])
+	{
+		autokol_dangerInsta = autokol_instaKillChance(mon);
+		killer = mon;
+	}
+	else
+	{
+		float all = 0;
+		foreach m, rate in appearance_rates(loc)
+		{
+			if(rate <= 0 || (skipBosses && m.boss)) continue;
+			all += rate;
+			if(m == $monster[none]) continue;
+			float k = autokol_instaKillChance(m);
+			autokol_dangerInsta += rate * k;
+			if(k > killerChance) { killer = m; killerChance = k; }
+		}
+		autokol_dangerInsta = all > 0 ? autokol_dangerInsta / all : 0.0;
+	}
+	if(autokol_dangerInsta > AUTOKOL_INSTAKILL_LIMIT)
+	{
+		autokol_dangerMonster = killer;
+		autokol_dangerHit = round(expected_damage(killer));
+		autokol_dangerRounds = 1 - autokol_jumpChance(killer);
+		return true;
+	}
 	foreach i, m in mons
 	{
 		if(mon == $monster[none] && skipBosses && m.boss) continue;
@@ -721,6 +788,14 @@ boolean autokol_zoneSafe(string script, location loc, monster mon, int rounds, f
 	{
 		autokol_dangerSaid[script + "|" + loc] = true;
 		monster m = autokol_dangerMonster;
+		if(autokol_dangerInsta > AUTOKOL_INSTAKILL_LIMIT)
+		{
+			autokol_warn(script, "Skipping " + loc + ": a turn there kills us before we act " + round(100 * autokol_dangerInsta)
+				+ "% of the time (over " + round(100 * AUTOKOL_INSTAKILL_LIMIT) + "%), mostly the " + m + " (hits of about "
+				+ autokol_dangerHit + ", landing " + round(100 * autokol_monsterHitChance(m)) + "% against your Moxie, moving first "
+				+ round(100 * autokol_dangerRounds) + "% of the time) against your " + my_maxhp() + " HP." + (advice == "" ? "" : " " + advice));
+			return false;
+		}
 		autokol_warn(script, "Skipping " + loc + ": " + m + " does about " + autokol_dangerHit + " a round on average (hits of about "
 			+ expected_damage(m) + ", landing " + round(100 * autokol_monsterHitChance(m)) + "% of the time against your Moxie) for "
 			+ to_string(autokol_dangerRounds, "%.1f") + " rounds, and you have " + my_maxhp() + " HP." + (advice == "" ? "" : " " + advice));
@@ -1250,6 +1325,34 @@ boolean autokol_wipeSlime(string script)
 	return true;
 }
 
+// ---------------------------------------------------------------- maximizing
+// KoLmafia's maximizer leaves a worn piece on when its statement says "-equip" it: the term only stops it being chosen.
+// It kept biting (user, 2026-12-21: "its a bug that keeps biting so should be a central fix"): VMF's outfit kept the
+// hoverboard (2026-12-15), the sea salt scrubs stayed on through Yog-Urt (2026-12-21), and a spent hoverboard stayed on
+// through autoscend's gear pick, came off after it, and autogrim fought turn 97 one accessory short and died
+// (2026-12-21). So every maximize that dresses us goes through autokol_maximize, which first takes off what the
+// statement's -equip terms name, and the maximizer fills those slots; autokol_pre_adv.ash does the same with
+// autoscend's statement (auto_maximize_current) before autoscend's pre-adventure script dresses us.
+void autokol_stripExcluded(string stmt)
+{
+	matcher m = create_matcher("(?i)(?:^|,)\\s*-equip\\s+([^,]*[^,\\s])", stmt);
+	while(m.find())
+	{
+		item it = m.group(1).to_item();
+		if(it == $item[none]) continue;
+		foreach sl in $slots[hat, back, shirt, weapon, off-hand, pants, acc1, acc2, acc3, familiar]
+		{
+			if(equipped_item(sl) == it) equip(sl, $item[none]);
+		}
+	}
+}
+
+boolean autokol_maximize(string stmt, boolean sim)
+{
+	if(!sim) autokol_stripExcluded(stmt);
+	return maximize(stmt, sim);
+}
+
 // ---------------------------------------------------------------- hoverboard
 
 // The hoverboard explodes when worn for more than 50 adventures in a day (wiki: Hoverboard), leaving Blown-Up Feet for
@@ -1295,11 +1398,10 @@ boolean autokol_hoverboardOff()
 	return off;
 }
 
-// For a script that dresses with maximize(): call with its statement just before. Takes the board off once spent and
-// adds the term that keeps it off, so the maximizer fills the slot.
+// For a script that dresses with autokol_maximize (autokol_wearFor does): adds the term that keeps the board off once
+// spent; autokol_maximize takes it off, so the maximizer fills the slot.
 string autokol_hoverboardGear(string spec)
 {
-	autokol_hoverboardOff();
 	string t = autokol_hoverboardTerm();
 	return t == "" ? spec : (spec == "" ? t : spec + ", " + t);
 }

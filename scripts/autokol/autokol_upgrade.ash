@@ -1795,7 +1795,7 @@ void autokol_noteWishes()
 	set_property("autoSatisfyWithMall", "true");
 	try
 	{
-		maximize(stmt, false);		// the best owned gear on first: the suggestions are gains over it
+		autokol_maximize(stmt, false);		// the best owned gear on first: the suggestions are gains over it
 		int[int] caps = {0: 10000, 1: max(10000, autokol_totalMeat() / 10)};
 		foreach c, cap in caps
 		foreach i, entry in maximize(stmt, cap, 1, 2, "equip")
@@ -2695,10 +2695,15 @@ float autokol_valueMeat()
 // just 40 turns out of almost 200, its value should be reduced appropriately"): the hoverboard comes off after
 // AUTOKOL_HOVERBOARD_TURNS adventures a day (autokol_hoverboardTurns), out of the day's turns (autokol_dayTurns).
 // Such gear also loses the empty-slot bonus (user, 2026-12-20: "for most of the day the slot re-empties").
+// Its value counts 20 of those 40 turns (user, 2026-12-21: "if the hoverboard comes in on a temporary item bonus its
+// not useful all the time, maybe used for items half of its turns so reduce effective turns to 20 when calculating
+// value"): most of its worth is +25% item drop, which only some turns use. It's still worn up to 40 a day.
+int AUTOKOL_HOVERBOARD_VALUE_TURNS = 20;
+
 float autokol_wearShare(item it)
 {
 	if(it != $item[hoverboard]) return 1.0;
-	return min(1.0, AUTOKOL_HOVERBOARD_TURNS / max(1.0, to_float(autokol_dayTurns())));
+	return min(1.0, AUTOKOL_HOVERBOARD_VALUE_TURNS / max(1.0, to_float(autokol_dayTurns())));
 }
 
 // Gear that is gone at rollover (the burning paper hat, the miniature candle, the wet shower radio) costs 10 times as much
@@ -2882,7 +2887,7 @@ boolean autokol_gearPull(boolean spare)
 	float runnerUpGain = -999999.0;
 	try
 	{
-	maximize(stmt, false);		// the best owned gear on first: the suggestions are gains over what's worn
+	autokol_maximize(stmt, false);		// the best owned gear on first: the suggestions are gains over what's worn
 	string mallSetting = get_property("autoSatisfyWithMall");
 	set_property("autoSatisfyWithMall", "false");
 	try
