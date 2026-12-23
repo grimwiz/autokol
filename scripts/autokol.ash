@@ -1172,19 +1172,18 @@ void autokol_ascend()
 	int at = form.index_of("name=gender");
 	matcher g = create_matcher("<option selected value=\"?(\\d)", at < 0 ? "" : form.substring(at, form.index_of("</select>", at)));
 	if(!g.find()) abort("autokol ascend: couldn't read the gender from the reincarnation form; stopping in Valhalla.");
-	// the ascension type: Normal (softcore) is asctype 2; hardcore's value is read from the form's own asctype choices
+	// the ascension type: Normal (softcore) is asctype 2; hardcore's value is read from the form's own asctype dropdown
 	boolean hardcore = get_property("autokol_ascendType").to_lower_case() == "hardcore";
 	string asctype = "2";
 	if(hardcore)
 	{
 		asctype = "";
-		matcher input = create_matcher("(?is)<input[^>]*asctype[^>]*>", form);
-		while(input.find() && asctype == "")
+		// <select id='hc' name=asctype ...><option value=3 >Hardcore</option></select>
+		matcher pick = create_matcher("(?is)<select[^>]*name=[\"']?asctype.*?</select>", form);
+		if(pick.find())
 		{
-			matcher v = create_matcher("value=\"?(\\d+)", input.group(0));
-			int nextInput = form.index_of("<input", input.end());
-			string label = form.substring(input.end(), nextInput < 0 ? min(length(form), input.end() + 300) : nextInput);
-			if(v.find() && label.to_lower_case().contains_text("hardcore")) asctype = v.group(1);
+			matcher v = create_matcher("(?i)<option[^>]*value=[\"']?(\\d+)[^>]*>\\s*Hardcore", pick.group(0));
+			if(v.find()) asctype = v.group(1);
 		}
 		if(asctype == "") abort("autokol ascend: couldn't find Hardcore on the reincarnation form; stopping in Valhalla.");
 	}
