@@ -1038,7 +1038,9 @@ void autokol_playWrapped(int level)
 			// the task autoscend stopped in, for the turn's report (autokol_deathZone): the handlers below clear
 			// _autokol_currentTask, and _autokol_lastTask is set only when a task returns
 			set_property("_autokol_abortedTask", my_turncount() + "|" + get_property("_autokol_currentTask"));
-			if(autokol_noteGaveUpFight() || autokol_noteAbortedTurn() || autokol_noteLostFightAbort() || autokol_noteRestoreFailure() || autokol_noteAmnesia()
+			// the lost fight before the ghost check: autokol_noteAbortedTurn clears the task even when the abort isn't its own,
+			// and the lost fight then had no task (2026-12-23: autogrim's day stopped at the Bonerdagon with 17 turns left)
+			if(autokol_noteGaveUpFight() || autokol_noteLostFightAbort() || autokol_noteAbortedTurn() || autokol_noteRestoreFailure() || autokol_noteAmnesia()
 				|| autokol_noteGaveUpFreeFight() || autokol_noteQuestTurnCap() || autokol_noteRefusedAbort())
 			{
 				set_property("_autokol_restart", true);		// an abort autokol works around: run again

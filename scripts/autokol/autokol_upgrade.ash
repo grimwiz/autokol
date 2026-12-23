@@ -1632,12 +1632,19 @@ boolean autokol_get(item it, int n, int budget, string what)
 boolean[item] AUTOKOL_STAT_POTIONS = $items[M-242, snake, sparkler, runproof mascara, Pork Elf toothpaste, votive of confidence];
 int AUTOKOL_STAT_BUFF_TURN_CAP = 15;
 
+// The fireworks only go off on Dependence Day (KoLmafia: "usable quantity of M-242 is limited to 0 by not Dependence Day");
+// one of each had been bought for nothing by 2026-12-23.
+boolean autokol_usableToday(item it)
+{
+	return !($items[M-242, snake, sparkler] contains it) || holiday().contains_text("Dependence Day");
+}
+
 void autokol_statBuffs(string who)
 {
 	foreach it in AUTOKOL_STAT_POTIONS
 	{
 		effect e = effect_modifier(it, "Effect");
-		if(e == $effect[none] || have_effect(e) > 0 || !is_unrestricted(it)) continue;
+		if(e == $effect[none] || have_effect(e) > 0 || !is_unrestricted(it) || !autokol_usableToday(it)) continue;
 		if(item_amount(it) == 0)
 		{
 			int turns = numeric_modifier(it, "Effect Duration").to_int();
@@ -1658,6 +1665,142 @@ boolean autokol_zoneSafeBuffed(string script, location loc, monster mon, int rou
 {
 	if(autokol_tooDangerous(loc, mon, rounds, share, appearingOnly, skipBosses)) autokol_statBuffs(script);
 	return autokol_zoneSafe(script, loc, mon, rounds, share, appearingOnly, skipBosses, advice);
+}
+
+// ---------------------------------------------------------------- potions as the dial for danger
+// User, 2026-12-23: "potions need to be decided before the fight, they are cheap enough that having cheap potions running
+// ahead of time is sensible if the model says the outcome has danger, this makes the level of buffing the dial to turn for
+// danger". Before a fight, while the model expects it to take over AUTOKOL_DANGER_TARGET of our max HP
+// (autokol_dangerShare), the potion that takes off the most danger for its Meat a turn goes on, and it's worked out
+// again, until the danger is under the target or nothing cheap helps. Every potion the dial has running counts against
+// turnCap Meat a turn, held ones at their mall price too. In Ronin only held potions; never a pull, a farm, a craft that takes turns, an
+// organ, or more than a twentieth of our Meat at once.
+float AUTOKOL_DANGER_TARGET = 0.5;	// a first figure: grimwiz's Colosseum rounds on 2026-12-23 were won at 56% and lost at 98%
+int AUTOKOL_DIAL_TURN_CAP = 90;		// what the six stat potions could cost together
+
+record autokol_potion
+{
+	item it;
+	effect e;
+	int turns;
+	float perTurn;
+};
+
+// what an effect would change, into autokol_modDelta (sharing autokol_itemHp's max HP from Muscle)
+void autokol_tryEffect(effect e)
+{
+	clear(autokol_modDelta);
+	float allPct = numeric_modifier(e, "All Attributes Percent");
+	float allFlat = numeric_modifier(e, "All Attributes");
+	foreach s in $stats[Muscle, Mysticality, Moxie]
+	{
+		float pct = numeric_modifier(e, s + " Percent");
+		float flat = numeric_modifier(e, s.to_string());
+		autokol_modDelta[s.to_string()] = (pct == 0 ? allPct : pct) * my_basestat(s) / 100.0 + (flat == 0 ? allFlat : flat);
+	}
+	float perMuscle = ($classes[Seal Clubber, Turtle Tamer] contains my_class()) ? 1.5 : 1.0;
+	autokol_modDelta["Maximum HP"] = numeric_modifier(e, "Maximum HP") + numeric_modifier(e, "Maximum HP Percent") * my_basestat($stat[Muscle]) * perMuscle / 100.0
+		+ autokol_modDelta["Muscle"] * perMuscle;
+	foreach mod in $strings[Damage Reduction, Damage Absorption, Initiative, Monster Level, Critical Hit Percent, Weapon Damage,
+		Weapon Damage Percent, Ranged Damage, Spell Damage, Spell Damage Percent, hot Spell Damage, cold Spell Damage,
+		spooky Spell Damage, stench Spell Damage, sleaze Spell Damage]
+	{
+		autokol_modDelta[mod] = numeric_modifier(e, mod);
+	}
+}
+
+// The potions in reach, the cheapest a turn for each effect not running: held ones, and the mall's once we can buy. Not
+// one whose effect changes the combat rate, lowers a drop, or does damage by itself (it would spoil a planned fight).
+autokol_potion[effect] autokol_dialPotions(float maxPerTurn)
+{
+	autokol_potion[effect] out;
+	boolean mall = can_interact();
+	foreach it in $items[]
+	{
+		if(item_type(it) != "potion" || !it.tradeable || it.quest || (item_amount(it) == 0 && !mall) || !is_unrestricted(it) || !autokol_usableToday(it)) continue;
+		effect e = effect_modifier(it, "Effect");
+		if(e == $effect[none] || have_effect(e) > 0) continue;
+		int turns = numeric_modifier(it, "Effect Duration").to_int();
+		int price = npc_price(it) > 0 ? npc_price(it) : historical_price(it);
+		if(turns <= 0 || price <= 0 || price > my_meat() / 20) continue;
+		float perTurn = price.to_float() / min(turns, max(1, my_adventures()));
+		if(perTurn > maxPerTurn || ((out contains e) && out[e].perTurn <= perTurn)) continue;
+		if(item_amount(it) > 0 && item_amount(it) <= autokol_sideQuestNeed(it)) continue;		// a quest wants the ones we hold
+		if(numeric_modifier(e, "Combat Rate") != 0 || numeric_modifier(e, "Item Drop") < 0 || numeric_modifier(e, "Meat Drop") < 0
+			|| numeric_modifier(e, "Damage Aura") != 0 || numeric_modifier(e, "Sporadic Damage Aura") != 0
+			|| numeric_modifier(e, "Thorns") != 0 || numeric_modifier(e, "Sporadic Thorns") != 0) continue;
+		out[e] = new autokol_potion(it, e, turns, perTurn);
+	}
+	return out;
+}
+
+// what the dial's potions still running cost a turn (_autokol_dialRunning: "<effect id>:<Meat a turn>,...")
+float autokol_dialRunning()
+{
+	float total = 0;
+	foreach i, part in split_string(get_property("_autokol_dialRunning"), ",")
+	{
+		string[int] f = split_string(part, ":");
+		if(count(f) == 2 && have_effect(f[0].to_int().to_effect()) > 0) total += f[1].to_float();
+	}
+	return total;
+}
+
+void autokol_dialNote(effect e, float perTurn)
+{
+	string list = e.to_int() + ":" + to_string(perTurn, "%.1f");
+	foreach i, part in split_string(get_property("_autokol_dialRunning"), ",")
+	{
+		string[int] f = split_string(part, ":");
+		if(count(f) == 2 && f[0].to_int() != e.to_int() && have_effect(f[0].to_int().to_effect()) > 0) list += "," + part;
+	}
+	set_property("_autokol_dialRunning", list);
+}
+
+// Turns the dial for one fight in loc (named: the monster known to come next, or none); true if a potion was used.
+boolean autokol_dangerDial(string who, location loc, monster named, int turnCap)
+{
+	float danger = autokol_dangerShare(loc, named);
+	if(danger <= AUTOKOL_DANGER_TARGET) return false;
+	float room = turnCap - autokol_dialRunning();
+	if(room <= 0) return false;
+	autokol_potion[effect] offers = autokol_dialPotions(room);
+	boolean used = false;
+	while(danger > AUTOKOL_DANGER_TARGET && count(offers) > 0)
+	{
+		monster m = autokol_riskMonster;
+		effect best = $effect[none];
+		float bestScore = 0;
+		foreach e, p in offers
+		{
+			if(p.perTurn > room) continue;
+			autokol_tryEffect(e);
+			float gain = danger - autokol_dangerOf(m);
+			if(gain >= 0.02 && gain / p.perTurn > bestScore)
+			{
+				bestScore = gain / p.perTurn;
+				best = e;
+			}
+		}
+		clear(autokol_modDelta);
+		if(best == $effect[none]) break;
+		autokol_potion p = offers[best];
+		remove offers[best];
+		if(item_amount(p.it) == 0)
+		{
+			autokol_route r = autokol_planGet(p.it, 1, ceil(min(room * p.turns, my_meat() / 20.0)));
+			if(!r.ok || !r.now || r.how == "farm" || r.pulls > 0 || r.turns > 0 || !autokol_doGet(p.it, 1, r)) continue;
+		}
+		if(!use(1, p.it) || have_effect(best) == 0) continue;
+		used = true;
+		room -= p.perTurn;
+		autokol_dialNote(best, p.perTurn);
+		float after = autokol_dangerShare(loc, named);
+		print(who + ": " + loc + " could take " + round(100 * danger) + "% of our max HP (" + m + "), so used " + p.it + " (" + best + ", about "
+			+ round(p.perTurn) + " Meat a turn): now " + round(100 * after) + "%.", "blue");
+		danger = after;
+	}
+	return used;
 }
 
 // The Blood-Faced Volleyball, the familiar that does no damage which nemesis.ash wants for the Seal Clubber's Mother

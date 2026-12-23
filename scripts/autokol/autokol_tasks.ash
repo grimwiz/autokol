@@ -193,7 +193,8 @@ void autokol_holdForDanger(string task, location loc, int hpBest, int moxBest, i
 // would have stayed held at 26 Moxie and 34 max HP, where the Hellion's biggest hit was under max HP (5 Hellions, no
 // damage taken). So each time the pre-adventure check measures a zone, every hold's zone is measured too, as we are now,
 // and the holds it passes go (cleared ones as well). A hold lifted on gear worn for another zone only means the
-// pre-adventure check decides again when the task goes there.
+// pre-adventure check decides again when the task goes there. The monster that caused the hold is measured by name, or a
+// boss's hold would go at once in a zone that has other monsters.
 void autokol_sweepHolds()
 {
 	string[string] holds = autokol_lifeMap("autokol_dangerHolds");
@@ -202,7 +203,7 @@ void autokol_sweepHolds()
 	{
 		string[int] h = split_string(hold, ";");
 		location zone = h[0].to_location();
-		if(hold != "" && zone != $location[none] && !autokol_zoneSurvivable(zone)) continue;
+		if(hold != "" && zone != $location[none] && !autokol_zoneSurvivable(zone, count(h) > 10 ? h[10].to_monster() : $monster[none])) continue;
 		gone[task] = true;
 		if(hold != "") print("autokol: " + task + "'s hold at " + zone + " is superseded: the zone passes the gates now.", "blue");
 	}
@@ -219,7 +220,7 @@ boolean autokol_dangerHeld(string task)
 		&& my_basestat($stat[Muscle]) - h[2].to_int() < h[7].to_int() - h[4].to_int()
 		&& my_basestat($stat[Moxie]) - h[3].to_int() < h[8].to_int() - h[5].to_int()
 		&& my_maxhp() < h[7].to_int() && my_buffedstat($stat[Moxie]) < h[8].to_int()
-		&& numeric_modifier("Initiative") < h[9].to_int();
+		&& (h[9].to_int() <= 0 || numeric_modifier("Initiative") < h[9].to_int());		// 0: initiative alone won't do
 }
 
 // A safety gate's figure as maximizer terms, for the re-dressing before a fight (autokol_pre_adv.ash) and a hold's need.
@@ -289,8 +290,8 @@ boolean autokol_taskAllowed(string task)
 		if(autokol_dangerHeld(task))
 		{
 			return autokol_skipTask(task, "danger" + hold, h[0] + ", where a " + h[10] + " can kill us in one hit: it wants "
-				+ h[7] + " max HP (the best gear there gave " + h[4] + "), or " + h[8] + " Moxie (" + h[5] + "), or " + h[9]
-				+ " initiative (" + h[6] + ").");
+				+ h[7] + " max HP (the best gear there gave " + h[4] + "), or " + h[8] + " Moxie (" + h[5] + ")"
+				+ (h[9].to_int() <= 0 ? "" : ", or " + h[9] + " initiative (" + h[6] + ")") + ".");
 		}
 		autokol_setRec("autokol_dangerHolds", task, "");		// a gate can be met: the pre-adventure check decides again
 	}
@@ -2564,7 +2565,7 @@ boolean autokol_hitsCostNothing(location loc, monster mob)
 // about 900, and it lost its first Marinara Trench fight.
 //
 // A turn's value V in Meat, from the fight model on the gear and stats now (autokol_modDelta tries changes):
-//   V = chance to win x gain - recovery - chance to lose x (the turn's value and a full heal)
+//   V = chance to win x gain - recovery - chance to lose x (the turn's value and curing Beaten Up)
 // recovery being the HP its hits take at the cheapest heal (autokol_meatPerHp) and our spell's MP at the cheapest MP
 // (autokol_meatPerMp). A maximizer weight is what a point of a modifier adds to V, in Meat a turn:
 //  - survival (Moxie, max HP, DR, initiative): the change in V for a few more points;
@@ -2805,9 +2806,22 @@ record autokol_gearCtx
 	float hpPrice;
 	float mpPrice;
 	float turnValue;
+	float lossCost;		// what a lost fight costs besides its gain and the HP its hits took (autokol_lossCost)
 	float gain;
 	string mode;
 };
+
+// What losing a fight costs besides the gain it didn't bring and the HP its hits took, which autokol_fightValue charges at
+// the flat price of an HP however the fight ends: the turn, and getting rid of Beaten Up, by Tongue of the Walrus's MP
+// when we know it, else by a turn's rest. Never by our max HP (user, 2026-12-23: "the max hp charging for a full heal is
+// complete madness, cost per hp is pretty much flat"): that charged the HP twice, and more of it the more HP we had, so
+// max HP came out with a negative weight.
+float autokol_lossCost(float turnValue, float mpPrice)
+{
+	skill sk = $skill[Tongue of the Walrus];
+	if(auto_have_skill(sk) && mp_cost(sk) <= my_maxmp()) return turnValue + mp_cost(sk) * mpPrice;
+	return 2 * turnValue;
+}
 
 // one fight's V. autokol_dmgOverride, when 0 or more, is our damage a round instead of the model's.
 // The stun cast when a weapon fight takes more than a round (as SimpleSmack did: "stun if you got 'em"; autokol_fightAction now), with
@@ -2865,11 +2879,19 @@ string autokol_fightAction(int round, monster mob)
 	boolean hitter = autokol_canHitUs(mob);
 	int left = max(1, 30 - round);
 	int best = 0;
+	// the HP figure has run out and it still stands: the most damage for the round's cost, as autokol_pickSpellWith does
+	boolean ranOut = hp <= 0;
+	float mpPrice = ranOut ? max(1.0, autokol_meatPerMpBought()) : 0.0;
+	float hits = ranOut ? max(1.0, autokol_roundHpCost(mob)) : 0.0;
 	foreach i, a in acts
 	{
 		autokol_act b = acts[best];
 		boolean better;
-		if(hitter)
+		if(ranOut)
+		{
+			better = a.dmg / (a.mp * mpPrice + hits) > b.dmg / (b.mp * mpPrice + hits);
+		}
+		else if(hitter)
 		{
 			boolean ak = a.dmg >= hp;
 			boolean bk = b.dmg >= hp;
@@ -2961,7 +2983,7 @@ float autokol_fightValue(monster m, autokol_gearCtx c)
 	float mpRegen = (autokol_mod("MP Regen Min") + autokol_mod("MP Regen Max")) / 2;
 	return (1 - lose) * c.gain - acts * p * hit * c.hpPrice - max(0.0, mpUsed - mpRegen) * c.mpPrice
 		- max(0.0, rounds - 1) * 0.01 * c.turnValue
-		- lose * (c.turnValue + hp * c.hpPrice);
+		- lose * c.lossCost;
 }
 
 float autokol_zoneFightValue(float[monster] mobs, autokol_gearCtx c)
@@ -3088,7 +3110,34 @@ float autokol_rangeSlope(float[monster] mobs, autokol_gearCtx c, string key)
 		down = (base - autokol_zoneFightValue(mobs, c)) / (now - lo);
 	}
 	remove autokol_modDelta[mod];
+	// Only Monster Level can cost us by going up. More of anything else read as worth less than nothing when, out of a
+	// monster's reach, the model switches to its MP-saving spell and counts the extra rounds: on 2026-12-23 that gave
+	// Moxie -0.015 a point, so the maximizer wore a Drip harness and a Time Bandit Badge of Courage, which cap stats.
+	if(key != "ml") return max(0.0, max(up, down));
 	return autokol_absf(down) > autokol_absf(up) ? down : up;
+}
+
+// Gear we have that caps a stat below our own (KoLmafia's "Muscle Limit" and the like), left out of every outfit unless
+// the caller asks for the piece by name: it belongs to special places (the Drip harness to The Drip, the G. E. M. to
+// FantasyRealm), and no term of a statement shows what it costs. As "-equip" rules.
+boolean autokol_capsStats(item it, string hints)
+{
+	foreach st in $stats[Muscle, Mysticality, Moxie]
+	{
+		float lim = numeric_modifier(it, st + " Limit");
+		if(lim > 0 && lim < my_basestat(st)) return !hints.to_lower_case().contains_text("+equip " + it.to_string().to_lower_case());
+	}
+	return false;
+}
+string autokol_statCapRules(string hints)
+{
+	string out = "";
+	foreach it in $items[]
+	{
+		if(to_slot(it) == $slot[none] || available_amount(it) == 0 || !autokol_capsStats(it, hints)) continue;
+		out += (out == "" ? "" : ", ") + "-equip " + it;
+	}
+	return out;
 }
 
 autokol_gearCtx autokol_gearContext(autokol_hint[int] hs, string mode)
@@ -3099,6 +3148,7 @@ autokol_gearCtx autokol_gearContext(autokol_hint[int] hs, string mode)
 	c.hpPrice = max(0.0, autokol_meatPerHp());
 	c.mpPrice = max(0.0, autokol_meatPerMp());
 	c.turnValue = autokol_turnValue(my_meat());
+	c.lossCost = autokol_lossCost(c.turnValue, c.mpPrice);
 	float gain = 0;
 	if(!defensive)
 	{
@@ -3251,6 +3301,8 @@ string autokol_gearStatement(location loc, monster mon, string hints, string mod
 	}
 	string out = "";
 	foreach i, h in hs if(h.kind == "rule") out += (out == "" ? "" : ", ") + h.raw;
+	string caps = autokol_statCapRules(hints);
+	if(caps != "") out += (out == "" ? "" : ", ") + caps;
 	foreach k, v in w
 	{
 		if(autokol_absf(v) < 0.001) continue;
@@ -3272,6 +3324,10 @@ float autokol_gearValueNow(location loc, monster mon, string hints, string mode)
 // Whether the gear on now meets the hints' rules (+outfit, +equip, -equip, sea), so it could be kept instead.
 boolean autokol_rulesMet(string hints)
 {
+	foreach sl in $slots[hat, weapon, off-hand, back, shirt, pants, acc1, acc2, acc3]
+	{
+		if(autokol_capsStats(equipped_item(sl), hints)) return false;		// never kept (autokol_statCapRules)
+	}
 	foreach i, h in autokol_parseHints(hints)
 	{
 		if(h.kind != "rule") continue;

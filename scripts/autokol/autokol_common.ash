@@ -535,8 +535,22 @@ boolean autokol_canHitUs(monster mon)
 // round. Not: the most damage per MP. Among spells we know that can hurt it and that we can cast: on the MP we have in a
 // fight, on our max MP when planning. Not Stuffed Mortar Shell (lands a round late) or Shrap (a whosit a cast). sk is
 // none when there's no such spell.
+// hpLeft at 0 or less with the monster still standing: KoLmafia's HP figure (its starting guess less our damage) has run
+// out, so nothing says what kills it, and the cheapest spell is no longer the right one. Then: the most damage for what the
+// round costs, its MP and the HP the monster's hits take (user, 2026-12-23: "switching down to the most efficient spell
+// rather than the cheapest"). That day a hot bugbear with about 145 HP left past the figure took a 1-damage Salsaball a
+// round until round 30, and the fight was lost.
+float autokol_roundHpCost(monster mon)
+{
+	int batch = max(1, my_maxhp() / 2);
+	return autokol_expectedHit(mon) * max(0.0, autokol_healCost(batch)) / batch;
+}
+
 autokol_spell autokol_pickSpellWith(monster mon, float hpLeft, int mpHave, boolean hitter)
 {
+	boolean ranOut = hpLeft <= 0;
+	float mpPrice = ranOut ? max(1.0, autokol_meatPerMpBought()) : 0.0;
+	float hits = ranOut ? autokol_roundHpCost(mon) : 0.0;
 	autokol_spell best = autokol_spellOf($skill[none]);
 	autokol_spell kill = best;
 	float bestScore = 0;
@@ -547,11 +561,11 @@ autokol_spell autokol_pickSpellWith(monster mon, float hpLeft, int mpHave, boole
 		if(mpHave < mp) continue;
 		float dmg = autokol_spellDamage(sp, mon);
 		if(dmg <= 0) continue;
-		if(hitter && autokol_spellDamageLow(sp, mon) >= hpLeft && (kill.sk == $skill[none] || mp < mp_cost(kill.sk)))
+		if(hitter && !ranOut && autokol_spellDamageLow(sp, mon) >= hpLeft && (kill.sk == $skill[none] || mp < mp_cost(kill.sk)))
 		{
 			kill = sp;
 		}
-		float score = hitter ? dmg : dmg / max(1, mp);
+		float score = ranOut ? dmg / (max(1, mp) * mpPrice + hits) : (hitter ? dmg : dmg / max(1, mp));
 		if(score > bestScore)
 		{
 			bestScore = score;
@@ -774,7 +788,7 @@ float autokol_instaKillChance(monster m)
 // guarantee not being hit", "these are 'or' gates, and there is a third, sufficient initiative to guarantee to hit
 // first"; they replace the off-stat gates, which a weapon's main stat slipped past). A monster is safe when any one holds:
 // our Moxie means it never lands (autokol_monsterHitChance 0), our max HP is over its biggest hit (autokol_maxHitOn), or our
-// initiative means we always act first (autokol_jumpChance 1).
+// initiative means we always act first (autokol_jumpChance 1) and that first round is sure to kill it (autokol_killsFirst).
 // Its biggest hit on us, with the gear and buffs on now: the wiki's formula at the top of its roll (25% of its attack).
 int autokol_maxHitOn(monster m)
 {
@@ -803,31 +817,67 @@ int autokol_sureJumpInit(monster m)
 
 // Whether every monster that can appear in loc now passes one of the gates (bosses as autokol_skipsBosses: a lone boss
 // counts). When one doesn't, autokol_unsafeMonster names the one wanting the most max HP, and the autokol_need* figures
-// are the most of each gate across the monsters that failed: any one of them reached opens the zone.
+// are the most of each gate across the monsters that failed: any one of them reached opens the zone. named is the monster
+// known to come next ($monster[none] when it isn't): a boss named counts though the zone has others (approved 2026-12-23:
+// Groar shares his peak with yetis, so he was skipped, and hit autogrim for 60 against 41 max HP).
 monster autokol_unsafeMonster;
 int autokol_needHp;
 int autokol_needMox;
 int autokol_needInit;
 
-boolean autokol_zoneSurvivable(location loc)
+monster[int] autokol_zoneMonsters(location loc, monster named)
 {
-	monster[int] mons;
+	monster[int] all;
 	foreach m, rate in appearance_rates(loc)
 	{
-		if(rate > 0 && m != $monster[none]) mons[count(mons)] = m;
+		if(rate > 0 && m != $monster[none] && m != named) all[count(all)] = m;
 	}
-	boolean skip = autokol_skipsBosses(mons, true);
+	boolean skip = autokol_skipsBosses(all, true);
+	monster[int] mons;
+	foreach i, m in all
+	{
+		if(!skip || !m.boss) mons[count(mons)] = m;
+	}
+	if(named != $monster[none]) mons[count(mons)] = named;
+	return mons;
+}
+
+// the share of our skills a monster blocks, from KoLmafia's monster data ("Skill: 50" for the Bonerdagon); 0 for most
+float autokol_blockChance(monster m)
+{
+	matcher b = create_matcher("Skill: (\\d+)", m.attributes);
+	return b.find() ? min(0.95, b.group(1).to_int() / 100.0) : 0.0;
+}
+
+// Whether our first round is sure to kill it: a spell whose lowest roll does its HP, against a monster that can't block
+// skills ("Skill: N" in KoLmafia's monster data). A weapon can miss or roll low, so it's never sure. Acting first only
+// saves us when it does (approved 2026-12-23: autogrim beat the Bonerdagon to the first move that day, its Entangling
+// Noodles didn't hold it, and it hit for 46 against 44 max HP).
+boolean autokol_killsFirst(monster m)
+{
+	if(autokol_attackMode == "weapon" || autokol_blockChance(m) > 0) return false;
+	float hp = autokol_monHp(m);
+	autokol_spell sp = autokol_pickSpellWith(m, hp, my_maxmp(), true);
+	return sp.sk != $skill[none] && autokol_spellDamageLow(sp, m) >= hp;
+}
+
+// autokol_needInit is 0 when no initiative would do: a monster that failed the gates isn't sure to die in our first round.
+boolean autokol_zoneSurvivable(location loc, monster named)
+{
 	autokol_unsafeMonster = $monster[none];
 	autokol_needHp = 0;
 	autokol_needMox = 0;
 	autokol_needInit = 0;
 	int hp = my_maxhp() + round(autokol_modDelta["Maximum HP"]);
 	int hpWorst = 0;
-	foreach i, m in mons
+	boolean initHelps = true;
+	foreach i, m in autokol_zoneMonsters(loc, named)
 	{
-		if(skip && m.boss) continue;
 		int hit = autokol_maxHitOn(m);
-		if(autokol_monsterHitChance(m) <= 0 || hit < hp || autokol_jumpChance(m) >= 1.0) continue;
+		if(autokol_monsterHitChance(m) <= 0 || hit < hp) continue;
+		boolean kills = autokol_killsFirst(m);
+		if(kills && autokol_jumpChance(m) >= 1.0) continue;
+		initHelps = initHelps && kills;
 		autokol_needHp = max(autokol_needHp, hit + 1);
 		autokol_needMox = max(autokol_needMox, autokol_noHitMoxie(m));
 		autokol_needInit = max(autokol_needInit, autokol_sureJumpInit(m));
@@ -837,7 +887,48 @@ boolean autokol_zoneSurvivable(location loc)
 			autokol_unsafeMonster = m;
 		}
 	}
+	if(!initHelps) autokol_needInit = 0;
 	return autokol_unsafeMonster == $monster[none];
+}
+
+// How dangerous a fight is, as a share of max HP: what the monster's hits take before we kill it (an average hit, by the
+// chance it lands, for the rounds it gets), and never under its biggest hit's share when that hit could kill us (the
+// safety gates). The dial for buffing (autokol_dangerDial, autokol_upgrade.ash). Every part reads autokol_modDelta, so a
+// potion can be tried before it's used; the hit is the wiki's formula, as KoLmafia's own reads only what's on now.
+float autokol_dangerOf(monster m)
+{
+	float hp = max(1.0, my_maxhp() + autokol_modDelta["Maximum HP"]);
+	float atk = autokol_monAttack(m);
+	float dr = numeric_modifier("Damage Reduction") + autokol_modDelta["Damage Reduction"];
+	float hit = max(0.0, (max(0.0, atk - autokol_stat($stat[Moxie])) + 0.225 * atk - dr) * (1 - autokol_absorbShare()));
+	float lands = autokol_monsterHitChance(m);
+	float dmg = autokol_damagePerRound(m);
+	if(dmg <= 0 && autokol_weaponDamageFn != "") dmg = call float autokol_weaponDamageFn(m);
+	// a blocked skill wastes its round
+	float rounds = dmg <= 0 ? 4.0 : autokol_hitExposure(m, min(30.0, autokol_killRounds(autokol_monHp(m), dmg) / (1 - autokol_blockChance(m))));
+	float share = hit * lands * rounds / hp;
+	int biggest = autokol_maxHitOn(m);
+	if(lands > 0 && biggest >= hp && (autokol_jumpChance(m) < 1.0 || !autokol_killsFirst(m))) share = max(share, biggest / hp);
+	return share;
+}
+
+// the most dangerous monster of the zone's (autokol_zoneMonsters), in autokol_riskMonster
+monster autokol_riskMonster;
+float autokol_dangerShare(location loc, monster named)
+{
+	float worst = 0;
+	autokol_riskMonster = $monster[none];
+	foreach i, m in autokol_zoneMonsters(loc, named)
+	{
+		if(autokol_flees(m) || m == $monster[wild seahorse]) continue;		// not fought
+		float d = autokol_dangerOf(m);
+		if(d > worst)
+		{
+			worst = d;
+			autokol_riskMonster = m;
+		}
+	}
+	return worst;
 }
 
 // whether this much a round, for this many rounds, takes share of maximum HP or more
@@ -1568,4 +1659,79 @@ void autokol_hoverboardCount()
 	int worn = autokol_hoverboardWorn() + 1;
 	set_property("_autokol_hoverboardTurns", my_turncount() + ":" + worn);
 	if(worn == AUTOKOL_HOVERBOARD_TURNS) print("The hoverboard's " + AUTOKOL_HOVERBOARD_TURNS + "th adventure today; it stays off after this one.", "blue");
+}
+
+// ---------------------------------------------------------------- the last server responses, for a diagnosis
+// TEMPORARY (user, 2026-12-23: "add a temporary debug, rolling window of 5 responses, when our fallback fires save the
+// debug for later analysis and possible pr"): on 2026-12-17 (autogrim) and 2026-12-23 (grimwiz) KoLmafia missed Grandma's
+// rescue and nothing had kept the page. ASH can't read what adv1 received, so KoLmafia's own debug log runs for the
+// adventure only, and its adventure, fight and choice pages, with KoLmafia's processing after each, go in the window.
+//   autokol_captureStart(); try { ok = adv1(...); } finally { autokol_captureEnd(); }
+//   autokol_saveResponses("tag", "why")	where a fallback fires: data/autokol_responses_<tag>_<day>_<turn>.txt
+int AUTOKOL_RESPONSES_KEPT = 5;
+string[int] autokol_responses;	//by number, oldest first
+int autokol_responseCount;
+string autokol_debugFile;	//"" while no capture is running
+string autokol_debugBefore;	//what today's debug log held before the capture; put back after it
+boolean[string] autokol_responsesSaved;
+
+void autokol_captureStart()
+{
+	autokol_debugFile = "";
+	if(cli_execute_output("debug ?").contains_text("Debugging is on")) return;	//the player's own debug log: leave it alone
+	string file = "DEBUG_" + today_to_string() + ".txt";
+	autokol_debugBefore = file_to_buffer(file);
+	autokol_debugFile = file;
+	cli_execute("debug on");
+}
+
+void autokol_captureEnd()
+{
+	if(autokol_debugFile == "") return;
+	string file = autokol_debugFile;
+	autokol_debugFile = "";
+	cli_execute("debug off");
+	string text = file_to_buffer(file);
+	if(length(text) <= length(autokol_debugBefore)) return;
+	string got = substring(text, length(autokol_debugBefore));
+	if(my_hash() != "") got = replace_string(got, my_hash(), "OMITTED").to_string();
+	//KoLmafia writes its error traces to the same file: those stay in it
+	buffer_to_file((autokol_debugBefore + (got.contains_text("\tat net.sourceforge") ? got : "")).to_buffer(), file);
+	foreach i, part in split_string(got, "\nConnecting to ")
+	{
+		if(i == 0 || !create_matcher("^(adventure|fight|choice)\\.php", part).find()) continue;
+		autokol_responses[autokol_responseCount] = "Connecting to " + part;
+		autokol_responseCount += 1;
+		remove autokol_responses[autokol_responseCount - AUTOKOL_RESPONSES_KEPT - 1];
+	}
+}
+
+// Once per tag a run: a fallback that fires every turn doesn't fill the folder.
+void autokol_saveResponses(string tag, string why)
+{
+	if(autokol_responsesSaved contains tag) return;
+	if(count(autokol_responses) == 0)
+	{
+		print("No server responses captured yet for " + tag + ".", "gray");
+		return;
+	}
+	autokol_responsesSaved[tag] = true;
+	buffer out;
+	out.append(why + "\n" + get_version() + " | " + my_class() + " | turn " + my_turncount() + " | " + my_location()
+		+ " | last encounter: " + get_property("lastEncounter") + "\nWorn:");
+	foreach sl in $slots[]
+	{
+		if(equipped_item(sl) != $item[none]) out.append(" " + sl + "=" + equipped_item(sl) + ";");
+	}
+	out.append("\nEffects:");
+	foreach ef, n in my_effects()
+	{
+		out.append(" " + ef + " (" + n + ");");
+	}
+	foreach i, page in autokol_responses
+	{
+		out.append("\n\n======== response " + (i + 1) + " of " + autokol_responseCount + " this run ========\n" + page);
+	}
+	string file = "autokol_responses_" + tag + "_" + today_to_string() + "_" + my_turncount() + ".txt";
+	if(buffer_to_file(out, file)) print("Saved the last " + count(autokol_responses) + " server responses to data/" + file + ".", "blue");
 }
