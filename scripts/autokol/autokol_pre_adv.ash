@@ -45,6 +45,7 @@ void main()
 		autokol_addZoneRegen(my_location());
 		autokol_lowHpFamiliar();
 		autokol_healToThreshold();
+		autokol_oilPeakPants(my_location());
 	}
 	autokol_hoverboardTurns(true);		// kept off once it has done its day's adventures
 	autokol_stripExcluded(get_property("auto_maximize_current"));	// -equip pieces off, so autoscend fills their slots

@@ -298,6 +298,7 @@ int autokol_dayTurns();
 int autokol_statSpan(item it, float[string] w);
 void autokol_spanReset();
 float autokol_pullValue();
+string autokol_pricedStatement(string stmt);
 float autokol_valueMeat();
 void autokol_loadReqs();
 int autokol_reqMain(item it);
@@ -779,9 +780,9 @@ float[slot] autokol_barCache;		// slotBar by slot, cleared by each pass
 // are spent: tomorrow's pulls reach it (autokol_gearPull). Not in hardcore, where Hagnk's stays shut until the run ends.
 // Not what the mall sells: crafting comes before buying (user, 2026-11-19). For accessories, the third best, since three
 // are worn.
-float slotBar(slot sl, float[string] w)
+// stored: count Hagnk's too; without it, the bar is what we hold (autokol_gateGear, whose picks come from Hagnk's).
+float slotBarOf(slot sl, float[string] w, boolean stored)
 {
-	if(autokol_barCache contains sl) return autokol_barCache[sl];
 	float[int] scores;
 	boolean[item] seen;
 	foreach s in (sl == $slot[acc1] ? $slots[acc1, acc2, acc3] : $slots[none])
@@ -803,7 +804,7 @@ float slotBar(slot sl, float[string] w)
 			if(sl == $slot[acc1] && n > 1 && !boolean_modifier(it, "Single Equip")) scores[count(scores)] = gearScore(it, w);
 		}
 	}
-	if(!in_hardcore())
+	if(stored)
 	{
 		foreach it, n in get_storage()
 		{
@@ -817,9 +818,13 @@ float slotBar(slot sl, float[string] w)
 	}
 	sort scores by -value;
 	int k = sl == $slot[acc1] ? 2 : 0;
-	float bar = count(scores) > k ? scores[k] : 0.0;
-	autokol_barCache[sl] = bar;
-	return bar;
+	return count(scores) > k ? scores[k] : 0.0;
+}
+
+float slotBar(slot sl, float[string] w)
+{
+	if(!(autokol_barCache contains sl)) autokol_barCache[sl] = slotBarOf(sl, w, !in_hardcore());
+	return autokol_barCache[sl];
 }
 
 float slotGain(item it, float[string] w)
@@ -1621,6 +1626,32 @@ boolean autokol_get(item it, int n, int budget, string what)
 		return false;
 	}
 	return autokol_farmRoute(r, what, budget);
+}
+
+// Dress pants for Oil Peak (user, 2026-12-24: "it should be an autokol pull when that zone starts and ML is low"): a fight
+// there takes off 6.34 pressure under 20 ML, 19.02 under 50, 31.7 under 100 and 63.4 from there, and the pants 6.34 more
+// (KoLmafia's QuestManager). That day autogrim fought 18 oil slicks at 0 ML with a pair in Hagnk's. Under 60 ML, where
+// autoscend wears them (L9_oilPeak), the getter gets them by its cheapest route (user: "the get verb can obtain, its not
+// always just a pull") when the turns they save are worth more than its Meat and pulls. Not by farming: they're a 5% drop
+// from Twin Peak's Bubblemint Twins, and this runs in the pre-adventure script. Put on here each turn
+// too: autoscend only looks in the inventory, so it would drop a pair already worn.
+void autokol_oilPeakPants(location loc)
+{
+	float left = get_property("oilPeakProgress").to_float();
+	int ml = monster_level_adjustment();
+	item pants = $item[dress pants];
+	if(loc != $location[Oil Peak] || left <= 0 || ml >= 60 || !auto_can_equip(pants)) return;
+	if(available_amount(pants) == 0)
+	{
+		float each = ml < 20 ? 6.34 : (ml < 50 ? 19.02 : 31.7);
+		int saved = ceil(left / each) - ceil(left / (each + 6.34));
+		float worth = saved * autokol_turnValue(my_meat());
+		autokol_route r = autokol_planGet(pants, 1, min(worth, my_meat() - meatReserve()).to_int());
+		if(!r.ok || !r.now || r.how == "farm" || autokol_routeCost(r) >= worth) return;
+		print("autokol: dress pants for Oil Peak at " + ml + " ML, to save about " + saved + " turns: " + autokol_routeText(r) + ".", "blue");
+		if(!autokol_doGet(pants, 1, r)) return;
+	}
+	if(get_property("_auto_maximize_equip_pants") != pants.to_string()) autoEquip($slot[pants], pants);
 }
 
 // Stat buffs (user, 2026-12-20: "there seem lots of cheap +100% sources, we could afford to keep them permanently up each
@@ -2668,6 +2699,198 @@ void autokol_buyGuildSkills(float[string] w)
 	}
 }
 
+// ---- Gear for a quest gate (user, 2026-12-24) ----
+// A quest test is pass or fail, and its gear is only worn for the test, but the upgrade check scored it against everyday
+// gear at 10 a point: that day autogrim stood at 2 of Twin Peak's 4 stench resistance for 50 turns while Whoompa Fur
+// Pants (+2, about 190 Meat) scored 52 to the 77 of pants in Hagnk's, and the pull found "nothing" with an air freshener
+// and a head mirror there. So for the gate this check goes for (_autokol_kitGate, autokol_noteKit), gear counts by what it
+// adds to the test over what we hold, and a set (up to 3 pieces, each one needed) has to pass it, or nothing is got.
+// Of the sets that pass, not the smallest but the best for the rest of the run (user: "pulls are expensive so the best
+// pull from hagnk, not a minimum, if a pull can do double duty as being broadly useful"): the most everyday worth in
+// Meat, as the gear pull values it (autokol_valueCap at the priced weights, without any need's terms, over what we hold),
+// less what it costs (autokol_routeCost: Meat, each pull at autokol_pullValue, crafting turns). The getter decides how
+// each piece comes. A set takes at most a quarter of our Meat, and leaves the pulls' reserve.
+int autokol_pullReserve()
+{
+	return get_property("auto_levelUpPullReserve") == "" ? 5 : get_property("auto_levelUpPullReserve").to_int();
+}
+
+// A refused gate's need asks for a pull chance too (autokol_addNeed). The kit's terms come out of it, since autokol_gateGear
+// has seen to them, and a chance for nothing else goes, so it can't take an unpaced pull that doesn't pass the gate.
+void autokol_dropGateChance()
+{
+	string terms = get_property("_autokol_pullChanceTerms");
+	if(terms == "") return;
+	boolean[string] kit;
+	foreach i, entry in autokol_kitNeeds(false) kit[entry.substring(entry.index_of("|") + 1)] = true;
+	string rest = "";
+	foreach i, t in split_string(terms, ",")
+	{
+		if(!(kit contains t)) rest += (rest == "" ? "" : ",") + t;
+	}
+	set_property("_autokol_pullChanceTerms", rest);
+	if(rest == "") remove_property("_autokol_pullChance");
+}
+
+// The most of a modifier we could wear: the best piece a slot, three accessories, of held (values by slot) and set.
+float autokol_gateSum(float[slot, int] held, item[int] set, string mod)
+{
+	float sum = 0;
+	foreach sl in $slots[hat, weapon, off-hand, back, shirt, pants, acc1]
+	{
+		float[int] vals;
+		foreach i, v in held[sl] vals[count(vals)] = v;
+		foreach i, it in set
+		{
+			if(to_slot(it) == sl) vals[count(vals)] = gearValue(it, mod);
+		}
+		sort vals by -value;
+		for i from 0 to (sl == $slot[acc1] ? 2 : 0)
+		{
+			if(vals contains i) sum += max(0.0, vals[i]);
+		}
+	}
+	return sum;
+}
+
+item[int] autokol_gateBest;			// the best set found so far, and its everyday worth less its cost
+float autokol_gateBestNet;
+
+// Every set of up to 3 of pool (most of the modifier first) that brings the sum to goal within the pulls and Meat. A set
+// that passes isn't added to, and its last piece adds the least, so every piece in it is needed.
+void autokol_gateSearch(item[int] pool, autokol_route[item] route, float[item] net, float[slot, int] held, string mod,
+	float goal, int from_i, item[int] set, int pulls, int meat)
+{
+	if(count(set) >= 3) return;
+	int at = count(set);
+	for i from from_i upto count(pool) - 1
+	{
+		item it = pool[i];
+		if(route[it].pulls > pulls || route[it].meat > meat) continue;
+		set[at] = it;
+		if(autokol_gateSum(held, set, mod) >= goal)
+		{
+			float total = 0;
+			foreach j, s in set total += net[s];
+			if(count(autokol_gateBest) == 0 || total > autokol_gateBestNet)
+			{
+				clear(autokol_gateBest);
+				foreach j, s in set autokol_gateBest[j] = s;
+				autokol_gateBestNet = total;
+			}
+		}
+		else autokol_gateSearch(pool, route, net, held, mod, goal, i + 1, set, pulls - route[it].pulls, meat - route[it].meat);
+		remove set[at];
+	}
+}
+
+void autokol_gateGear()
+{
+	string gate = autokol_upgradeStatement != "" ? "" : get_property("_autokol_kitGate");
+	if(gate == "") return;
+	string[int] f = split_string(gate, "\\|");		// zone, term, what we reach
+	string mod = "";
+	foreach m, x in statementWeights(f[1]) mod = m;
+	float lack = autokol_termCap(f[1]) - f[2].to_float();
+	if(mod == "" || lack <= 0) return;
+	string what = f[0] + "'s " + autokol_termCap(f[1]) + " " + mod + " (we reach " + f[2] + ")";
+	int pulls = inRonin() ? pulls_remaining() - autokol_pullReserve() : 0;
+	int budget = max(0, min(my_meat() / 4, my_meat() - meatReserve()));
+
+	// what we hold gives
+	float[slot, int] held;
+	foreach sl in $slots[hat, weapon, off-hand, back, shirt, pants, acc1, acc2, acc3]
+	{
+		item it = equipped_item(sl);
+		slot s = to_slot(it);
+		if(it != $item[none]) held[s, count(held[s])] = gearValue(it, mod);
+	}
+	foreach it, n in get_inventory()
+	{
+		slot s = to_slot(it);
+		if(s == $slot[none] || s == $slot[familiar] || gearValue(it, mod) <= 0 || !gearFits(it)) continue;
+		for i from 1 to (s == $slot[acc1] && !boolean_modifier(it, "Single Equip") ? min(n, 3) : 1)
+		{
+			held[s, count(held[s])] = gearValue(it, mod);
+		}
+	}
+
+	// what else gives any, with its everyday worth, and its cost at the last known price until the getter plans it
+	string user = get_property("autokol_baselineUser");
+	string base = (user == "" || ($strings[default, disabled] contains user.to_lower_case())) ? autokol_defaultStatement(false) : user;
+	float[string] w = statementWeights(autokol_pricedStatement(base));
+	autokol_spanReset();
+	float[slot] bar;
+	float[item] worth;
+	float[item] guess;
+	boolean[item] pieces;
+	foreach i, it in autokol_allGear() pieces[it] = true;
+	if(!in_hardcore()) foreach it, n in get_storage() pieces[it] = true;
+	foreach it in pieces
+	{
+		if(gearValue(it, mod) <= 0 || available_amount(it) > 0 || !gearFits(it) || autokol_poisonousGear(it)) continue;
+		boolean free = autokol_stored(it) > 0 || npc_price(it) > 0;
+		int last = free ? 0 : historical_price(it);
+		if(last > budget && count(autokol_partsOf(it)) == 0) continue;
+		slot s = to_slot(it);
+		if(!(bar contains s)) bar[s] = slotBarOf(s, w, false);
+		worth[it] = autokol_valueCap(it, gearScore(it, w) - bar[s], w);
+		guess[it] = worth[it] - last - (inRonin() && npc_price(it) <= 0 ? autokol_pullValue() : 0.0);
+	}
+	item[int] order;
+	foreach it in guess order[count(order)] = it;
+	sort order by -gearValue(value, mod);
+	float most = 0;
+	for i from 0 to 2 if(order contains i) most += gearValue(order[i], mod);
+	item[int] pool;
+	autokol_route[item] route;
+	float[item] net;
+	if(most >= lack)		// else no three pieces could pass it, and no price is looked up
+	{
+		// best value first; a piece is left out when its slot is already filled by pieces giving as much for a better value
+		sort order by -guess[value];
+		foreach i, it in order
+		{
+			int better = 0;
+			foreach j, o in pool
+			{
+				if(to_slot(o) == to_slot(it) && gearValue(o, mod) >= gearValue(it, mod)) better += 1;
+			}
+			if(better >= (to_slot(it) == $slot[acc1] ? 3 : 1)) continue;
+			autokol_route r = autokol_planGet(it, 1, budget);
+			if(!r.ok || !r.now || r.how == "farm" || r.pulls > pulls) continue;
+			route[it] = r;
+			net[it] = worth[it] - autokol_routeCost(r) * autokol_costFactor(it);
+			pool[count(pool)] = it;
+		}
+		sort pool by -gearValue(value, mod);
+	}
+	clear(autokol_gateBest);
+	item[int] set;
+	autokol_gateSearch(pool, route, net, held, mod, autokol_gateSum(held, set, mod) + lack, 0, set, pulls, budget);
+	if(count(autokol_gateBest) == 0)
+	{
+		print("autokol: no gear we can get now passes " + what + " (" + count(pool) + " pieces help, " + max(0, pulls)
+			+ " pulls and " + budget + " Meat to spend).", "blue");
+		return;
+	}
+	foreach i, it in autokol_gateBest
+	{
+		print("autokol: for " + what + ": " + it + " (" + to_slot(it) + ", +" + to_string(gearValue(it, mod), "%.1f")
+			+ ", worth " + worth[it].to_int() + " Meat to the rest of the run), " + autokol_routeText(route[it]) + ".", "blue");
+		int before = pulls_remaining();
+		boolean got = autokol_doGet(it, 1, route[it]);
+		if(inRonin()) set_property("_autokol_gearPulls", get_property("_autokol_gearPulls").to_int() + before - pulls_remaining());
+		if(!got)
+		{
+			print("autokol: couldn't get the " + it + ", so " + f[0] + "'s test still waits.", "red");
+			return;
+		}
+	}
+	remove_property("_autokol_kitTerms");		// this gate's done with, so the check scores as autoscend wears
+	remove_property("_autokol_kitGate");
+}
+
 void craftAndPlanUpgrades()
 {
 	remove_property("auto_farmZone");
@@ -2681,6 +2904,7 @@ void craftAndPlanUpgrades()
 	loadNcRewards();
 	loadStores();
 	planDwelling();
+	autokol_gateGear();
 	autokol_weights = statementWeights(autokol_baselineStatement() + autokol_kitTerms());
 	int started = now_to_int();
 	autokol_findCandidates(autokol_weights);
@@ -2999,7 +3223,8 @@ boolean autokol_gearPull(boolean spare)
 	{
 		return false;
 	}
-	int reserve = get_property("auto_levelUpPullReserve") == "" ? 5 : get_property("auto_levelUpPullReserve").to_int();
+	int reserve = autokol_pullReserve();
+	if(!spare) autokol_dropGateChance();		// a quest gate's gear is autokol_gateGear's
 	string chance = spare ? "" : get_property("_autokol_pullChance");		// a gate or a death (autokol_pullChance)
 	if(spare ? pulls_remaining() <= 0 : (pulls_remaining() <= reserve || (chance == "" && !autokol_gearPullDue(reserve))))
 	{

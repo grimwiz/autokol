@@ -1226,6 +1226,7 @@ void autokol_noteKit()
 	string terms = pick == "" ? "" : split_string(pick, "\\|")[1];
 	boolean same = terms == get_property("_autokol_kitTerms");
 	set_property("_autokol_kitTerms", terms);
+	set_property("_autokol_kitGate", pick);		// with its zone and what we reach, for autokol_gateGear
 	if(terms == "")
 	{
 		if(!same) print("autokol: every quest gate ahead would pass, so the upgrade check scores as autoscend wears.", "blue");
@@ -4160,48 +4161,13 @@ static item[int] autokol_nemesisClownGear = {
 	$item[balloon helmet], $item[foolscap fool's cap], $item[bloody clown pants]
 };
 
-// the Clowniness you could wear from what you hold: the best item per slot, up to three accessories,
-// a shirt only with Torso Awareness
+// the Clowniness we could wear from what we hold: KoLmafia's own total, from trying on (nothing is worn) the term the Fun
+// House turn dresses with (user, 2026-12-23: "remove autokol's duplicated count"). The count kept here before took two
+// noses for 50; KoLmafia counts each kind once, so grimwiz wore 75 that day while this said 100.
 int autokol_nemesisWearableClowniness()
 {
-	int[slot] best;
-	int[int] accessories;
-	foreach i, it in autokol_nemesisClownGear
-	{
-		if (available_amount(it) == 0 || !can_equip(it))
-		{
-			continue;
-		}
-		slot s = it.to_slot();
-		if (s == $slot[shirt] && !hasTorso())
-		{
-			continue;
-		}
-		int clown = numeric_modifier(it, "Clowniness").to_int();
-		if (s == $slot[acc1])
-		{
-			for copy from 1 to min(3, available_amount(it))
-			{
-				accessories[count(accessories)] = clown;
-			}
-			continue;
-		}
-		best[s] = max(best[s], clown);
-	}
-	int total = 0;
-	foreach s, clown in best
-	{
-		total += clown;
-	}
-	sort accessories by -value;
-	foreach i, clown in accessories
-	{
-		if (i < 3)
-		{
-			total += clown;
-		}
-	}
-	return total;
+	maximize("100clowniness 100max", true);
+	return numeric_modifier("Generated:_spec", "Clowniness").to_int();
 }
 
 // pull the fewest clown items needed for the 100 Clowniness Beelzebozo wants
