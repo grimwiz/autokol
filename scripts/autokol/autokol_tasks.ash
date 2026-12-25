@@ -101,6 +101,7 @@ void autokol_raiseStatFloor(location loc, string why, int seen);
 void autokol_setStatFloor(location loc, int floor, string why, string how);
 int autokol_gateStatNow();
 int autokol_gateStatNow(stat s);
+int autokol_zoneGateStat(location loc);
 
 // The most a bump may raise a zone's floor to: 5 over what the zone wanted before (autokol_raiseStatFloor has the
 // history), uncapped where KoL gives the zone no recommendation (recommended_stat 0, as for the Haert of the Cyrpt).
@@ -308,8 +309,8 @@ boolean autokol_taskAllowed(string task)
 			set_property("_autokol_gatePullTasks", gated + (gated == "" ? "" : ",") + task);
 			autokol_pullChance(task + " held back by " + loc + "'s stat gate");
 		}
-		return autokol_skipTask(task, "stat" + autokol_gateStatNow() + "/" + autokol_statNeededFor(loc), loc + ", which wants "
-			+ autokol_statNeededFor(loc) + " " + my_primestat() + " and we have " + autokol_gateStatNow() + " without buffs.");
+		return autokol_skipTask(task, "stat" + autokol_zoneGateStat(loc) + "/" + autokol_statNeededFor(loc), loc + ", which wants "
+			+ autokol_statNeededFor(loc) + " " + my_primestat() + " and the gear we'd wear there gives " + autokol_zoneGateStat(loc) + " without buffs.");
 	}
 	return true;
 }
@@ -707,9 +708,9 @@ int autokol_gateStatNow()
 	return autokol_gateStatNow(my_primestat());
 }
 
-// The gate reads our stat in whatever gear the last turn left on, so the floor is set above that too: the stat the gate
-// saw when it let this turn's task or zone through (_autokol_gateStat), else the billiards task's pool cue drops us below
-// a floor that the next turn's gear clears again. seen is autoscend's buffed figure from before the fight, so the
+// The gate reads the stat in the gear we'd wear in the zone (autokol_zoneGateStat), so the floor is set above that too: what
+// the gate saw when it let this turn's task or zone through (_autokol_gateStat), else the billiards task's pool cue drops us
+// below a floor that the next turn's gear clears again. seen is autoscend's buffed figure from before the fight, so the
 // effects on us now come off it.
 // A zone's floor raised to at least floor (never lowered).
 void autokol_setStatFloor(location loc, int floor, string why, string how)
@@ -764,9 +765,48 @@ int autokol_statNeededFor(location loc)
 		+ max(0, autokol_zoneRests(loc) / 5 - cut[3].to_int()));
 }
 
+// The gate tests the gear that would be worn in the zone, not what the last turn left on (user, 2026-12-24: "the gear check
+// should test whats going to be worn in the zone, its no good making a decision on something which is irrelevant"). That
+// day it read autogrim's stat in the Haunted Bedroom's experience gear to decide on the Castle Basement. It only reads:
+// the gear itself isn't changed to get in (user: "an accuracy improvement", where forcing it on is "deadly poison").
+
+// Our main stat with no gear or buffs, only the losses on us: a zone that wants no more needs no simulation.
+int autokol_bareStat()
+{
+	stat s = my_primestat();
+	float sum = my_basestat(s);
+	foreach e in my_effects()
+	{
+		float v = numeric_modifier(e, s.to_string()) + my_basestat(s) * numeric_modifier(e, s.to_string() + " Percent") / 100;
+		if(v < 0) sum += v;
+	}
+	return floor(sum);
+}
+
+// Our main stat without buffs in the gear this turn's statement picks. One simulation serves every zone while the
+// statement stands: the farm list asks for dozens of zones. What a task or the pre-adventure script adds to the statement
+// later isn't in it.
+int[string] autokol_gateStatCache;
+int autokol_zoneGateStat(location loc)
+{
+	if(loc == $location[none] || autokol_inTower()) return autokol_gateStatNow();
+	stat s = my_primestat();
+	int bare = autokol_bareStat();
+	if(autokol_statNeededFor(loc) <= bare) return bare;
+	string key = my_turncount() + "|" + bare + "|" + autokol_buffStat(s) + "|" + get_property("auto_maximize_current");
+	if(!(autokol_gateStatCache contains key))
+	{
+		clear(autokol_gateStatCache);
+		simMaximize(loc);
+		autokol_gateStatCache[key] = floor(my_basestat(s) * (1 + simValue(s + " Percent") / 100) + simValue(s.to_string()))
+			- autokol_buffStat(s);
+	}
+	return autokol_gateStatCache[key];
+}
+
 boolean autokol_statsTooLowFor(location loc)
 {
-	return autokol_gateStatNow() < autokol_statNeededFor(loc);
+	return autokol_zoneGateStat(loc) < autokol_statNeededFor(loc);
 }
 
 // Whether the task just run tried to adventure and KoL turned it away: autokol's pre-adventure script ran for this turn
@@ -814,9 +854,10 @@ void autokol_noteRefusal(string task, location loc)
 	if(n < 3) return;
 	remove_property("_autokol_refusals");
 	autokol_noteTaskZone(task, loc);
-	int floor = max(autokol_refusedZoneStat(loc), autokol_gateStatNow() + 1);
+	int ours = max(autokol_gateStatNow(), autokol_zoneGateStat(loc)) + 1;		// over what the gate sees, or it lets us straight back
+	int floor = max(autokol_refusedZoneStat(loc), ours);
 	autokol_setStatFloor(loc, floor, "KoL turned " + task + " away from " + loc + " 3 times in a row",
-		floor > autokol_gateStatNow() + 1 ? "its recommendation in disguise" : "one over ours, without buffs (losses counted)");
+		floor > ours ? "its recommendation in disguise" : "one over ours, without buffs (losses counted)");
 }
 
 // An abort during a turn that KoL turned away for low stats ("Your stats are too low for this location": KoLmafia makes
@@ -858,7 +899,7 @@ void autokol_billiardsWaitsForOde(string task)
 boolean autokol_fallbackAdventure(location loc, string combat)
 {
 	set_property("_auto_fallbackZone", loc + "@" + my_turncount());
-	set_property("_autokol_gateStat", autokol_gateStatNow());	// what the zone gate saw (autokol_raiseStatFloor)
+	set_property("_autokol_gateStat", autokol_zoneGateStat(loc));	// what the zone gate saw (autokol_raiseStatFloor)
 	return autoAdv(loc, combat);		// "" is autoscend's own combat
 }
 
@@ -4811,9 +4852,15 @@ boolean autokol_wossnameIslandWar()
 // Tasks autokol runs inside autoscend's order, each straight after the task named (user, 2026-11-22: moved out of the
 // fork's task order). Melvign's shirt quest is vanilla's LX_melvignShirt, which no vanilla task calls: it learns Torso
 // Awareness, so a character without it can wear shirts and perm it, and does nothing once it's known (fork 444329fc).
+// The last two are turns the run has to play anyway, before any powerlevelling (user, 2026-12-24: "its stat farming when
+// useful choices are open", "add the useful choices"): the hippy boatman's boat to the island (the level 12 war needs it,
+// and autoscend waits for that war to ask) and the 8-bit points for the digital key (which autoscend leaves to the
+// tower). That day autogrim, its Castle gated, farmed stats in the Haunted Bedroom for 74 turns with both open. They run
+// only once autoscend has nothing left and has released its softblocks (isAboutToPowerlevel).
 string[string] autokol_tasksAfter()
 {
-	return {"LX_guildUnlock": "autokol_nemesisTask", "LX_fatLootToken": "LX_melvignShirt"};
+	return {"LX_guildUnlock": "autokol_nemesisTask", "LX_fatLootToken": "LX_melvignShirt",
+		"auto_softBlockHandler": "LX_hippyBoatman,LX_getDigitalKey"};
 }
 
 // autokol's tasks, run in this order before the task file's.
@@ -4851,8 +4898,11 @@ boolean autokol_processTasks()
 		conditions[count(conditions)] = c;
 		if(after contains f && !tower)
 		{
-			functions[count(functions)] = after[f];
-			conditions[count(conditions)] = "";
+			foreach j, own in split_string(after[f], ",")
+			{
+				functions[count(functions)] = own;
+				conditions[count(conditions)] = f == "auto_softBlockHandler" ? "isAboutToPowerlevel" : "";
+			}
 		}
 	}
 	foreach i, task_function in functions
@@ -4890,7 +4940,7 @@ boolean autokol_processTasks()
 		string encounter = get_property("lastEncounter");		// for autokol_refusedHere
 		remove_property("_autokol_preAdv");		// set again only if this task tries to adventure
 		set_property("_autokol_currentTask", task_function);	// for autokol_noteAbortedTurn
-		set_property("_autokol_gateStat", autokol_gateStatNow());	// what the gate saw (autokol_raiseStatFloor)
+		set_property("_autokol_gateStat", autokol_zoneGateStat(autokol_taskZone(task_function)));	// what the gate saw (autokol_raiseStatFloor)
 		boolean result = call boolean run();
 		remove_property("_autokol_currentTask");
 		if(my_turncount() > turns)
