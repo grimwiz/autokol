@@ -1232,7 +1232,7 @@ string autokol_mergeTerms(string terms)
 // at 5 each, but autoscend's test there is a clue's damage against our HP, with no resistance that passes it. Its one
 // list is autokol_stuckTerms' (resistance without a cap, and HP), from the first refusal, which costs no turn.
 // Not the Haunted Kitchen: its 9 hot and 9 stench only put it off, and autoscend goes in without them when nothing else
-// is left (autogrim did its 10 Kitchen turns at 0/0); a short attempt there is a shortfall need.
+// is left (autogrim did its 10 Kitchen turns at 0/0).
 // Each entry is "<zone>|<one term>". allPending lists every test as if no quest were done yet, as at the
 // start of an ascension (for tests/test_autokol_kit.ash).
 string[int] autokol_kitNeeds(boolean allPending)
@@ -1267,8 +1267,7 @@ int autokol_termCap(string term)
 
 // Whether the gate a kit entry is for would pass: what autoscend's own speculative provider for it says we can reach
 // with the gear we have and the buffs it can get, as its quest code tests (the lodge leaves the familiar's item drop
-// out). A gate an earlier ascension passed with buffs needs no more gear. The providers log "Checking if we can
-// provide", which autokol_shortfallTerms doesn't read.
+// out). A gate an earlier ascension passed with buffs needs no more gear.
 float autokol_kitReaches(string entry)
 {
 	location loc = entry.substring(0, entry.index_of("|")).to_location();
@@ -1338,105 +1337,11 @@ void autokol_noteKit()
 	print("autokol: the kit's blockers: " + list + ". This check goes for " + terms + ".", "blue");
 }
 
-// Shortfalls (the same request): autoscend's providers log what a quest step asks for ("Trying to provide 900 item,
-// without equipment, familiar, and limited buffs") and what they reached ("We currently have 5.0, so we need an extra
-// 895.0", "With gear we can get to ...", "We just gained X, now we have ..."). A goal left short is a need for the
-// zone the turn was in, for the task that played it, so it ends as task needs do (autokol_noteNeedProgress). These are
-// the soft gates that turn into luck: autogrim spent 86 turns in the filthworm chambers on 2026-11-29 at 5-15% item
-// drop against autoscend's 900, losing the stench twice and going back a chamber each time. Item drop, Meat drop,
-// initiative and the resistances are turned into terms; combat rate is left to autoscend's own provider.
-string autokol_shortfallKeyword(string mod)
-{
-	if(mod == "item" || mod == "meat" || mod == "initiative") return mod;
-	foreach el in $strings[hot, cold, spooky, sleaze, stench]
-	{
-		if(mod == el + " resistance") return mod;
-	}
-	return "";
-}
-
-// "900 item" or "9 hot resistance, 9 stench resistance", or a bare "5.0" for the provider's single goal (only)
-float[string] autokol_providerValues(string s, string only)
-{
-	float[string] v;
-	foreach i, part in split_string(s, ", ")
-	{
-		matcher m = create_matcher("^\\s*(-?[0-9]+(?:\\.[0-9]+)?)(?: (.+?))?\\.?\\s*$", part);
-		if(!m.find()) continue;
-		string mod = m.group(2);
-		if(mod == "") mod = only;
-		if(mod != "") v[mod] = m.group(1).to_float();
-	}
-	return v;
-}
-
-// The terms for the goals this turn's providers left short, "" if none.
-string autokol_shortfallTerms(string turnLog)
-{
-	float[string] want;		// keyword -> the largest goal left short
-	string[int] wantOrder;		// in the order the providers asked
-	float[string] goals;
-	float[string] have;
-	string only = "";
-	foreach i, raw in split_string(turnLog + "\nTrying to provide 0 end, with nothing", "\n")
-	{
-		matcher strip = create_matcher("^(?:> )?(?:\\[[A-Z]+\\] )?(.*)$", raw);
-		string line = strip.find() ? strip.group(1) : raw;
-		matcher trying = create_matcher("^Trying to provide (.+?), (?:with|without) ", line);
-		if(trying.find())
-		{
-			foreach mod, goal in goals		// the block before this one is over
-			{
-				string kw = autokol_shortfallKeyword(mod);
-				if(kw == "" || !(have contains mod) || have[mod] >= goal) continue;
-				if(!(want contains kw)) wantOrder[count(wantOrder)] = kw;
-				if(goal > want[kw]) want[kw] = goal;
-			}
-			clear(goals);
-			clear(have);
-			goals = autokol_providerValues(trying.group(1), "");
-			only = "";		// the goal a bare number is about, when there's just one
-			if(count(goals) == 1) foreach mod in goals { only = mod; }
-			continue;
-		}
-		if(count(goals) == 0) continue;
-		matcher current = create_matcher("^We currently have (-?[0-9.]+), so we need an extra", line);
-		matcher gear = create_matcher("^With gear we can get to (.+)$", line);
-		matcher gained = create_matcher("now we have (.+)$", line);
-		string found = current.find() ? current.group(1) : gear.find() ? gear.group(1) : gained.find() ? gained.group(1) : "";
-		if(found == "") continue;
-		foreach mod, n in autokol_providerValues(found, only) { have[mod] = n; }
-	}
-	// one stat at a time, as the kit: the first goal left short
-	foreach i, kw in wantOrder { return "10" + kw + " " + want[kw].to_int() + "max"; }
-	return "";
-}
-
-void autokol_noteShortfall(string turnLog)
-{
-	string task = get_property("_autokol_lastTask");
-	location loc = my_location();
-	if(task == "" || task.starts_with("autokol_") || loc == $location[none] || autokol_inTower()) return;
-	string terms = autokol_shortfallTerms(turnLog);
-	if(terms == "") return;
-	string[string] needs = autokol_lifeMap("autokol_zoneNeedTerms");
-	string key = loc.to_string();
-	// Item drop is never a need here: autoscend's goal (900 for a 10% gland, 567 for a 15% A-Boo clue) is the drop's
-	// certainty in one fight, speed rather than a gate. The one gate it matters for, the filthworms' stench windows, is
-	// in the kit (user, 2026-11-30: "leave out the complex code, the worms 5 shadows it all, we just need that one").
-	if(terms.starts_with("10item "))
-	{
-		if((needs contains key) && needs[key].starts_with(task + "@"))
-		{
-			remove needs[key];
-			autokol_saveLifeMap("autokol_zoneNeedTerms", needs);
-		}
-		return;
-	}
-	if((needs contains key) && !needs[key].starts_with(task + "@")) return;		// a kit or stuck need of its own
-	if(needs[key] == task + "@" + terms.replace_string(",", ";")) return;
-	autokol_addNeed(loc, task, terms, "autoscend's " + task + " was left short in " + loc);
-}
+// A figure autoscend's providers ask for and don't reach ("Trying to provide 850 initiative") is not a need (user,
+// 2026-12-25: "Saving time is not a need, it's a like", "Likes can be acquired based on their benefit"). From 2026-11-29 it
+// was recorded as one, and grimwiz farmed infernal insoles and a worn tophat for about 57 turns ahead of its quests for the
+// Defiled Alcove's initiative, a zone it was already fighting in. A need is what stops a quest: a refusal
+// (autokol_stuckTerms), ghosts we can't hurt, a hold. The upgrade check weighs the rest with the statement's own weights.
 
 // After a task ran: a zone it needed something for is done once it goes on elsewhere or has nothing more there.
 void autokol_noteNeedProgress(string task, boolean spent, boolean result)
@@ -5007,7 +4912,7 @@ boolean autokol_processTasks()
 		remove_property("_autokol_currentTask");
 		if(my_turncount() > turns)
 		{
-			set_property("_autokol_lastTask", task_function);	// whose providers' shortfalls the turn's log shows
+			set_property("_autokol_lastTask", task_function);	// for a lost fight's zone (autokol_deathZone)
 			autokol_noteTaskZone(task_function, my_location());
 			remove_property("_autokol_refusals");		// a turn played breaks a run of refusals
 		}

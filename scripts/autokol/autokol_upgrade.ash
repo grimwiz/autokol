@@ -2158,7 +2158,7 @@ boolean upgradePass(boolean act)
 	// each upgrade's route (autokol_planGet) at its own budget, planned when first needed
 	autokol_route[item] route;
 	// A hole (user, 2026-11-29: "farming for gear we cant buy depends on realising that farming is the only way out of a
-	// hole"): a need is in force (a quest check refused us, or a provider was left short) and this listing pass runs only
+	// hole"): a need is in force (a quest check refused us, or a hold) and this listing pass runs only
 	// when nothing could be made or bought. Then of the gear whose route farms, the one that gives most of what the needs
 	// ask a farm turn is farmed ahead of the quests (auto_farmFirst, as a dwelling's part).
 	string holes = autokol_needTerms();
