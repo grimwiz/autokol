@@ -66,6 +66,23 @@ void main()
 	// healed to the HP it needs. None passing puts autoscend's gear back on and stops.
 	string task = get_property("_autokol_currentTask");
 	location loc = my_location();
+	// The stat gate (autokol_holdForStat), in the gear just put on: before the safety gates, whose dressings and potions
+	// would be spent on a zone we don't go into. Cancelled the same way (below).
+	if(task != "" && !autokol_inTower())
+	{
+		int worn = autokol_gateStatNow();
+		int wants = autokol_statNeededFor(loc);
+		set_property("_autokol_gateStat", worn);		// what the gate saw (autokol_raiseStatFloor)
+		if(worn < wants)
+		{
+			autokol_holdForStat(task, loc);
+			set_property("_autokol_dangerStop", my_turncount() + "@" + loc);
+			print("autokol: not going into " + loc + " for " + task + ": it wants " + wants + " " + my_primestat()
+				+ " and the gear we have on for it gives " + worn + " without buffs. The task waits behind the gate.", "red");
+			cli_execute("autokol_stat_gate_cancels_this_adventure");
+			return;
+		}
+	}
 	monster named = get_property("auto_nextEncounter").to_monster();		// what autoscend says comes next, "" for unknown
 	if(!autokol_inTower()) autokol_sweepHolds();		// old holds this measure supersedes, before this zone's own
 	boolean safe = task == "" || autokol_inTower() || autokol_zoneSurvivable(loc, named);

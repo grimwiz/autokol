@@ -1040,7 +1040,7 @@ void autokol_playWrapped(int level)
 			set_property("_autokol_abortedTask", my_turncount() + "|" + get_property("_autokol_currentTask"));
 			// the lost fight before the ghost check: autokol_noteAbortedTurn clears the task even when the abort isn't its own,
 			// and the lost fight then had no task (2026-12-23: autogrim's day stopped at the Bonerdagon with 17 turns left)
-			if(autokol_noteGaveUpFight() || autokol_noteLostFightAbort() || autokol_noteAbortedTurn() || autokol_noteRestoreFailure() || autokol_noteAmnesia()
+			if(autokol_noteHeldAbort() || autokol_noteGaveUpFight() || autokol_noteLostFightAbort() || autokol_noteAbortedTurn() || autokol_noteRestoreFailure() || autokol_noteAmnesia()
 				|| autokol_noteGaveUpFreeFight() || autokol_noteQuestTurnCap() || autokol_noteRefusedAbort())
 			{
 				set_property("_autokol_restart", true);		// an abort autokol works around: run again

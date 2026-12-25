@@ -102,6 +102,7 @@ void autokol_setStatFloor(location loc, int floor, string why, string how);
 int autokol_gateStatNow();
 int autokol_gateStatNow(stat s);
 int autokol_zoneGateStat(location loc);
+int autokol_bareStat();
 
 // The most a bump may raise a zone's floor to: 5 over what the zone wanted before (autokol_raiseStatFloor has the
 // history), uncapped where KoL gives the zone no recommendation (recommended_stat 0, as for the Haert of the Cyrpt).
@@ -128,8 +129,9 @@ void autokol_noteNoDamage(location loc, monster mob, int dealt, string result)
 	autokol_setStatFloor(loc, floor, why, floor < defence ? "its defence, capped at 5 over what the zone wanted" : "its defence");
 }
 
-// autokol's gate on a task: false skips it this turn. The zone the task last went to must pass the stat gate (its
-// recommendation plus deaths, no-damage fights and rests).
+// autokol's gate on a task: false skips it this turn. The holds the pre-adventure script recorded for it (one hit,
+// autokol_holdForDanger; stats, autokol_holdForStat) must be ones we can now meet, and we must be able to hurt the ghosts
+// of the zone it last went to.
 boolean autokol_canHurtGhosts(location loc);
 
 // The tower is autoscend's (user, 2026-11-25: "autokol needs an override for the tower levels, it needs to let go and
@@ -224,6 +226,40 @@ boolean autokol_dangerHeld(string task)
 		&& (h[9].to_int() <= 0 || numeric_modifier("Initiative") < h[9].to_int());		// 0: initiative alone won't do
 }
 
+// The stat gate on a task is tested in the same place (user, 2026-12-25, moving it there from the task gate): the
+// pre-adventure script compares our main stat without buffs, in the gear the task and autoscend have just put on, with
+// what the zone wants (autokol_statNeededFor). Before that the task gate read a simulation without the quest's own gear:
+// that day it gave autogrim 110-115 in the Black Forest where the gear worn gave 117-122, and held the zone (110) at 109.
+// Too low: the task's hold is recorded with the stat worn, and the task gate only reads it. The simulation is still used
+// there, but only for how far it has moved since the hold (levels, new gear, a loss worn off): once the stat worn plus
+// that reaches what the zone wants, the hold goes and the pre-adventure script tests again. It goes too when the simulated
+// stat alone reaches it, from the turn after the hold (once a turn, or a wrong simulation would repeat it for ever): the
+// maximizer swaps gear as the MP we want changes, so that first simulation needn't be the gear that was worn. On
+// 2026-12-25 the Hidden Apartment (165) was held at 144 in a military orb (+15) against a simulation of 174 in the beetle
+// antenna (+55), and stayed held at turns when the antenna was the pick and gave 190.
+// A hold: "<zone>;<stat worn>;<turn>;<simulated stat, added when the task gate first reads the hold>"
+void autokol_holdForStat(string task, location loc)
+{
+	autokol_noteTaskZone(task, loc);
+	autokol_setRec("autokol_statHolds", task, loc + ";" + autokol_gateStatNow() + ";" + my_turncount());
+}
+
+// The stat a held task would have in its zone now. A zone that wants no more than our stat with no gear needs no
+// simulation (autokol_zoneGateStat).
+int autokol_statHoldFigure(string task)
+{
+	string[int] h = split_string(autokol_rec("autokol_statHolds", task), ";");
+	location zone = h[0].to_location();
+	int bare = autokol_bareStat();
+	if(autokol_statNeededFor(zone) <= bare) return bare;
+	int sim = autokol_zoneGateStat(zone);
+	int heldAt = count(h) > 2 ? h[2].to_int() : 0;
+	int first = count(h) > 3 ? h[3].to_int() : sim;
+	if(count(h) < 4) autokol_setRec("autokol_statHolds", task, h[0] + ";" + h[1] + ";" + heldAt + ";" + sim);
+	int ours = h[1].to_int() + sim - first;
+	return my_turncount() > heldAt ? max(ours, sim) : ours;
+}
+
 // A safety gate's figure as maximizer terms, for the re-dressing before a fight (autokol_pre_adv.ash) and a hold's need.
 // Max HP asks for some Muscle as well, for every class: a point of Muscle is a point of max HP or more (autokol_itemHp)
 // and makes the free melee attack hit harder (user, 2026-12-22: "even a caster can use a free melee attack to save
@@ -301,16 +337,24 @@ boolean autokol_taskAllowed(string task)
 		return autokol_skipTask(task, "ghosts" + my_turncount(), loc + ", whose ghosts autoscend won't face"
 			+ " without a spell or 10 elemental damage, and our gear doesn't reach that yet.");
 	}
-	if(loc != $location[none] && autokol_statsTooLowFor(loc))
+	string statHold = autokol_rec("autokol_statHolds", task);
+	if(statHold != "")
 	{
-		string gated = get_property("_autokol_gatePullTasks");		// once a task a day, not on every refusal
-		if(!contains_text("," + gated + ",", "," + task + ","))
+		location zone = split_string(statHold, ";")[0].to_location();
+		int ours = autokol_statHoldFigure(task);
+		int needed = autokol_statNeededFor(zone);
+		if(ours < needed)
 		{
-			set_property("_autokol_gatePullTasks", gated + (gated == "" ? "" : ",") + task);
-			autokol_pullChance(task + " held back by " + loc + "'s stat gate");
+			string gated = get_property("_autokol_gatePullTasks");		// once a task a day, not on every refusal
+			if(!contains_text("," + gated + ",", "," + task + ","))
+			{
+				set_property("_autokol_gatePullTasks", gated + (gated == "" ? "" : ",") + task);
+				autokol_pullChance(task + " held back by " + zone + "'s stat gate");
+			}
+			return autokol_skipTask(task, "stat" + ours + "/" + needed, zone + ", which wants " + needed + " " + my_primestat()
+				+ " and the gear for it gives " + ours + " without buffs.");
 		}
-		return autokol_skipTask(task, "stat" + autokol_zoneGateStat(loc) + "/" + autokol_statNeededFor(loc), loc + ", which wants "
-			+ autokol_statNeededFor(loc) + " " + my_primestat() + " and the gear we'd wear there gives " + autokol_zoneGateStat(loc) + " without buffs.");
+		autokol_setRec("autokol_statHolds", task, "");		// the pre-adventure script tests it again, dressed
 	}
 	return true;
 }
@@ -783,6 +827,8 @@ int autokol_bareStat()
 	return floor(sum);
 }
 
+// For zones autokol picks itself (farms, the fallback). A quest's task is tested by the pre-adventure script, in the gear
+// it wears (autokol_holdForStat).
 // Our main stat without buffs in the gear this turn's statement picks. One simulation serves every zone while the
 // statement stands: the farm list asks for dozens of zones. What a task or the pre-adventure script adds to the statement
 // later isn't in it.
@@ -841,9 +887,9 @@ int autokol_refusedZoneStat(location loc)
 // the Wartime Hippy Camp (165 in the frat outfit, 128 Muscle) thirty times, twice, and halted for no progress.
 void autokol_noteRefusal(string task, location loc)
 {
-	if(autokol_statsTooLowFor(loc))
+	if(autokol_gateStatNow() < autokol_statNeededFor(loc))
 	{
-		autokol_noteTaskZone(task, loc);
+		autokol_holdForStat(task, loc);
 		remove_property("_autokol_refusals");
 		return;
 	}
@@ -853,11 +899,27 @@ void autokol_noteRefusal(string task, location loc)
 	set_property("_autokol_refusals", key + "#" + n);
 	if(n < 3) return;
 	remove_property("_autokol_refusals");
-	autokol_noteTaskZone(task, loc);
-	int ours = max(autokol_gateStatNow(), autokol_zoneGateStat(loc)) + 1;		// over what the gate sees, or it lets us straight back
+	int ours = autokol_gateStatNow() + 1;		// over what the gate sees, or it lets us straight back
 	int floor = max(autokol_refusedZoneStat(loc), ours);
 	autokol_setStatFloor(loc, floor, "KoL turned " + task + " away from " + loc + " 3 times in a row",
 		floor > ours ? "its recommendation in disguise" : "one over ours, without buffs (losses counted)");
+	autokol_holdForStat(task, loc);
+}
+
+// An abort during a turn whose adventure autokol itself cancelled (autokol_pre_adv.ash's stat and safety gates): some
+// autoscend code stops when an adventure doesn't happen, as L11_aridDesert does for The Oasis. The hold is recorded
+// already, so autostart just runs again and plays elsewhere. autokol_noteRefusedAbort below doesn't see these when our
+// buffed stat is over the zone's recommendation. _autokol_dangerStop is cleared when a cancelled task returns, so it's
+// only still set here when the task stopped instead. The same abort at the same turn again isn't worked around.
+boolean autokol_noteHeldAbort()
+{
+	string stop = my_turncount() + "@" + my_location();
+	if(get_property("_autokol_dangerStop") != stop) return false;
+	remove_property("_autokol_dangerStop");
+	if(!autokol_firstAbort(stop + "@held")) return false;
+	remove_property("_autokol_currentTask");
+	print("autokol: autoscend stopped because autokol held it back from " + my_location() + "; the gate holds that task, and autokol plays on.", "blue");
+	return true;
 }
 
 // An abort during a turn that KoL turned away for low stats ("Your stats are too low for this location": KoLmafia makes
@@ -890,8 +952,8 @@ void autokol_billiardsWaitsForOde(string task)
 {
 	location loc = $location[The Haunted Billiards Room];
 	remove_property("_auto_billiardsWaitsForOde");
-	autokol_noteTaskZone(task, loc);
 	autokol_raiseStatFloor(loc, "the pool drinks wait for The Ode to Booze (" + my_maxmp() + " max MP, even in gear for MP)", 0);
+	autokol_holdForStat(task, loc);		// it never gets as far as the pre-adventure script
 }
 
 // An adventure autokol chose, marked for the choice script and the fork's failure handler.
@@ -4940,7 +5002,7 @@ boolean autokol_processTasks()
 		string encounter = get_property("lastEncounter");		// for autokol_refusedHere
 		remove_property("_autokol_preAdv");		// set again only if this task tries to adventure
 		set_property("_autokol_currentTask", task_function);	// for autokol_noteAbortedTurn
-		set_property("_autokol_gateStat", autokol_zoneGateStat(autokol_taskZone(task_function)));	// what the gate saw (autokol_raiseStatFloor)
+		set_property("_autokol_gateStat", autokol_gateStatNow());	// until the pre-adventure script tests it (autokol_raiseStatFloor)
 		boolean result = call boolean run();
 		remove_property("_autokol_currentTask");
 		if(my_turncount() > turns)
