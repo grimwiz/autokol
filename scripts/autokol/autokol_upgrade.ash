@@ -1328,6 +1328,14 @@ autokol_route autokol_planGet(item it, int n, int budget)
 {
 	autokol_route r;
 	r.ok = true;
+	// a spent hoverboard stays in the closet until rollover (autokol_hoverboardOff): on 2026-12-27 the upgrade check
+	// took it straight back out ("getting hoverboard (acc1, +70.6): from the closet")
+	if(it == $item[hoverboard] && autokol_hoverboardSpent())
+	{
+		r.ok = false;
+		r.why = "the hoverboard has done its day and stays in the closet";
+		return r;
+	}
 	int need = n - item_amount(it);
 	if(need <= 0) { r.how = "held"; r.now = true; return r; }
 	if(closet_amount(it) >= need) { r.how = "closet"; r.now = true; return r; }
@@ -1834,8 +1842,8 @@ boolean autokol_dangerDial(string who, location loc, monster named, int turnCap)
 	return used;
 }
 
-// The Blood-Faced Volleyball, the familiar that does no damage which nemesis.ash wants for the Seal Clubber's Mother
-// Hellseals (its choose_potato), made on an HP farm (user, 2026-12-05: "add the craft to autokol during an hp farm so it
+// The Blood-Faced Volleyball, the familiar that does no damage which the Seal Clubber's Mother Hellseals want
+// (autokol_nemesisOwnBlowsOnly), made on an HP farm (user, 2026-12-05: "add the craft to autokol during an hp farm so it
 // happens naturally next game", after autogrim's Nemesis stopped for want of one). A seal tooth used out of combat gives
 // Bloody Hand and is used up; a volleyball used under Bloody Hand becomes a blood-faced volleyball (wiki_cache
 // Bloody_Hand.md, Blood-faced_volleyball.md), which hatchNewFamiliars hatches. The HP farm holds a seal tooth for its
@@ -1855,29 +1863,6 @@ void autokol_makeVolleyball()
 		retrieve_item(1, $item[seal tooth]);		// the stall's, again
 	}
 	hatchNewFamiliars();
-}
-
-// Restores KoLmafia's own recovery can use but won't buy, for a script that heals with it (nemesis.ash): its recovery
-// buys only from NPCs, but uses what we hold from hpAutoRecoveryItems and mpAutoRecoveryItems. The cheapest restore by
-// Meat a point, the mall's included (autokol_cheapestRestore), where an NPC doesn't sell it: n of it got through the one
-// getter, and its name put first in the list. On 2026-12-05 autogrim's Nemesis healed every Mother Hellseal's ~700 HP
-// with Tongue of the Walrus on soda water (about 3,500 Meat each) while a scroll of drastic healing was about 214.
-void autokol_stockRestores(int n)
-{
-	foreach hp in $booleans[true, false]
-	{
-		item it = autokol_cheapestRestore(hp, true);
-		if(it == $item[none] || npc_price(it) > 0) continue;		// an NPC one KoLmafia buys itself
-		autokol_route r = autokol_planGet(it, n, my_meat() / 4);
-		if(r.how != "held" && (!r.now || !autokol_doGet(it, n, r))) continue;
-		string prop = hp ? "hpAutoRecoveryItems" : "mpAutoRecoveryItems";
-		string list = get_property(prop);
-		if(!list.to_lower_case().contains_text(it.to_string().to_lower_case()))
-		{
-			set_property(prop, it.to_string().to_lower_case() + ";" + list);
-		}
-		print("autokol: " + item_amount(it) + " " + it + " held for " + (hp ? "HP" : "MP") + " recovery, the cheapest a point.", "blue");
-	}
 }
 
 // One turn towards a route that can't be had now: its farm target (auto_farmZone, auto_farmItem, auto_ncPick) and a

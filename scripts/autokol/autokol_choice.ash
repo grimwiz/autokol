@@ -84,6 +84,28 @@ boolean autokol_noEmailChoice(int choice)
 	return true;
 }
 
+// The Last Stand (173 as a hippy, 174 as a frat boy), with 999 dead on both sides: attack The Man (either boss does) and
+// use the flaregun as the first action, which wins the fight for the Order of the Silver Wossname. Beating the boss
+// without it loses the medal, so it's used here, not left to the combat script. autogrim's day stopped at this choice on
+// 2026-12-27: nothing answered it.
+boolean autokol_lastStandChoice(int choice)
+{
+	if(!($ints[173, 174] contains choice) || item_amount($item[flaregun]) == 0) return false;
+	run_choice(2, false);
+	throw_item($item[flaregun]);
+	if(current_round() > 0) run_combat();
+	return true;
+}
+
+// Allow 6-8 Weeks For Delivery (439), the snail in the Turtle Tamer's Outer Compound on the Nemesis' island: one option,
+// and every page there shows it until it's taken (nemesis fork b2d802c, 2026-11-29). autoscend doesn't know it.
+boolean autokol_snailChoice(int choice)
+{
+	if(choice != 439) return false;
+	run_choice(1);
+	return true;
+}
+
 // The "Fun" House's Clownlord door, for the in-run Nemesis (autokol_nemesisTask; from the fork's auto_choice_adv):
 // fight the Clownlord Beelzebozo when clownish enough at that step of the quest, otherwise walk away.
 boolean autokol_funHouseChoice(int choice)
@@ -151,6 +173,7 @@ void main(int choice, string page)
 	try
 	{
 		ret = autokol_ncPickChoice(choice, available_choice_options()) || autokol_treesLastStand(choice) || autokol_noEmailChoice(choice) || autokol_funHouseChoice(choice)
+			|| autokol_lastStandChoice(choice) || autokol_snailChoice(choice)
 			|| autokol_lodgeChoice(choice, available_choice_options()) || autokol_tombRetryChoice(choice, page)
 			|| auto_run_choice(choice, page);
 	}

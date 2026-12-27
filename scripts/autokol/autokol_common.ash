@@ -1624,21 +1624,78 @@ string autokol_hoverboardTerm()
 	return autokol_hoverboardSpent() ? "-equip hoverboard" : "";
 }
 
-// Once spent, takes it off (a maximizer "-equip" doesn't remove gear already worn). True if it was taken off, so the
-// caller can fill the empty accessory slot.
+// Once spent: off, and into the closet until rollover (user, 2026-12-27: "fix the code so that it cannot blow up or be
+// worn again today", "put it in the wardrobe"). The count and the "-equip" term only bind a script that dresses through
+// these functions: on 2026-12-27 autoscend put the spent board back on for four fights in the Sorceress's tower (it
+// dresses for those itself, autokol's pre-adventure script doesn't run) and nemesis.ash for seven more, and autogrim
+// got the warning. No maximizer finds gear in the closet while autoSatisfyWithCloset is off (KoLmafia's
+// InventoryManager.canUseCloset; autokol sets it off). What we closeted comes back out the next day
+// (autokol_hoverboardCloseted). True if it was taken off, so the caller can fill the empty accessory slot.
 boolean autokol_hoverboardOff()
 {
-	if(!autokol_hoverboardSpent()) return false;
+	item board = $item[hoverboard];
+	if(!autokol_hoverboardSpent())
+	{
+		if(get_property("autokol_hoverboardCloseted").to_boolean())
+		{
+			if(closet_amount(board) > 0) take_closet(closet_amount(board), board);
+			if(closet_amount(board) == 0) set_property("autokol_hoverboardCloseted", false);
+		}
+		return false;
+	}
 	boolean off = false;
 	foreach sl in $slots[acc1, acc2, acc3]
 	{
-		if(equipped_item(sl) == $item[hoverboard])
+		if(equipped_item(sl) == board)
 		{
 			equip(sl, $item[none]);
 			off = true;
 		}
 	}
+	if(item_amount(board) > 0)
+	{
+		put_closet(item_amount(board), board);
+		if(item_amount(board) == 0)
+		{
+			set_property("autokol_hoverboardCloseted", true);
+			print("The hoverboard has done its day (" + autokol_hoverboardWorn() + " adventures counted): it is in the closet until rollover.", "blue");
+		}
+		else print("The hoverboard has done its day but would not go into the closet: it is still in inventory.", "red");
+	}
+	if(get_property("autoSatisfyWithCloset").to_boolean())
+	{
+		print("autoSatisfyWithCloset is on: the closet does not keep the spent hoverboard from being worn.", "red");
+	}
 	return off;
+}
+
+// Before each turn of a script's loop (autokol_betweenTurns), for the adventures no pre-adventure count saw. Turns that
+// went by since the last look here, less those counted in between, were worn uncounted if the board is on now: all of
+// them are counted. The warning itself (KoL's own count) spends the day whatever ours says. Then the lock.
+int autokol_hoverboardSeenTurn = -1;	// this session's last look: the turn, and the count then
+int autokol_hoverboardSeenCount;
+
+void autokol_hoverboardCheck()
+{
+	item board = $item[hoverboard];
+	if(item_amount(board) + equipped_amount(board) + closet_amount(board) == 0) return;
+	int counted = autokol_hoverboardWorn();
+	int was = counted;
+	int now = my_turncount();
+	if(get_property("lastEncounter") == "Hoverboard Warning") counted = max(counted, AUTOKOL_HOVERBOARD_TURNS);
+	if(equipped_amount(board) > 0 && autokol_hoverboardSeenTurn >= 0)
+	{
+		int missed = (now - autokol_hoverboardSeenTurn) - (was - autokol_hoverboardSeenCount);
+		if(missed > 0)
+		{
+			counted += missed;
+			print("The hoverboard was worn for " + missed + " adventure(s) nothing counted: " + counted + " today.", "blue");
+		}
+	}
+	if(counted != was) set_property("_autokol_hoverboardTurns", (now - 1) + ":" + counted);
+	autokol_hoverboardSeenTurn = now;
+	autokol_hoverboardSeenCount = counted;
+	autokol_hoverboardOff();
 }
 
 // For a script that dresses with autokol_maximize (autokol_wearFor does): adds the term that keeps the board off once
