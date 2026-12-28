@@ -1896,8 +1896,9 @@ boolean autokol_farmRoute(autokol_route r, string what, int budget)
 
 // The wish list (user, 2026-12-10: "items identified as would have been used if it had been owned through the ascension
 // should be captured through the run and affordable ones can be obtained here rather than the separate buying function"):
-// gear we don't own whose value in Meat (gain x stat span x autokol_valueMeat, as every upgrade) covers its price and a
-// pull, kept for this ascension in autokol_wishList ("<ascension>|<id>:<value>:<price>:<gain>:<main stat when seen>,...",
+// gear we don't own whose value in Meat (gain x stat span x autokol_valueMeat, as every upgrade) covers its price (no
+// pull: the list is bought after the King, out of Ronin; user, 2026-12-28: "when doing the wish list there is no cost
+// of a pull"), kept for this ascension in autokol_wishList ("<ascension>|<id>:<value>:<price>:<gain>:<main stat when seen>,...",
 // each item at its best value). Two sources: every upgrade the pass found worth its cost and didn't get (Meat short, Ronin's pulls, waiting
 // behind a better buy, farming it), and the mall's gear the maximizer would wear on the baseline statement, asked once a level (autokol_noteWishes).
 // The set is limited to gear costing at most a tenth of all our Meat, Hagnk's included (user, 2026-12-10: "limit this
@@ -1912,7 +1913,7 @@ boolean autokol_farmRoute(autokol_route r, string what, int budget)
 // gain.
 void autokol_noteWish(item it, int value, int price, float gain)
 {
-	if(it == $item[none] || price <= 0 || value < (price + autokol_pullValue()) * autokol_costFactor(it) || price > autokol_totalMeat() / 10) return;
+	if(it == $item[none] || price <= 0 || value < price * autokol_costFactor(it) || price > autokol_totalMeat() / 10) return;
 	int seenAt = max(1, my_basestat(my_primestat()));
 	string[int] f = split_string(get_property("autokol_wishList"), "\\|");
 	string list = count(f) == 2 && f[0].to_int() == my_ascensions() ? f[1] : "";
@@ -2094,7 +2095,7 @@ void autokol_findCandidates(float[string] w)
 		{
 			if(!is_tradeable(it) || (in_hardcore() && !can_interact())) continue;		// no way to get it
 			int last = historical_price(it);
-			if(last > 0 && autokol_valueCap(it, g, w) < (last + autokol_pullValue()) * autokol_costFactor(it)) continue;
+			if(last > 0 && autokol_valueCap(it, g, w) < (last + (inRonin() ? autokol_pullValue() : 0.0)) * autokol_costFactor(it)) continue;
 		}
 		if(!autokol_worthGetting(it)) continue;
 		autokol_candGain[it] = g;

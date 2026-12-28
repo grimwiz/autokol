@@ -300,12 +300,72 @@ float autokol_absorbShare()
 	return AUTOKOL_DA_EFFECT * autokol_wikiAbsorb(autokol_mod("Damage Absorption"));
 }
 
-// KoLmafia's expected hit (expected_damage, on the gear on now) with Damage Absorption at AUTOKOL_DA_EFFECT
+// Underwater, our Moxie counts for less against a monster's hit, by the zone's pressure: measured, not from the wiki,
+// which gives pressure no part in damage. On 2026-12-28 autogrim took 19 clean hits (physical attacks, each with the
+// Damage Absorption, Damage Reduction, Moxie and ML KoLmafia counted just before, fight_check.py's AUTOKOL_FIGHT
+// section) in six zones from The Briny Deeps (pressure 25%) to The Caliginous Abyss (200%). Against the wiki's formula
+// they ran from 1.0 times its biggest hit in the Briny Deeps to 1.4-1.8 times from 75% down. Taking 1.2 Moxie off for
+// each point of pressure (never under 0) puts the formula within 6% of them (12 of the 19 inside its roll); one factor
+// for the whole sea, 1.6 from that morning's first three hits, was 16% out (5 of 19) and worst where Moxie is near the
+// monster's attack, since no factor makes Moxie worth less (user, 2026-12-28: "the factor is causing a problem, it was
+// temporary to be replaced when more turns were done ... modify the model to include the missing factor"). The same
+// hits fit about as well as Moxie lost by a share, or as attack gained; this form is the simplest that also fits the
+// 200% zones, where the hits stop growing once Moxie has nothing left to give. The pressure is the zone's own (Better
+// Diver did not lower the hits in An Octopus's Garden or Madness Reef). The chance a monster lands is left alone: no
+// fight has measured it. fight_check.py prints the fit, so more hits only change this number.
+float AUTOKOL_PRESSURE_MOXIE = 1.2;
+int[monster] autokol_pressure;	// the pressure of the deepest zone each monster is found in (KoLmafia's zone penalty)
+boolean autokol_pressureRead = false;
+float autokol_moxieLost(monster m)
+{
+	if(!autokol_pressureRead)
+	{
+		autokol_pressureRead = true;
+		foreach l in $locations[]
+		{
+			int p = to_int(0 - numeric_modifier("Loc:" + l, "Item Drop Penalty"));
+			if(p <= 0) continue;
+			foreach i, mm in get_monsters(l) autokol_pressure[mm] = max(autokol_pressure[mm], p);
+		}
+	}
+	return (autokol_pressure contains m) ? AUTOKOL_PRESSURE_MOXIE * autokol_pressure[m] : 0.0;
+}
+
+// the Moxie that counts against m's hit, of mox
+float autokol_guardMoxie(monster m, float mox)
+{
+	return max(0.0, mox - autokol_moxieLost(m));
+}
+
+// KoLmafia's expected hit (expected_damage, on the gear on now) with Damage Absorption at AUTOKOL_DA_EFFECT and the
+// Moxie pressure takes away (autokol_moxieLost): the formula's attack-over-Moxie part grows by what Moxie no longer covers
 float autokol_monsterDamage(monster m)
 {
 	float e = expected_damage(m);
 	if(e <= 0) return e;
-	return e / (1 - autokol_wikiAbsorb(numeric_modifier("Damage Absorption"))) * (1 - autokol_absorbShare());
+	float pre = e / (1 - autokol_wikiAbsorb(numeric_modifier("Damage Absorption")));
+	float atk = monster_attack(m);
+	float mox = my_buffedstat($stat[Moxie]);
+	float more = max(0.0, atk - autokol_guardMoxie(m, mox)) - max(0.0, atk - mox);
+	if(more > 0)
+	{
+		float base = max(0.0, atk - mox) + 0.25 * atk - numeric_modifier("Damage Reduction");
+		pre = base > 1 ? pre * (base + more) / base : pre + more;	// by share, so an elemental hit keeps its resistance
+	}
+	return pre * (1 - autokol_absorbShare());
+}
+
+// One line before a fight, for the offline check of the hit model against what the fight then does (fight_check.py): our
+// side of the wiki's monster damage formula as KoLmafia counts it now. autoscend prints its own per-turn lines, which is
+// why the check of 2026-12-22 (the wiki's absorption seen at 1.03) covered land fights only; autosea printed nothing, so
+// the sea was never measured, and on 2026-12-28 all 20 of autogrim's sea hits were over the model's biggest hit (user:
+// "i warned earlier that the wiki may have inaccuracies and to test the model against results ... maybe its a swim or
+// depth thing").
+void autokol_logFightState(string script, location loc)
+{
+	print("AUTOKOL_FIGHT " + script + " | " + loc + " | DA " + numeric_modifier("Damage Absorption") + " DR " + numeric_modifier("Damage Reduction")
+		+ " Mox " + my_buffedstat($stat[Moxie]) + " Mus " + my_buffedstat($stat[Muscle]) + " ML " + numeric_modifier("Monster Level")
+		+ " diver " + numeric_modifier("Better Diver") + " maxHP " + my_maxhp() + " HP " + my_hp());
 }
 
 // A monster's stats with autokol_modDelta's change in Monster Level: in KoL, ML adds to a monster's attack, defence and
@@ -674,6 +734,20 @@ float autokol_monsterRounds(monster mon, int cap)
 	return min(cap.to_float(), autokol_hitExposure(mon, autokol_killRounds(monster_hp(mon), dmg)));
 }
 
+// Fights the plan accepts losing, left out of a zone's decisions: the danger check (autokol_tooDangerous), the potions
+// dialled for the zone (autokol_zoneMonsters) and the gear chosen for it (autokol_gearMonsters). The school of many and
+// Peanut in the Caliginous Abyss (user, 2026-12-28: "it takes a decision to say ok, let's die a few times to avoid days
+// of progression"; "exclude the school of many from the zone decision"; of Peanut, "if we can just take the death then
+// exclude him too"). Mom's progress comes from any fight won there: on 2026-12-17 autogrim reached her on 10 wins (eyes
+// in the darkness, slithering things, one Peanut) while losing all 4 schools and 3 Peanuts. The danger check had held it
+// out until 1,032 max HP, and it lost every school anyway: 20,000 HP is over 30 rounds of spells. A monster named as the
+// one coming next is still judged.
+boolean[monster] autokol_acceptedLosses = $monsters[school of many, Peanut];
+boolean autokol_lossAccepted(monster m)
+{
+	return autokol_acceptedLosses contains m;
+}
+
 // What a turn in a zone costs in recovery, calculated from the fight model every time it's asked, never recorded (user,
 // 2026-12-20: "calculate the cost of adventuring in a zone in recovery... that should be a factor of adventuring there";
 // "dont remember zone cost, that is a trap locking zones early and never unlocking them"). For each monster that can
@@ -776,7 +850,7 @@ float autokol_instaKillChance(monster m)
 	float lands = autokol_monsterHitChance(m);
 	float atk = autokol_monAttack(m);
 	if(first <= 0 || lands <= 0 || atk <= 0) return 0.0;
-	float diff = max(0.0, atk - autokol_stat($stat[Moxie]));
+	float diff = max(0.0, atk - autokol_guardMoxie(m, autokol_stat($stat[Moxie])));
 	float dr = numeric_modifier("Damage Reduction") + autokol_modDelta["Damage Reduction"];
 	float absorb = autokol_absorbShare();		// Damage Absorption as measured (AUTOKOL_DA_EFFECT)
 	float hp = my_maxhp() + autokol_modDelta["Maximum HP"];
@@ -794,7 +868,7 @@ int autokol_maxHitOn(monster m)
 {
 	float atk = autokol_monAttack(m);
 	if(atk <= 0) return 0;
-	float diff = max(0.0, atk - autokol_stat($stat[Moxie]));
+	float diff = max(0.0, atk - autokol_guardMoxie(m, autokol_stat($stat[Moxie])));
 	float dr = numeric_modifier("Damage Reduction") + autokol_modDelta["Damage Reduction"];
 	float absorb = autokol_absorbShare();		// Damage Absorption as measured (AUTOKOL_DA_EFFECT)
 	return max(0, ceil((diff + 0.25 * atk - dr) * (1 - absorb)));
@@ -830,7 +904,7 @@ monster[int] autokol_zoneMonsters(location loc, monster named)
 	monster[int] all;
 	foreach m, rate in appearance_rates(loc)
 	{
-		if(rate > 0 && m != $monster[none] && m != named) all[count(all)] = m;
+		if(rate > 0 && m != $monster[none] && m != named && !autokol_lossAccepted(m)) all[count(all)] = m;
 	}
 	boolean skip = autokol_skipsBosses(all, true);
 	monster[int] mons;
@@ -900,7 +974,7 @@ float autokol_dangerOf(monster m)
 	float hp = max(1.0, my_maxhp() + autokol_modDelta["Maximum HP"]);
 	float atk = autokol_monAttack(m);
 	float dr = numeric_modifier("Damage Reduction") + autokol_modDelta["Damage Reduction"];
-	float hit = max(0.0, (max(0.0, atk - autokol_stat($stat[Moxie])) + 0.225 * atk - dr) * (1 - autokol_absorbShare()));
+	float hit = max(0.0, (max(0.0, atk - autokol_guardMoxie(m, autokol_stat($stat[Moxie]))) + 0.225 * atk - dr) * (1 - autokol_absorbShare()));
 	float lands = autokol_monsterHitChance(m);
 	float dmg = autokol_damagePerRound(m);
 	if(dmg <= 0 && autokol_weaponDamageFn != "") dmg = call float autokol_weaponDamageFn(m);
@@ -958,12 +1032,12 @@ boolean autokol_tooDangerous(location loc, monster mon, int rounds, float share,
 	{
 		foreach m, rate in appearance_rates(loc)
 		{
-			if(rate > 0 && m != $monster[none]) mons[count(mons)] = m;
+			if(rate > 0 && m != $monster[none] && !autokol_lossAccepted(m)) mons[count(mons)] = m;
 		}
 	}
 	else
 	{
-		mons = get_monsters(loc);
+		foreach i, m in get_monsters(loc) if(!autokol_lossAccepted(m)) mons[count(mons)] = m;
 	}
 	skipBosses = autokol_skipsBosses(mons, skipBosses);
 	float worst = -1;
@@ -985,7 +1059,7 @@ boolean autokol_tooDangerous(location loc, monster mon, int rounds, float share,
 		float all = 0;
 		foreach m, rate in appearance_rates(loc)
 		{
-			if(rate <= 0 || (skipBosses && m.boss)) continue;
+			if(rate <= 0 || (skipBosses && m.boss) || autokol_lossAccepted(m)) continue;
 			all += rate;
 			if(m == $monster[none]) continue;
 			float k = autokol_instaKillChance(m);

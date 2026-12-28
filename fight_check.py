@@ -183,3 +183,58 @@ if den: print(f" least squares, where the wiki absorbs 20% or more: {num/den:.2f
 print("\nITEM DROPS, plain rates on won fights, by the chance rate x (1 + item drop) gives:\n  chance     drops  expected   seen  seen/expected")
 for b in sorted(dropN):
     print(f" {b*10:3d}-{b*10+10:<3d}% {dropN[b]:7d}  {dropE[b]:8.1f} {dropO[b]:6d}  {dropO[b]/dropE[b]:8.2f}")
+
+# ---- hits taken in fights that carry an AUTOKOL_FIGHT line (autokol_logFightState: the scripts other than autoscend),
+# by zone, against the wiki's formula at the top of its roll (25% of the attack) with the Damage Absorption, Damage
+# Reduction, Moxie and Monster Level KoLmafia counted just before the fight (user, 2026-12-28: "test the model against
+# results ... maybe its a swim or depth thing"). The line counts for the next turn in its zone only. Pressure is the
+# wiki's penalty for the zone (wiki_cache Underwater_adventuring.md); diver is the Better Diver worn.
+PRESSURE={"the briny deeps":25,"the brinier deepers":50,"the sunken party yacht":50,"the briniest deepests":75,"an octopus's garden":100,
+    "the wreck of the edgar fitzsimmons":100,"madness reef":100,"the mer-kin outpost":100,"the skate park":100,"the coral corral":100,
+    "the ice hole":150,"mer-kin colosseum":150,"mer-kin library":150,"mer-kin gymnasium":150,"mer-kin elementary school":150,
+    "the marinara trench":200,"anemone mine":200,"the dive bar":200,"the caliginous abyss":200}
+zh=collections.defaultdict(list)
+seahits=[]
+for acct,pat in accounts(sys.argv[2:]):
+    for f in sorted(glob.glob(pat)):
+        if f[-12:-4] < "20261228": continue
+        pend=cur=None; mon=None
+        for l in open(f,errors='replace'):
+            m=re.match(r'(?:> )?AUTOKOL_FIGHT \S+ \| (.*?) \| DA ([-\d.]+) DR ([-\d.]+) Mox (-?\d+) Mus (-?\d+) ML ([-\d.]+) diver ([-\d.]+)',l)
+            if m: pend=(m[1].lower(),float(m[2]),float(m[3]),int(m[4]),float(m[6]),float(m[7])); continue
+            m=re.match(r'\[\d+\] (.*)',l)
+            if m:
+                cur=pend if pend and pend[0]==m[1].strip().lower() else None; pend=None; mon=None; continue
+            m=re.match(r'Encounter: (.*)',l)
+            if m: mon=m[1].strip().lower(); continue
+            m=re.match(r'Round \d+: You lose (\d+) hit point',l)
+            if m and cur and mon in mons and not mons[mon][3] and not mdrops[mon][0]:
+                zone,da,dr,mox,ml,diver=cur; A=mons[mon][0]+ml
+                top=(max(0,A-mox)+0.25*A-dr)*(1-wiki_absorb(da))
+                if top>=10:
+                    zh[(zone,int(diver))].append(int(m[1])/top)
+                    # for the fit below: its attack only (a hit well under the formula's lowest roll is something else,
+                    # such as a pufferfish's spines), in a zone whose pressure is known
+                    low=(max(0,A-mox)+0.2*A-dr)*(1-wiki_absorb(da))
+                    if zone in PRESSURE and int(m[1])>=0.8*low: seahits.append((PRESSURE[zone],A,mox,da,dr,int(m[1])))
+print(f"\nHITS TAKEN in AUTOKOL_FIGHT fights, over the formula's biggest hit ({sum(len(v) for v in zh.values())} hits):")
+print("  pressure diver  hits    min  median    max  zone")
+for (zone,diver),L in sorted(zh.items(),key=lambda kv:(PRESSURE.get(kv[0][0],0),kv[0])):
+    print(f"  {PRESSURE.get(zone,0):7d}% {diver:5d} {len(L):5d}  {min(L):5.2f}  {st.median(L):6.2f}  {max(L):5.2f}  {zone}")
+# ---- the Moxie pressure takes away (AUTOKOL_PRESSURE_MOXIE, autokol_common.ash): the c that best fits those hits when the
+# formula's Moxie is Moxie - c x pressure, never under 0, at the middle of its roll; "inside" counts hits within the
+# formula's roll (20% to 25% of the attack), 3% either side.
+def seafit(c,factor=1.0):
+    e=n=0
+    for P,A,mox,da,dr,h in seahits:
+        g=max(0,mox-c*P); k=(1-wiki_absorb(da))*factor
+        lo=(max(0,A-g)+0.2*A-dr)*k; hi=(max(0,A-g)+0.25*A-dr)*k
+        if lo<=0: continue
+        e+=math.log(h/((lo+hi)/2))**2; n+=(lo*0.97<=h<=hi*1.03)
+    return math.sqrt(e/max(1,len(seahits))),n
+if seahits:
+    best=min((seafit(x/20)[0],x/20) for x in range(0,61))
+    print(f"\nMOXIE LOST TO PRESSURE, fitted to {len(seahits)} of those hits (rms error of the hit, hits inside the formula's roll):")
+    for name,c,f in (("the wiki's formula",0,1.0),("every sea hit x 1.6",0,1.6),(f"Moxie - {best[1]:.2f} x pressure (best fit)",best[1],1.0)):
+        r,n=seafit(c,f); print(f"  {name:42s} {100*r:5.1f}%  {n}/{len(seahits)}")
+
