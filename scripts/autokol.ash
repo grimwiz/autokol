@@ -917,7 +917,6 @@ int AUTOKOL_SEA_MEAT = 20000;	// Meat on hand to go to the sea after the Nemesis
 // autoscend's day as its auto_begin plays it, with autokol_betweenTurns before each turn of the task loop.
 void autokol_play()
 {
-	boolean kingAtStart = inAftercore();
 	autokol_begin();
 	// autoscend aborts when a zone has had over 50 turns (adventureFailureHandler), except its power-levelling zones;
 	// autokol's farming zones are treated the same, by autoscend's own override, for the session (user, 2026-11-22)
@@ -940,9 +939,13 @@ void autokol_play()
 		}
 		consumeStuff();
 	}
-	// After the King: the rest of the Nemesis first, a step a turn (autokol_nemesisStep), then, with a turn limit (main),
-	// Meat for the turns left of it, through VeracityMeatFarm once its gate opens (autokol_vmfFarm), else in autokol's
-	// own Meat zone. The Nemesis comes first whenever the King falls, in the middle of a run too: on 2026-12-27 autogrim
+	// After the King the day's turns are still played (user, 2026-12-28: "you'd never ascend without using your days
+	// turns otherwise you'd waste them. autokol should continue with nemesis if the king has been freed, and with the sea
+	// if the nemesis quest is completed, and if gear is missing then all the way to collect the missing gear otherwise
+	// just farm the sea"), with a turn limit or without: the rest of the Nemesis first, a step a turn
+	// (autokol_nemesisStep), then the sea ("autosea farm": its quest goes past the boot only for an item we don't own,
+	// then it farms). Under AUTOKOL_SEA_MEAT, or while the Nemesis waits for its assassins, the turns farm Meat in
+	// autokol's own Meat zone. The Nemesis comes first whenever the King falls, in the middle of a run too: on 2026-12-27 autogrim
 	// freed the King partway through 50 turns and spent the rest in The Oasis, with the Nemesis waiting for the next
 	// start (user: "it should have either stopped or started on nemesis").
 	if(inAftercore())
@@ -953,8 +956,19 @@ void autokol_play()
 		boolean[location] closed;
 		boolean nemesis = autokol_nemesisWanted();
 		string waiting = "";		// what the Nemesis was waiting on when a step could do nothing (autokol_nemesisWaitingOn)
-		while((nemesis || limited) && autokol_betweenTurns())
+		while(autokol_betweenTurns())
 		{
+			// With the Nemesis done the turns go to the sea, unless Meat is short: then they farm Meat first (user,
+			// 2026-12-27: "After nemesis it's generally time to go to the sea not meatfarm", "we don't want to go to the
+			// sea with less than" 20,000 Meat). A Nemesis still waiting for its assassins farms Meat: they don't come
+			// underwater. autosea is run by main, once autokol's settings are put back; the diet and bedtime are its own.
+			if(!autokol_nemesisWanted() && my_meat() >= AUTOKOL_SEA_MEAT)
+			{
+				string sea = "autosea farm" + (limited ? " " + (get_property("_autokol_stopAtTurn").to_int() - my_turncount()) : "");
+				set_property("_autokol_seaCommand", sea);
+				print("autokol: after the King and the Nemesis, with " + my_meat() + " Meat: on to the sea (" + sea + ").", "blue");
+				break;
+			}
 			// out of adventures with stomach or liver left: autoscend's consumeStuff does nothing after the King, so the
 			// shared aftercore diet, autokol_diet.ash with Fishy off (was `autosea diet`) (user, 2026-12-04: "autogrim should not stop as out of turns or zones as
 			// it has liver"; on 2026-12-04 it stopped at 0 adventures with 14 liver left, after closing 30 zones that had played no turn only for want of adventures)
@@ -974,17 +988,6 @@ void autokol_play()
 				if(!nemesis) waiting = autokol_nemesisWaitingOn();
 				continue;		// a step it couldn't take played no turn: on to the Meat farm, or out
 			}
-			// With the Nemesis done, a turn limit's other turns go to the sea, unless Meat is short: then they farm Meat
-			// (user, 2026-12-27: "After nemesis it's generally time to go to the sea not meatfarm", "we don't want to go
-			// to the sea with less than" 20,000 Meat). A Nemesis still waiting for its assassins farms Meat: they don't
-			// come underwater. autosea is run by main, once autokol's settings are put back.
-			if(!autokol_nemesisWanted() && my_meat() >= AUTOKOL_SEA_MEAT)
-			{
-				set_property("_autokol_seaTurns", get_property("_autokol_stopAtTurn").to_int() - my_turncount());
-				print("autokol: after the King and the Nemesis, with " + my_meat() + " Meat: the other "
-					+ get_property("_autokol_seaTurns") + " turns go to the sea (autosea).", "blue");
-				break;
-			}
 			location zone = autokol_bestZone("meat", closed);
 			if(zone == $location[none]) break;
 			if(get_property("_autokol_meatFarmZone") != zone.to_string())
@@ -993,10 +996,10 @@ void autokol_play()
 				set_property("_autokol_meatFarmZone", zone.to_string());
 			}
 			set_property("_autokol_inTurn", true);
-			// whether an adventure happened, from VMF's turns or autoscend's autoAdv (adv1, or a new encounter or turn),
+			// whether an adventure happened, by autoscend's autoAdv (adv1, or a new encounter or turn),
 			// not my_turncount() before and after: a choice skipped on the Airship ("Hammering the Armory", turn 2319 on
 			// 2026-12-04) used a turn the count hadn't caught up with yet, and the zone was closed for the run
-			boolean played = autokol_vmfFarm(zone) || autokol_fallbackAdventure(zone);
+			boolean played = autokol_fallbackAdventure(zone);
 			set_property("_autokol_inTurn", false);
 			if(!played)
 			{
@@ -1004,12 +1007,9 @@ void autokol_play()
 				closed[zone] = true;
 			}
 		}
-		// started with the King already free and no turn limit: the day's other turns aren't autokol's to end with a
-		// bedtime (as before, when this start only ran nemesis.ash)
-		if(kingAtStart && !limited && !get_property("_autokol_halt").to_boolean())
+		// on to the sea: the rest of the day, its diet and its bedtime are autosea's
+		if(get_property("_autokol_seaCommand") != "")
 		{
-			print("autostart: the King is free. Next is Valhalla (" + my_class() + " life " + (my_ascensions() + 1)
-				+ " done), which autokol doesn't automate yet.", "blue");
 			return;
 		}
 	}
@@ -1302,22 +1302,9 @@ void main(string... args)
 		}
 		// one setting for the whole Nemesis, in the run and after the King (user, 2026-12-02: "remove the tatoo check, just
 		// have it gated by variable", "one variable only"): auto_nemesisInRun (autokol_nemesisInRun), an unstarted quest too
-		// (user, 2026-12-04). With it the Nemesis comes first; what's left of a turn limit then farms Meat (user,
-		// 2026-12-04: "Add after-King Meat farming"). Both are in autokol_play, after autoscend's own tasks run out.
-		if(autokol_nemesisWanted())
-		{
-			print("autostart: the King is free, so on to the Nemesis.", "blue");
-		}
-		else if(limit > 0)
-		{
-			print("autostart: the King is free and this run has a turn limit, so its turns farm Meat.", "blue");
-		}
-		else
-		{
-			print("autostart: the King is free. Next is Valhalla (" + my_class() + " life " + (my_ascensions() + 1)
-				+ " done), which autokol doesn't automate yet.", "blue");
-			return;
-		}
+		// (user, 2026-12-04). With it the Nemesis comes first; then the sea, or Meat farming while Meat is short. All of
+		// it is in autokol_play, after autoscend's own tasks run out, with a turn limit or without.
+		print("autostart: the King is free, so on to " + (autokol_nemesisWanted() ? "the Nemesis." : "the sea."), "blue");
 	}
 	if(!get_property("_autokol_dayStarted").to_boolean())
 	{
@@ -1364,11 +1351,11 @@ void main(string... args)
 			}
 		}
 	}
-	// the sea, for what a turn limit had left after the Nemesis (autokol_play), now autokol's settings are put back
-	int sea = get_property("_autokol_seaTurns").to_int();
-	remove_property("_autokol_seaTurns");
-	if(sea > 0 && my_adventures() > 0)
+	// the sea after the Nemesis (autokol_play), now autokol's settings are put back
+	string sea = get_property("_autokol_seaCommand");
+	remove_property("_autokol_seaCommand");
+	if(sea != "")
 	{
-		cli_execute("autosea " + sea);
+		cli_execute(sea);
 	}
 }

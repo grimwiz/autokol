@@ -2268,8 +2268,13 @@ string autokol_vmfMissing()
 }
 
 // One block of VMF farming in zone; false when VMF isn't ready (the turn stays autokol's) or played no turn.
+// Off (user, 2026-12-28: "vmf generally doesn't have a place in autokol at the moment as I think more money is earned
+// collecting pearls"): every caller falls through to its own Meat zone. autokol_vmf.ash still runs by hand.
+boolean AUTOKOL_VMF = false;
+
 boolean autokol_vmfFarm(location zone)
 {
+	if(!AUTOKOL_VMF) return false;
 	string missing = autokol_vmfMissing();
 	if(missing != "")
 	{
