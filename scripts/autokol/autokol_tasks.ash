@@ -958,11 +958,25 @@ void autokol_billiardsWaitsForOde(string task)
 
 // An adventure autokol chose, marked for the choice script and the fork's failure handler.
 // No turn limit here: autostart turns off autoscend's 50-turns-in-a-zone abort for the session (autokol_play).
+// A zone that played no turn with adventures in hand is one the game refuses: left out of autokol_bestZone for the
+// rest of this start (kept in memory only, so the next start asks again). KoLmafia's can_adventure and autoscend's
+// zone_isAvailable can both say yes to a zone the game won't let us into: on 2026-12-29 grimwiz, with nothing for the
+// quests at level 13, was sent to fight for experience in Endless Hell Labyrinth (a Crimbo zone), the game answered
+// "You can't get to that area", and autoscend ended its run with 26 adventures in hand.
+boolean[location] autokol_zoneRefused;
+
 boolean autokol_fallbackAdventure(location loc, string combat)
 {
 	set_property("_auto_fallbackZone", loc + "@" + my_turncount());
 	set_property("_autokol_gateStat", autokol_zoneGateStat(loc));	// what the zone gate saw (autokol_raiseStatFloor)
-	return autoAdv(loc, combat);		// "" is autoscend's own combat
+	int turn = my_turncount();
+	boolean played = autoAdv(loc, combat);		// "" is autoscend's own combat
+	if(!played && my_turncount() == turn && my_adventures() > 0)
+	{
+		autokol_zoneRefused[loc] = true;
+		print("autokol: " + loc + " played no turn with " + my_adventures() + " adventures in hand, so it's left out of the zone choice for the rest of this start.", "blue");
+	}
+	return played;
 }
 
 boolean autokol_fallbackAdventure(location loc)
@@ -1074,7 +1088,21 @@ void autokol_addNeed(location loc, string task, string terms, string why)
 //     2026-11-28 autogrim, at 0% item drop, was left there with only autoscend's stench terms.
 //   - A-Boo Peak (L9_aBooPeak, "Nevermind, that peak is too scary!"): a clue's cold and spooky damage against our HP;
 //     autogrim was 40 HP short on 2026-11-28.
+//   - Sonofa Beach (L12_sonofaBeach and L12_sonofaPrefix, "Something is keeping us from getting a suitable combat rate
+//     for [Lobsterfrogmen]"): autoscend goes there only with some +combat (anything over 0), and its Battlefield waits
+//     for the Lighthouse, so with none the war stands still. On 2026-12-29 grimwiz, in its first hardcore run without
+//     Musk of the Moose or Carlweather's Cantata (softcore perms), reached level 13 with the war at no kills and spent
+//     23 turns fighting for experience. User: "farm for a +combat item": the need makes the upgrade check make, buy or
+//     farm one (monster bait is 20 red and 15 white pixels at the Crackpot Mystic's Shed). The need is +5, the least a
+//     piece gives; more would only save turns. The ninja snowmen's line of the same kind needs no entry: autoscend
+//     takes the eXtreme slope instead.
 // progress: the zone's progress property (Twin Peak's twinPeakProgress bits).
+// HELD BACK: the weights here only say what matters more within a need. What they count for is worked out each time they
+// go into a statement (autokol_balancedTerms): every term gets a cap, and all of them together are worth no more than a
+// turn, nor than 40% of the statement's score. So a need saved in an earlier version is held to today's rule too.
+// Without that one need outweighs everything else (user, 2026-12-15: "prioritising one thing will make compramises that
+// break the goal in different ways"; 2026-12-29: "align autokol's stuck needs with this method").
+string AUTOKOL_STUCK_LOBSTER = "Something is keeping us from getting a suitable combat rate for [Lobsterfrogmen] in [Sonofa Beach]";
 string autokol_stuckTerms(string line, int p)
 {
 	if(line == "Can't complete any task at the Great Overlook Lodge")
@@ -1086,6 +1114,7 @@ string autokol_stuckTerms(string line, int p)
 		return terms == "" ? "" : terms.substring(1);
 	}
 	if(line == "Nevermind, that peak is too scary!") return "10cold resistance,10spooky resistance,1hp";
+	if(line == AUTOKOL_STUCK_LOBSTER) return "10combat 5max";
 	return "";
 }
 
@@ -1132,7 +1161,9 @@ void autokol_noteStuck(string turnLog)
 	if(contains_text(turnLog, "Can't complete any task at the Great Overlook Lodge")) autokol_unlockLodgePantry();
 	string[string] zoneOf = {"Can't complete any task at the Great Overlook Lodge": "Twin Peak",
 		"Nevermind, that peak is too scary!": "A-Boo Peak"};
-	string[string] propOf = {"Twin Peak": "twinPeakProgress", "A-Boo Peak": "booPeakProgress"};
+	zoneOf[AUTOKOL_STUCK_LOBSTER] = "Sonofa Beach";
+	string[string] propOf = {"Twin Peak": "twinPeakProgress", "A-Boo Peak": "booPeakProgress",
+		"Sonofa Beach": "sidequestLighthouseCompleted"};
 	string[string] needs = autokol_lifeMap("autokol_zoneNeedTerms");
 	boolean changed = false;
 	foreach key, v in needs		// a stuck need ends when its progress property moves
@@ -1485,7 +1516,7 @@ boolean autokol_noteAbortedTurn()
 	if(!autokol_firstAbort(my_turncount() + "@" + loc)) return false;
 	if(task != "") autokol_noteTaskZone(task, loc);
 	autokol_raiseStatFloor(loc, "autoscend stopped before going into " + loc + " because we can't hurt its ghosts", 0);
-	if(task != "") autokol_addNeed(loc, task, autokol_ghostTerms(loc), "we can't hurt the ghosts in " + loc);
+	if(task != "") autokol_addNeed(loc, task, autokol_ghostTerms(loc).replace_string(" dmg", " dmg 10max"), "we can't hurt the ghosts in " + loc);
 	return true;
 }
 
@@ -2156,7 +2187,7 @@ location autokol_bestZone(string goal, boolean[location] skip)
 		location[int] order;
 		foreach loc in autokol_safeFarmZones()
 		{
-			if(skip contains loc) continue;
+			if((skip contains loc) || (autokol_zoneRefused contains loc)) continue;
 			meat[loc] = autokol_zoneMeatPerTurn(loc);
 			order[count(order)] = loc;
 		}
@@ -2172,7 +2203,7 @@ location autokol_bestZone(string goal, boolean[location] skip)
 	float bestScore = autokol_zoneNone;
 	foreach loc in autokol_safeFarmZones()
 	{
-		if(skip contains loc) continue;
+		if((skip contains loc) || (autokol_zoneRefused contains loc)) continue;
 		float score = autokol_zoneScore(loc, goal);
 		if(score == autokol_zoneNone) continue;
 		if(score > bestScore || (score == bestScore && loc.to_string() < best.to_string()))
@@ -2315,6 +2346,22 @@ boolean autokol_vmfFarm(location zone)
 	return turns > 0;
 }
 
+// A fallback adventure in the best zone for a goal; when the game refuses the zone (autokol_zoneRefused), the next best
+// one in the same step, so a refused zone doesn't leave autoscend with nothing done and end its run.
+boolean autokol_fallbackBest(string goal, location zone)
+{
+	boolean played = autokol_fallbackAdventure(zone);
+	while(!played && (autokol_zoneRefused contains zone))
+	{
+		location next = autokol_bestZone(goal);
+		if(next == $location[none] || next == zone) break;
+		zone = next;
+		print("autokol: the next best zone instead: " + zone + ".", "blue");
+		played = autokol_fallbackAdventure(zone);
+	}
+	return played;
+}
+
 // viaAutoscend: try autoscend's own power-levelling (free fights, scaling zones) before autokol's experience zone.
 boolean autokol_fallbackTask(boolean viaAutoscend)
 {
@@ -2342,7 +2389,7 @@ boolean autokol_fallbackTask(boolean viaAutoscend)
 				+ get_property("auto_permanentReserve") + " kept for permanent purchases), so farming Meat in " + zone
 				+ " (about " + round(autokol_zoneMeatPerTurn(zone)) + " a turn).", "blue");
 			if(autokol_vmfFarm(zone)) return true;
-			return autokol_fallbackAdventure(zone);
+			return autokol_fallbackBest("meat", zone);
 		}
 	}
 	if(autokol_holdNeeds("", "powerlevelling is next"))		// a held task's gate as a need: a pull or purchase before powerlevelling
@@ -2363,7 +2410,7 @@ boolean autokol_fallbackTask(boolean viaAutoscend)
 	{
 		print("autokol: nothing for the quests, so fighting for experience in " + zone + ".", "blue");
 	}
-	return autokol_fallbackAdventure(zone);
+	return autokol_fallbackBest("xp", zone);
 }
 
 // ---- HP farming (user, 2026-11-22: "move HP farming into autokol"; from the grimwiz fork: 5ff12b62, 360f618e,
@@ -2595,7 +2642,8 @@ boolean autokol_hitsCostNothing(location loc, monster mob)
 // Spell gear and weapon gear are both tried where we know a damage spell, each maximized and valued by V, and the better
 // worn (user: "when this class of weapon is available it generally takes over and even clubbers become casters").
 //
-// Hints, comma separated: "gain <Meat a point> <keyword> [<n>max]", "<weight> <keyword> [<n>max]" for a need, rules
+// Hints, comma separated: "gain <Meat a point> <keyword> [<n>max] [<n>step]" (step: the gain counts in whole steps of
+// n), "<weight> <keyword> [<n>max]" for a need, rules
 // passed on as they are ("+equip X", "-equip X", "+outfit X", "sea", "-tie", "effective", "melee", "-familiar", or
 // "rule <term>" for a weird fight's own weighted term), and
 // the flags "defensive" (survival only: no gains), "spellonly" and "weapononly".
@@ -2611,6 +2659,7 @@ record autokol_hint
 	string key;		// the maximizer keyword ("item", "hot resistance")
 	boolean capped;
 	float cap;
+	float step;		// "3step": the gain counts in whole steps of 3 (0 = every point counts)
 	string raw;
 };
 
@@ -2643,6 +2692,12 @@ autokol_hint[int] autokol_parseHints(string hints)
 		{
 			h.kind = "gain";
 			body = tok.substring(5);
+		}
+		matcher st = create_matcher("\\s+([0-9.]+)step\\b", body.to_lower_case());
+		if(h.kind == "gain" && st.find())
+		{
+			h.step = st.group(1).to_float();
+			body = body.substring(0, st.start()) + body.substring(st.end());
 		}
 		autokol_term t = autokol_parseTerm(body);
 		boolean weighted = create_matcher("^\\s*-?[0-9.]", body).find();
@@ -2685,9 +2740,10 @@ string autokol_hintModifier(string key)
 	case "mp regen max": return "MP Regen Max";
 	}
 	string out = "";
-	foreach i, w in split_string(key, " ")
+	foreach i, w in split_string(key.replace_string(" dmg", " damage"), " ")
 	{
 		if(w == "") continue;
+		if(w == "res") w = "resistance";		// "hot res", "all res"
 		out += (out == "" ? "" : " ") + w.substring(0, 1).to_upper_case() + w.substring(1);
 	}
 	return out;
@@ -3203,6 +3259,174 @@ string autokol_statCapRules(string hints)
 	return out;
 }
 
+// ---- Needs as priced, capped gains ----
+// WHY EXCESS WEIGHTS ARE HELD BACK. A need hint ("-25combat", "5 item") carries a priority, not a price, and often no
+// cap. The gear value gives the needs of a statement a share of its whole score, all of it where fights can't hurt,
+// spread over the cap or over 20 points when there is none. So one uncapped need outweighed everything else together:
+// on 2026-12-29 autosea's "-25combat" for The Mer-Kin Outpost's stashbox came out at -517, then -985, then -14,930 a
+// point against 19.7 for a point of Mysticality. autogrim went from 637 HP and 378 Mysticality to 379 and 349, the zone
+// was then too dangerous to enter and 50 turns went elsewhere; the upgrade check, scoring by the same statement, bought
+// a 239,999 Meat shirt for its -5. The user's rule, broken again: "prioritising one thing will make compramises that
+// break the goal in different ways" (2026-12-15); "they all need something to stop runaway breakage, generically,
+// across every weight" (2026-12-21); "the root problem might be the -25 combat. that seems unbalanced" (2026-12-29).
+// So a script asks for what a step wants as a gain with a price and a cap, built here, and never as a bare need.
+// The one rule for all of them: a hunt is worth so much a turn at the best rate gear and the game allow, and each
+// point is worth its share of that best rate, up to the cap. The whole term is then never worth more than the hunt.
+// This prices a point at its worth near the cap, the least it is worth: the first points of a hunt save more turns
+// than the last, so a hunt far from its cap is under-priced, never over-priced.
+
+// "gain <price> <key> <cap>max", the key with a leading "-" for a modifier wanted down (as "-combat").
+string autokol_needGain(string key, float price, float cap)
+{
+	if(price <= 0 || cap <= 0) return "";
+	boolean less = key.starts_with("-");
+	return "gain " + (less ? "-" : "") + to_string(price, "%.2f") + " " + (less ? key.substring(1) : key) + " " + to_string(cap, "%.0f") + "max";
+}
+
+// A zone's non-combats (or, with combats, its fights) come sooner. The game takes a non-combat when a roll of 1 to 100
+// is over the zone's combat rate plus our modifier, counts a modifier in full only up to 25 either way, and can only
+// take a non-combat from a 100% zone with a modifier (wiki: Combat Frequency). So the best non-combat chance is 100
+// less the zone's rate plus the cap, the cap being 25 or the zone's rate if that is less; a turn of the hunt at that
+// best chance is worth a turn, and a point its share. HELD BACK: see "Needs as priced, capped gains" above.
+string autokol_huntGain(location loc, boolean combats)
+{
+	float rate = loc.combat_percent;
+	float turn = autokol_turnValue(my_meat());
+	if(combats)
+	{
+		// more fights; in a zone already at 100% (the Mer-kin Gymnasium's locker) the wiki says more combat still helps and
+		// gives no rate, so the same share is used there
+		float cap = 25;
+		return autokol_needGain("combat", turn / (rate + cap), cap);
+	}
+	float cap = min(25.0, rate);
+	if(cap <= 0) return "";
+	return autokol_needGain("-combat", turn / (100 - rate + cap), cap);
+}
+
+// A drop comes sooner. Drops come at 100 + item drop + the zone's penalty (0 or less; an underwater zone's pressure
+// less Better Diver) percent of their normal rate, so a point of item drop adds one percent of normal. worth: what a
+// turn of the hunt is worth at the best rate our gear reaches (autokol_reach); a point is its share of that best rate,
+// up to that reach. "" when the penalty leaves no drops even then. HELD BACK: see "Needs as priced, capped gains".
+string autokol_dropGain(float worth, float penalty)
+{
+	float reach = autokol_reach("item", false);
+	float best = 100 + reach + min(0.0, penalty);
+	if(best <= 0 || reach <= 0) return "";
+	return autokol_needGain("item", worth / best, reach);
+}
+
+// Any bare need left in a script's hints, as a priced, capped gain: autokol_wearFor passes every hint through here, so a
+// term the user saved in a setting years ago (autosea_maximize, autosea_dropMaximize, autohobo_maximize,
+// autoslime_maximize) is held to the same rule as the scripts' own (user, 2026-12-29: "their historical settings won't
+// use techniques developed later"). HELD BACK: see "Needs as priced, capped gains" above.
+//   - All the bare needs together are worth one turn, at their caps, shared by their weights: a lone need comes out as
+//     autokol_huntGain or autokol_dropGain would price it.
+//   - The cap is the term's own, or what gear reaches when that is less or it has none (combat: 25, the game's limit).
+//   - Survival, damage and regen terms are dropped: the fight model prices them in every outfit already, and a second
+//     price on top is the same excess weight. Experience is never a need.
+//   - A modifier the script already asks for as a gain or a rule is dropped too: the script's own price stands.
+// Flags, rules, "+equip", "-equip", "+outfit", "sea" and the like go through as they are, each once.
+boolean[string] AUTOKOL_FIGHT_MODS = $strings[Muscle, Mysticality, Moxie, Maximum HP, Damage Reduction, Damage Absorption,
+	Initiative, Spell Damage, Spell Damage Percent, Weapon Damage, Weapon Damage Percent, HP Regen Min, HP Regen Max,
+	MP Regen Min, MP Regen Max];
+boolean[string] autokol_droppedSaid;
+string autokol_pricedHints(location loc, string hints)
+{
+	boolean[string] asked;		// modifiers the script prices or rules on itself
+	foreach i, h in autokol_parseHints(hints)
+	{
+		if(h.kind == "gain") asked[autokol_hintModifier(h.key)] = true;
+		if(h.kind != "rule") continue;
+		autokol_term t = autokol_parseTerm(h.raw);
+		if(t.ok && create_matcher("^\\s*-?[0-9.]", h.raw).find()) asked[autokol_hintModifier(t.key)] = true;
+	}
+	string out = "";
+	boolean[string] seen;
+	string[int] key;
+	float[int] weight;
+	float[int] cap;
+	float[int] span;		// what the term's price is shared over: its cap, or the zone's best rate for a hunt
+	float total = 0;
+	foreach i, raw in split_string(hints, ",")
+	{
+		string tok = trim(raw);
+		string low = tok.to_lower_case();
+		if(tok == "" || (seen contains low)) continue;
+		seen[low] = true;
+		autokol_term t = autokol_parseTerm(tok);
+		string mod = t.ok ? autokol_hintModifier(t.key) : "";
+		boolean plain = !t.ok || tok.starts_with("+") || low.starts_with("gain ") || low.starts_with("rule ")
+			|| low.contains_text("equip") || low.contains_text("outfit") || ($strings[defensive, spellonly, weapononly] contains low);
+		if(!plain && mod.to_modifier() == $modifier[none] && !create_matcher("^\\s*-?[0-9.]", tok).find()) plain = true;	// "sea", "melee"
+		if(plain)
+		{
+			out += (out == "" ? "" : ", ") + tok;
+			continue;
+		}
+		if(t.weight == 0 || (asked contains mod)) continue;
+		if((AUTOKOL_FIGHT_MODS contains mod) || (mod.contains_text("Experience") && mod != "Familiar Experience"))
+		{
+			if(!(autokol_droppedSaid contains low)) print("autokol: gear term \"" + tok + "\" left out: "
+				+ (mod.contains_text("Experience") ? "experience is never a need." : "the fight model prices it already."), "blue");
+			autokol_droppedSaid[low] = true;
+			continue;
+		}
+		asked[mod] = true;
+		boolean less = t.weight < 0;
+		float c;
+		float over;
+		if(mod == "Combat Rate")
+		{
+			c = min(t.capped ? autokol_absf(t.cap) : 25.0, 25.0);
+			float rate = loc.combat_percent;
+			if(less) c = min(c, rate);
+			over = less ? 100 - rate + c : rate + c;
+		}
+		else
+		{
+			c = autokol_reach(t.key, less);
+			if(c <= 0) c = 20;		// nothing we own moves it, or KoLmafia has no modifier for it
+			if(t.capped) c = min(c, autokol_absf(t.cap));
+			over = c;
+			if(mod == "Item Drop" && !less)
+			{
+				over = 100 + c + min(0.0, numeric_modifier("Loc:" + loc, "Item Drop Penalty") + max(0.0, numeric_modifier("Better Diver")));
+			}
+		}
+		if(c <= 0 || over <= 0) continue;
+		int n = count(key);
+		key[n] = (less ? "-" : "") + t.key;
+		weight[n] = autokol_absf(t.weight);
+		cap[n] = c;
+		span[n] = over;
+		total += weight[n] * over;
+	}
+	foreach n, k in key
+	{
+		string g = autokol_needGain(k, autokol_turnValue(my_meat()) * weight[n] / total, cap[n]);
+		if(g != "") out += (out == "" ? "" : ", ") + g;
+	}
+	return out;
+}
+
+// Hints as terms KoLmafia's maximizer and statementWeights read, for a script that hands the upgrade check its hints
+// rather than a finished statement: "gain " and "rule " off the front, flags and steps out. A finished statement comes
+// back as it was.
+string autokol_plainTerms(string hints)
+{
+	string out = "";
+	foreach i, raw in split_string(hints, ",")
+	{
+		string tok = trim(raw);
+		string low = tok.to_lower_case();
+		if(tok == "" || ($strings[defensive, spellonly, weapononly] contains low)) continue;
+		if(low.starts_with("gain ") || low.starts_with("rule ")) tok = create_matcher("\\s+[0-9.]+step\\b", tok.substring(5)).replace_all("");
+		out += (out == "" ? "" : ", ") + tok;
+	}
+	return out;
+}
+
 autokol_gearCtx autokol_gearContext(autokol_hint[int] hs, string mode)
 {
 	boolean defensive = false;
@@ -3213,22 +3437,37 @@ autokol_gearCtx autokol_gearContext(autokol_hint[int] hs, string mode)
 	c.turnValue = autokol_turnValue(my_meat());
 	c.lossCost = autokol_lossCost(c.turnValue, c.mpPrice);
 	float gain = 0;
+	boolean gains = false;
 	if(!defensive)
 	{
 		foreach i, h in hs
 		{
-			if(h.kind == "gain") gain += h.weight * (h.capped ? min(autokol_hintNow(h.key), h.cap) : autokol_hintNow(h.key));
+			if(h.kind != "gain") continue;
+			gains = true;
+			float now = autokol_hintNow(h.key);
+			// a gain wanted down ("gain -32 combat 25max") counts down to minus its cap
+			if(h.capped) now = h.weight < 0 ? max(now, 0 - h.cap) : min(now, h.cap);
+			// a gain that only pays in whole steps (pearl progress: a sixtieth for each 3 resistance) is valued in whole
+			// steps: priced a point at a time, cold resistance 17 looked two thirds of a step better than 15 and is none
+			if(h.step > 0) now = floor(now / h.step) * h.step;
+			gain += h.weight * now;
 		}
 	}
-	c.gain = max(c.turnValue, gain);
+	// Hints with gains: the turn is worth those gains, with no floor. A floor at the turn value made every outfit under
+	// it score the same, so a step of pearl resistance was worth nothing until it passed the floor (autogrim 2026-12-29:
+	// 48 Briniest Deepests fights at the least pearl progress, each gear line "asking for 0% of the gains").
+	c.gain = gains ? gain : c.turnValue;
 	c.mode = mode;
 	return c;
 }
 
 // The maximizer statement for a zone (or one monster) and an attack mode, from the hints: every weight in Meat a turn.
-// autokol_gainScale is the share of the hints' gains the statement asks for (autokol_wearFor's walk from generic gear to
-// specialised gear); the value of an outfit (autokol_gearValueNow) always counts the gains in full.
+// autokol_gainScale and autokol_fightScale are the shares of the hints' gains and of the fight terms the statement asks
+// for (autokol_wearFor's walk from generic gear, fight terms only, to specialised gear, gains only). They scale the
+// finished weights, after the needs and the balance cap; the value of an outfit (autokol_gearValueNow) always counts
+// both in full.
 float autokol_gainScale = 1.0;
+float autokol_fightScale = 1.0;
 string autokol_gearStatement(location loc, monster mon, string hints, string mode)
 {
 	autokol_hint[int] hs = autokol_parseHints(hints);
@@ -3241,6 +3480,7 @@ string autokol_gearStatement(location loc, monster mon, string hints, string mod
 	float[string] cap;
 	float hurt = 0;			// the chance a fight here costs HP
 	boolean[string] fightTerm;	// survival, damage and regen terms; the rest (gains, needs) are non-combat
+	boolean[string] gainTerm;
 	autokol_gearWin = 1;
 	if(count(mobs) > 0)
 	{
@@ -3307,8 +3547,13 @@ string autokol_gearStatement(location loc, monster mon, string hints, string mod
 	foreach i, h in hs
 	{
 		if(h.kind != "gain" || defensive) continue;
-		float g = h.weight * autokol_gearWin * autokol_gainScale;
+		// at the chance to win in the gear on; in gear that can't win at all the gain keeps its whole weight, or it would
+		// drop out of every step built on that gear and nothing would ask for it (autogrim, 2026-12-29: The Mer-Kin
+		// Outpost's "-32 combat" was in no statement of the walk, whose first step had put on an outfit that loses, and
+		// the outfit kept had no -combat in a zone that is all fights without it). The model still values each step whole.
+		float g = h.weight * (autokol_gearWin > 0 ? autokol_gearWin : 1.0);
 		w[h.key] += g;
+		gainTerm[h.key] = true;
 		if(h.capped) { capped[h.key] = true; cap[h.key] = h.cap; }
 	}
 	// regen, priced the same way
@@ -3365,8 +3610,9 @@ string autokol_gearStatement(location loc, monster mon, string hints, string mod
 	foreach i, h in hs if(h.kind == "rule") out += (out == "" ? "" : ", ") + h.raw;
 	string caps = autokol_statCapRules(hints);
 	if(caps != "") out += (out == "" ? "" : ", ") + caps;
-	foreach k, v in w
+	foreach k, v0 in w
 	{
+		float v = v0 * ((fightTerm contains k) ? autokol_fightScale : (gainTerm contains k) ? autokol_gainScale : 1.0);
 		if(autokol_absf(v) < 0.001) continue;
 		out += (out == "" ? "" : ", ") + to_string(v, "%.3f") + " " + k + (capped contains k ? " " + to_string(cap[k], "%.0f") + "max" : "");
 	}
@@ -3422,29 +3668,160 @@ float autokol_needScore(string stmt, string hints)
 }
 
 string[string] autokol_gearChosen;
+item[string, slot] autokol_gearOutfit;	// the items of each choice: what the model valued is what is worn (autokol_wearOutfit)
 int[string] autokol_gearChosenAt;
 string[string] autokol_gearChosenMode;
 string[string] autokol_gearStmtOf;	// the statement each choice was valued on, kept outfits too (autokol_castGearBuffs)
 location autokol_lastGearLoc;		// the zone and statement autokol_wearFor last dressed for
 string autokol_lastGearStmt;
+// The outfit on now, and putting one back on item for item. An outfit the model has valued is worn as it was valued:
+// maximizing its statement again does not give the same outfit (autogrim, 2026-12-29: the step valued at 1,109 Meat had a
+// shark jumper and scale-mail underwear, and two more maximizes of that statement ended on Hellish harness, Pantaloons of
+// Hatred and wax face; user: "There's no point calculating if you ignore it"). False when a piece is no longer to hand.
+item[slot] autokol_outfitNow()
+{
+	item[slot] o;
+	foreach sl in $slots[hat, weapon, off-hand, back, shirt, pants, acc1, acc2, acc3] o[sl] = equipped_item(sl);
+	return o;
+}
+
+boolean autokol_wearOutfit(item[slot] o)
+{
+	if(count(o) == 0) return false;
+	foreach sl, it in o
+	{
+		if(it != $item[none] && equipped_item(sl) != it && item_amount(it) == 0 && equipped_amount(it) == 0) return false;
+	}
+	foreach sl in $slots[weapon, off-hand, hat, back, shirt, pants, acc1, acc2, acc3]
+	{
+		if((o contains sl) && equipped_item(sl) != o[sl] && !equip(sl, o[sl])) return false;
+	}
+	foreach sl, it in o if(equipped_item(sl) != it) return false;
+	return true;
+}
+
+// What the model makes of the outfit on now, for comparing outfits: the turn's value plus the statement's need terms,
+// and far below everything when it breaks one of the hints' rules or has no number.
+float autokol_mixScore(location loc, monster mon, string hints, string mode, string stmt)
+{
+	if(!autokol_rulesMet(hints)) return -999999;
+	float v = autokol_gearValueNow(loc, mon, hints, mode);
+	string vs = v.to_string().to_lower_case();
+	if(vs.contains_text("nan") || vs.contains_text("infinity")) return -999999;	// ASH ranks NaN above every number
+	return v + autokol_needScore(stmt, hints);
+}
+
+// Mixes the walk's outfits. KoLmafia's maximizer rates every piece on its own and puts forward the best one a slot
+// (Evaluator.java: maxUseful is 1 a slot, 3 for accessories), so one statement never finds an outfit whose pieces pay
+// off together, and a minimum on a term makes it fail where outfits exist (autogrim, 2026-12-29: The Briniest Deepests
+// with "cold resistance 12 min" failed and with 15 it reached 20; The Dive Bar failed at every minimum while a
+// hand-picked outfit with sleaze resistance 15 scored 409 on the model against the walk's 184). The maximizer still
+// names the pieces: each step's outfit is its best piece a slot at that step's weights. Starting from the outfit on
+// (the best step), this tries the other steps' pieces a slot at a time (weapon and off-hand as the pair a step wore)
+// and keeps a swap the model values higher, twice over at most. User, 2026-12-29: no "convoluted duplicate of
+// something which already exists": the pieces and what can be worn stay KoLmafia's, the valuing is the model's.
+// Returns the number of swaps kept; the mixed outfit is on.
+// Three accessory slots take the best three of more than three (user, 2026-12-29: "checking the top 6 for the best
+// three may make sense"): "more" holds the next accessories each step's statement put forward
+// (autokol_nextAccessories). Without them the piece that mattered was never offered: in The Briniest Deepests ghost of a
+// necklace ranked fourth at the last two steps, and wearing it for the diving muff took the outfit from 987 Meat a turn
+// at cold resistance 17 to 1,137 at 18.
+boolean[item] autokol_nextAccessories(string stmt)
+{
+	boolean[item] out;
+	boolean[item] on;
+	string ex = "";
+	foreach sl in $slots[acc1, acc2, acc3]
+	{
+		item it = equipped_item(sl);
+		if(it == $item[none] || (on contains it)) continue;
+		on[it] = true;
+		ex += ", -equip " + it;
+	}
+	if(ex == "") return out;
+	// simulated: the same statement without the accessories on; nothing is worn, bought or made
+	foreach i, r in maximize(stmt + ex, 0, 0, true, true)
+	{
+		if(r.item != $item[none] && to_slot(r.item) == $slot[acc1] && item_amount(r.item) + equipped_amount(r.item) > 0) out[r.item] = true;
+	}
+	return out;
+}
+
+int autokol_mixTried;
+int autokol_mixOutfits(item[int, slot] seen, boolean[item] more, location loc, monster mon, string hints, string mode, string stmt)
+{
+	item[slot] top = autokol_outfitNow();
+	float cur = autokol_mixScore(loc, mon, hints, mode, stmt);
+	int kept = 0;
+	autokol_mixTried = 0;
+	boolean[item] accs;
+	foreach n in seen foreach sl in $slots[acc1, acc2, acc3] accs[seen[n, sl]] = true;
+	foreach it in more accs[it] = true;
+	foreach pass in $ints[1, 2]
+	{
+		int keptBefore = kept;
+		boolean[string] hands;
+		hands[top[$slot[weapon]] + "|" + top[$slot[off-hand]]] = true;
+		foreach n in seen
+		{
+			item w = seen[n, $slot[weapon]];
+			item o = seen[n, $slot[off-hand]];
+			if(hands contains (w + "|" + o)) continue;
+			hands[w + "|" + o] = true;
+			item wasW = top[$slot[weapon]];
+			item wasO = top[$slot[off-hand]];
+			top[$slot[weapon]] = w;
+			top[$slot[off-hand]] = o;
+			autokol_mixTried += 1;
+			float s = autokol_wearOutfit(top) ? autokol_mixScore(loc, mon, hints, mode, stmt) : -999999.0;
+			if(s > cur) { cur = s; kept += 1; }
+			else { top[$slot[weapon]] = wasW; top[$slot[off-hand]] = wasO; }
+		}
+		foreach sl in $slots[hat, back, shirt, pants, acc1, acc2, acc3]
+		{
+			boolean acc = $slots[acc1, acc2, acc3] contains sl;
+			boolean[item] pieces;
+			if(acc) pieces = accs;
+			else foreach n in seen pieces[seen[n, sl]] = true;
+			foreach it in pieces
+			{
+				if(it == top[sl]) continue;
+				if(acc && (it == top[$slot[acc1]] || it == top[$slot[acc2]] || it == top[$slot[acc3]])) continue;
+				item was = top[sl];
+				top[sl] = it;
+				autokol_mixTried += 1;
+				float s = autokol_wearOutfit(top) ? autokol_mixScore(loc, mon, hints, mode, stmt) : -999999.0;
+				if(s > cur) { cur = s; kept += 1; }
+				else top[sl] = was;
+			}
+		}
+		if(kept == keptBefore) break;
+	}
+	autokol_wearOutfit(top);
+	return kept;
+}
+
 boolean autokol_wearFor(string who, location loc, monster mon, string hints)
 {
-	string key = loc + "|" + mon + "|" + hints + "|" + my_level();
+	string key = loc + "|" + mon + "|" + hints + "|" + my_level();		// the hints as given: prices move with our Meat
+	hints = autokol_pricedHints(loc, hints);
 	if((autokol_gearChosen contains key) && my_turncount() - autokol_gearChosenAt[key] < 10)
 	{
-		autokol_attackMode = autokol_gearChosenMode[key];
-		autokol_lastGearLoc = loc;
-		autokol_lastGearStmt = autokol_gearStmtOf[key];
-		if(autokol_gearChosen[key] == "") return true;	// the outfit that was on was kept (below)
-		return autokol_maximize(autokol_gearChosen[key], false);
+		if(autokol_wearOutfit(autokol_gearOutfit[key]))
+		{
+			autokol_attackMode = autokol_gearChosenMode[key];
+			autokol_lastGearLoc = loc;
+			autokol_lastGearStmt = autokol_gearStmtOf[key];
+			return true;
+		}
+		remove autokol_gearChosen[key];		// a piece of it is gone: chosen again
 	}
 	string low = hints.to_lower_case();
 	string[int] modes;
 	if(!low.contains_text("weapononly") && autokol_strongestSpell($monster[none], false) != $skill[none]) modes[count(modes)] = "spell";
 	if(!low.contains_text("spellonly") || count(modes) == 0) modes[count(modes)] = "weapon";
 	// the outfit on now, valued by the model with its real stats, ML and penalties, in its better mode
-	item[slot] before;
-	foreach sl in $slots[hat, weapon, off-hand, back, shirt, pants, acc1, acc2, acc3] before[sl] = equipped_item(sl);
+	item[slot] before = autokol_outfitNow();
 	float vBefore = 0;
 	string modeBefore = "";
 	float winBefore = 1;
@@ -3473,9 +3850,15 @@ boolean autokol_wearFor(string who, location loc, monster mon, string hints)
 	}
 	// From generic gear to specialised gear, a step at a time (user, 2026-12-28: "starting with generic gear and gradually
 	// morphing it into specialised gear let's you see how specialised you go whilst maintaining effectiveness"). Each step
-	// asks for a larger share of the hints' gains (none, a third, two thirds, all), on weights worked out in the outfit the
-	// step before put on, and the model values the whole outfit with the gains in full. The walk stops at the first step
-	// worth less than the one before. Until then there was one statement with the gains in full, taken or dropped whole:
+	// asks for more of the hints' gains and less of the fight terms, in six steps of a fifth from none and all to all and
+	// none (four steps until 2026-12-29: The Dive Bar's answer lay between the third and the last, where nothing was
+	// tried), on weights worked out in the outfit the step before put on, and the model values the whole outfit with both
+	// in full. With the fight terms kept whole at every step, the full gains still moved no gear: on
+	// 2026-12-29 autogrim's four steps for The Briniest Deepests all scored 171 Meat at cold resistance 3 of a reachable
+	// 24. Every step is tried and the best
+	// kept (user, 2026-12-29: "it was designed to test all 4, stopping soon is a flaw": a step that changed no gear scored
+	// the same and ended the walk at none of the gains, 48 pearl fights at the least progress). Until 2026-12-28 there was
+	// one statement with the gains in full, taken or dropped whole:
 	// on 2026-12-28 autogrim's Dive Bar outfit with sleaze resistance scored 100 against 675 for the one that was on, and
 	// the pearl was farmed at resistance 5 of a reachable 20. Hints with no gains have nothing to walk: one step.
 	boolean gains = false;
@@ -3485,37 +3868,41 @@ boolean autokol_wearFor(string who, location loc, monster mon, string hints)
 		if(h.kind == "flag" && h.raw.to_lower_case() == "defensive") { gains = false; break; }
 	}
 	float[int] steps;
-	if(gains) { steps[0] = 0.0; steps[1] = 0.34; steps[2] = 0.67; steps[3] = 1.0; }
+	if(gains) { steps[0] = 0.0; steps[1] = 0.2; steps[2] = 0.4; steps[3] = 0.6; steps[4] = 0.8; steps[5] = 1.0; }
 	else steps[0] = 1.0;
 	string best = "";
 	string bestMode = "";
 	float bestV = 0;
 	float bestWin = 1;
 	float bestScale = 1;
-	string last = "";
+	item[slot] bestOutfit;
+	item[string, int, slot] seen;	// every step's outfit, by mode: the pieces autokol_mixOutfits tries
+	boolean[string, item] more;		// and the next accessories each step's statement put forward
+	int nSeen = 0;
+	string walk = "";		// each step's value, for the log
 	foreach i, md in modes
 	{
-		boolean any = false;
-		float modeV = 0;
 		foreach j, sc in steps
 		{
 			string stmt = stmts[md];
 			if(gains)
 			{
 				autokol_gainScale = sc;
+				autokol_fightScale = 1 - sc;
 				stmt = autokol_gearStatement(loc, mon, hints, md);
 				autokol_gainScale = 1.0;
+				autokol_fightScale = 1.0;
 			}
 			if(!autokol_maximize(stmt, false)) break;
-			last = stmt;
+			foreach sl, it in autokol_outfitNow() seen[md, nSeen, sl] = it;
+			nSeen += 1;
+			if(gains) foreach it in autokol_nextAccessories(stmt) more[md, it] = true;
 			float v = autokol_gearValueNow(loc, mon, hints, md);
 			autokol_gearStatement(loc, mon, hints, md);		// sets autokol_gearWin for this mode
 			float win = autokol_gearWin;
 			string vs = v.to_string().to_lower_case();
 			if(vs.contains_text("nan") || vs.contains_text("infinity")) v = -999999;	// ASH ranks NaN above every number
-			if(any && v <= modeV) break;		// more specialised is worth less: this mode's walk ends
-			any = true;
-			modeV = v;
+			if(gains) walk += (walk == "" ? "" : ", ") + md + " " + round(100 * sc) + "%=" + round(v);
 			if(best == "" || v > bestV)
 			{
 				best = stmt;
@@ -3523,20 +3910,35 @@ boolean autokol_wearFor(string who, location loc, monster mon, string hints)
 				bestV = v;
 				bestWin = win;
 				bestScale = sc;
+				bestOutfit = autokol_outfitNow();
 			}
 		}
 	}
 	if(best == "") return false;
-	if(best != last && !autokol_maximize(best, false)) return false;
+	if(!autokol_wearOutfit(bestOutfit)) return false;		// the step the model valued, not its statement maximized again
+	if(gains)
+	{
+		float walkV = bestV;
+		int kept = autokol_mixOutfits(seen[bestMode], more[bestMode], loc, mon, hints, bestMode, best);
+		if(kept > 0)
+		{
+			bestOutfit = autokol_outfitNow();
+			bestV = autokol_gearValueNow(loc, mon, hints, bestMode);
+			autokol_gearStatement(loc, mon, hints, bestMode);
+			bestWin = autokol_gearWin;
+		}
+		walk += "; " + kept + " of " + autokol_mixTried + " swaps with other steps' pieces kept, " + round(walkV) + " to " + round(bestV);
+	}
 	// the model checks the result: an outfit worth less than the one that was on is never kept (the weights are slopes;
 	// the model sees the whole outfit, as a red shirt's -50% stats and +20 ML)
 	float needAfter = autokol_needScore(best, hints);
 	if(modeBefore != "" && bestV + needAfter < vBefore + needBefore[bestMode] - 0.01 * autokol_absf(vBefore))
 	{
-		foreach sl, it in before if(equipped_item(sl) != it) equip(sl, it);
+		autokol_wearOutfit(before);
+		foreach sl, it in before autokol_gearOutfit[key, sl] = it;
 		print("AUTOKOL_GEAR " + who + " " + (mon != $monster[none] ? mon.to_string() : loc.to_string()) + ": kept the outfit that was on ("
 			+ modeBefore + ", a turn worth about " + round(vBefore) + " Meat, win " + round(100 * winBefore) + "%); the new one was worth "
-			+ round(bestV) + " | " + best, "blue");
+			+ round(bestV) + (gains ? " (steps: " + walk + ")" : "") + " | " + best, "blue");
 		autokol_gearChosen[key] = "";
 		autokol_gearChosenAt[key] = my_turncount();
 		autokol_gearChosenMode[key] = modeBefore;
@@ -3546,16 +3948,20 @@ boolean autokol_wearFor(string who, location loc, monster mon, string hints)
 		autokol_attackMode = modeBefore;
 		return true;
 	}
+	// buffs and the upgrade check work on the whole statement (fight terms and gains in full), as before the walk: on
+	// 2026-12-29 they were given the walk's "none of the gains" step
+	string whole = gains ? autokol_gearStatement(loc, mon, hints, bestMode) : best;
 	autokol_gearChosen[key] = best;
+	foreach sl, it in bestOutfit autokol_gearOutfit[key, sl] = it;
 	autokol_gearChosenAt[key] = my_turncount();
 	autokol_gearChosenMode[key] = bestMode;
-	autokol_gearStmtOf[key] = best;
+	autokol_gearStmtOf[key] = whole;
 	autokol_lastGearLoc = loc;
-	autokol_lastGearStmt = best;
+	autokol_lastGearStmt = whole;
 	autokol_attackMode = bestMode;
 	print("AUTOKOL_GEAR " + who + " " + (mon != $monster[none] ? mon.to_string() : loc.to_string()) + ": " + bestMode
 		+ " gear, a turn worth about " + round(bestV) + " Meat, win " + round(100 * bestWin) + "%"
-		+ (gains ? ", asking for " + round(100 * bestScale) + "% of the gains" : "") + " | " + best, "blue");
+		+ (gains ? ", " + round(100 * bestScale) + "% of the way to specialised gear (steps: " + walk + ")" : "") + " | " + best, "blue");
 	return true;
 }
 
@@ -3578,8 +3984,26 @@ string autokol_runStatement()
 	return s;
 }
 
-// Terms added to autoscend's own statement (it wears the gear in a run): each kept within the balance cap, its score at
-// most 40% of the statement's (autokol_termScore), pins and rules as they are.
+// Base Meat a fight's hundredth where we adventure: what a point of the statement is worth a turn.
+float autokol_pointMeatPerTurn()
+{
+	float meat = 0;
+	float fights = 0;
+	foreach mob, rate in appearance_rates(my_location(), false)
+	{
+		if(mob == $monster[none] || rate <= 0) continue;
+		meat += rate * meat_drop(mob);
+		fights += rate;
+	}
+	return max(20.0, fights > 0 ? meat / fights : 0.0) / 100.0;
+}
+
+// Terms added to autoscend's own statement (it wears the gear in a run), pins and rules as they are. HELD BACK, by the
+// same rule as the scripts' needs ("Needs as priced, capped gains" above; user, 2026-12-29: "align autokol's stuck needs
+// with this method"): each term has a cap, its own or what gear reaches; and together, at those caps, they are worth no
+// more than a turn (in the statement's points, autokol_pointMeatPerTurn) and no more than 40% of the statement's score.
+// The price is a ceiling: terms worth less than it keep their weights. Until that day each term was held to 40% on its
+// own, so a zone's four ghost terms could come to more than the rest of the statement, and a term with no cap had none.
 string autokol_balancedTerms(string base, string terms)
 {
 	float baseScore = 0;
@@ -3589,6 +4013,8 @@ string autokol_balancedTerms(string base, string terms)
 		if(t.ok && !raw.contains_text("+") && !raw.contains_text("equip")) baseScore += autokol_termScore(t.weight, t.key, t.capped, t.cap, false);
 	}
 	string out = "";
+	autokol_term[int] held;
+	float score = 0;
 	foreach i, raw in split_string(terms, ",")
 	{
 		string tok = trim(raw);
@@ -3599,10 +4025,20 @@ string autokol_balancedTerms(string base, string terms)
 			out += (out == "" ? "" : ",") + tok;
 			continue;
 		}
-		float score = autokol_termScore(t.weight, t.key, t.capped, t.cap, true);
-		float weight = t.weight;
-		if(score > 0.4 * baseScore) weight = weight * 0.4 * baseScore / score;
-		out += (out == "" ? "" : ",") + to_string(weight, "%.3f") + t.key + (t.capped ? " " + to_string(t.cap, "%.0f") + "max" : "");
+		if(!t.capped)
+		{
+			t.cap = autokol_reach(t.key, t.weight < 0);
+			if(t.cap <= 0) t.cap = 20;
+			t.capped = true;
+		}
+		held[count(held)] = t;
+		score += autokol_absf(t.weight * t.cap);
+	}
+	float most = min(0.4 * baseScore, autokol_turnValue(my_meat()) / autokol_pointMeatPerTurn());
+	float share = score > most ? most / score : 1.0;
+	foreach i, t in held
+	{
+		out += (out == "" ? "" : ",") + to_string(t.weight * share, "%.3f") + t.key + " " + to_string(autokol_absf(t.cap), "%.0f") + "max";
 	}
 	return out;
 }

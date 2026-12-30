@@ -238,6 +238,17 @@ boolean autokol_canMakeAsMafia(item it)
 //
 // KoLmafia's recipe counts only when autokol can carry out its method (autokol_canMakeAsMafia); otherwise the item has no
 // parts, and only buying it whole or farming it are left.
+// What a Coin Master open to us asks for an item it sells, in items (sell_cost). KoLmafia's get_ingredients gives
+// nothing for such a trade (build 29564, grimwiz, 2026-12-29: the Crackpot Mystic's monster bait and pixel pants both
+// came back with no ingredients and "nothing we can reach drops it and nothing sells it", with 29 red and 70 white
+// pixels held for a bait that costs 20 and 15; on 2026-12-23 and 24 the same planner still read the pants' pixels).
+int[item] autokol_coinParts(item it)
+{
+	int[item] none;
+	if(it.seller == $coinmaster[none] || !craft_type(it).starts_with("Coin Master") || !is_accessible(it.seller)) return none;
+	return sell_cost(it.seller, it);
+}
+
 int[item] autokol_partsOf(item it)
 {
 	// loaded here, not only by the upgrade check: prevalhalla planned the twig house from KoLmafia's unconditional recipe
@@ -249,7 +260,8 @@ int[item] autokol_partsOf(item it)
 	// bought 99 interesting-looking twigs a second time through it, after the recipe was dropped from autokol's table
 	if(autokol_blockedRecipes contains it) return none;
 	if(!autokol_canMakeAsMafia(it)) return none;
-	return get_ingredients(it);
+	int[item] parts = get_ingredients(it);
+	return count(parts) > 0 ? parts : autokol_coinParts(it);
 }
 
 // How an item is made: autokol's recipe's method, else from KoLmafia's description of it.
@@ -454,7 +466,12 @@ float[string] statementWeights(string stmt)
 		"moxie experience percent": "Moxie Experience Percent", "mus": "Muscle", "mys": "Mysticality", "mox": "Moxie",
 		"muscle": "Muscle", "myst": "Mysticality", "mysticality": "Mysticality", "moxie": "Moxie",
 		"mp regen": "MP Regen Min", "hp regen": "HP Regen Min", "mp regen min": "MP Regen Min", "mp regen max": "MP Regen Max",
-		"hp regen min": "HP Regen Min", "hp regen max": "HP Regen Max"};
+		"hp regen min": "HP Regen Min", "hp regen max": "HP Regen Max", "combat": "Combat Rate"};
+	// "combat" was missing until 2026-12-29: a keyword not in this list weighs nothing, so with the need "10combat 5max"
+	// in force (autoscend refusing Sonofa Beach for want of +combat) grimwiz's check listed 47 upgrades and monster bait,
+	// the one piece that met the need, was not among them. The same day, with autosea's "-25combat" need for The Mer-Kin
+	// Outpost's stashbox counted, autogrim's check bought a camouflage T-shirt (239,999 Meat), a rusted-out shootin'
+	// iron, a ring of conflict and Bram's choker, each -5 combat (user: "i don't think it's a bug, that's a nice item").
 	foreach i, raw in split_string(stmt, ",")
 	{
 		string tok = trim(raw.to_lower_case());
@@ -884,6 +901,8 @@ boolean makeCraft(item it, autokol_plan plan)
 	int had = available_amount(it);
 	boolean done = (autokol_manualRecipes contains it) ? smithManual(it)
 		: (cli_execute("try; create 1 [" + it.to_int() + "]") || true) && available_amount(it) > had;
+	// a Coin Master's trade that create() didn't make is bought from the Coin Master (autokol_coinParts)
+	if(!done && count(autokol_coinParts(it)) > 0) done = buy(it.seller, 1, it) && available_amount(it) > had;
 	set_property("autoSatisfyWithNPCs", npcs);
 	return done;
 }
@@ -3057,8 +3076,17 @@ float autokol_valueMeat()
 // value"): most of its worth is +25% item drop, which only some turns use. It's still worn up to 40 a day.
 int AUTOKOL_HOVERBOARD_VALUE_TURNS = 20;
 
+// Temporary gear counts for the share of a run it is useful in: the turns it lasts over a run of 1,000 turns (user,
+// 2026-12-29: "Add in the factor for temporary gear, divide turns useful by a run of 1000 turns"). Gear that wears out is
+// KoLmafia's Breakable (the cozy weapons, sugar gear); the wiki gives a weapon cozy about 30 adventures. autogrim bought a
+// fish stick cozy for the Staff of the Cozy Fish on 2026-12-28 and again on 2026-12-29, about 35,000 Meat each time,
+// priced as lasting gear (user: "with consumables like the staff it's currently showing a loss per turn").
+int AUTOKOL_BREAKABLE_TURNS = 30;
+int AUTOKOL_RUN_TURNS = 1000;
+
 float autokol_wearShare(item it)
 {
+	if(boolean_modifier(it, "Breakable")) return AUTOKOL_BREAKABLE_TURNS / to_float(AUTOKOL_RUN_TURNS);
 	if(it != $item[hoverboard]) return 1.0;
 	return min(1.0, AUTOKOL_HOVERBOARD_VALUE_TURNS / max(1.0, to_float(autokol_dayTurns())));
 }
@@ -3085,20 +3113,6 @@ int autokol_valueCap(item it, float gain, float[string] w)
 // the cheapest paid source, and a point of ML at what the cheapest ML buff costs a turn, always (regen beyond today's
 // spending still saves recovery later). Each is put in statement points through the statement's own Meat term: 1 point
 // is 1% Meat Drop, a hundredth of the base Meat a fight where we adventure (at least 20).
-
-// Base Meat a fight's hundredth where we adventure: what a point of the statement is worth a turn.
-float autokol_pointMeatPerTurn()
-{
-	float meat = 0;
-	float fights = 0;
-	foreach mob, rate in appearance_rates(my_location(), false)
-	{
-		if(mob == $monster[none] || rate <= 0) continue;
-		meat += rate * meat_drop(mob);
-		fights += rate;
-	}
-	return max(20.0, fights > 0 ? meat / fights : 0.0) / 100.0;
-}
 
 // Meat a turn of one point of ML costs from the cheapest ML buff we can cast (its MP at what MP costs, over its ML and
 // turns): Ur-Kel's at level 10 is 30 MP for 20 ML over 10 turns. 0 if we have none.
@@ -3222,7 +3236,8 @@ boolean autokol_gearPull(boolean spare)
 	if(spare) cli_execute("checkpoint");
 	autokol_spanReset();		// this check's owned gear and weights
 	string stmt = autokol_wearStatement() + autokol_kitTerms();
-	if(chanceTerms != "" && !contains_text(stmt, chanceTerms)) stmt += "," + chanceTerms;		// the need, before autoscend wears it
+	// the need, before autoscend wears it, held back as it is when worn (autokol_balancedTerms)
+	if(chanceTerms != "" && !contains_text(stmt, chanceTerms)) stmt += "," + autokol_balancedTerms(stmt, chanceTerms);
 	float bonus = get_property("autokol_emptySlotBonus") == "" ? 2.0 : get_property("autokol_emptySlotBonus").to_float();
 	float minValue = autokol_pullValue();		// a pull's worth in Meat
 	string priced = autokol_pricedStatement(stmt);	// what each suggestion is worth (regen, ML in Meat)
@@ -3413,7 +3428,9 @@ void autokol_upgrade()
 // it can't do yet (a zone's danger), in place of autokol's quest blockers. Both are cleared after.
 void autokol_upgradeFor(string stmt, string needs)
 {
-	autokol_upgradeStatement = stmt;
+	// plain terms: the maximizer and statementWeights don't know "gain" and "rule" (autoslime passes its hints, and its
+	// slime resistance rule went unread here, its ML gain too on 2026-12-29)
+	autokol_upgradeStatement = autokol_plainTerms(stmt);
 	autokol_upgradeNeeds = needs;
 	try
 	{
