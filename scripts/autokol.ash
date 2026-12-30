@@ -77,47 +77,6 @@ void useStarterItems()
 	}
 }
 
-// The first familiar: the level 2 council quest pays 500 Meat and lets you keep the mosquito larva, but hatching it
-// needs a Familiar-Gro Terrarium (General Store, 500 Meat), which autoscend doesn't buy. Anyone who owns a familiar
-// already has a terrarium.
-void hatchFirstFamiliar()
-{
-	if(item_amount($item[mosquito larva]) == 0 || have_familiar($familiar[Mosquito]))
-	{
-		return;
-	}
-	if(get_property("questL02Larva") != "finished")
-	{
-		return;		// the council still wants the larva
-	}
-	boolean ownsFamiliar = false;
-	foreach fam in $familiars[]
-	{
-		if(have_familiar(fam))
-		{
-			ownsFamiliar = true;
-			break;
-		}
-	}
-	if(!ownsFamiliar)
-	{
-		item terrarium = $item[Familiar-Gro&trade; Terrarium];
-		if(item_amount(terrarium) == 0)
-		{
-			if(my_meat() < npc_price(terrarium))
-			{
-				print("autostart: can't afford a terrarium (" + npc_price(terrarium) + " Meat) to hatch the mosquito larva yet.", "blue");
-				return;
-			}
-			print("autostart: buying a terrarium to hatch the mosquito larva.", "blue");
-			buy(1, terrarium);
-		}
-		use(1, terrarium);
-	}
-	print("autostart: hatching the mosquito larva.", "blue");
-	use(1, $item[mosquito larva]);
-}
-
 // A run that aborted mid-fight leaves the fight open, and then every page autoscend loads at the start redirects to it
 // ("charsheet.php: redirected to a fight page"), so it stops before doing anything. Finish the fight first. Losing it
 // only means Beaten Up, which autoscend rests off.
@@ -552,7 +511,7 @@ void startDay()
 	}
 	skipTutorial();
 	useStarterItems();
-	hatchFirstFamiliar();
+	autokol_hatchFirstFamiliar();
 	// The steel organ is on by default (user, 2026-11-28: "enable auto_getSteelOrgan by default in autokol"): autoscend's
 	// LX_steelOrgan runs only with auto_getSteelOrgan set, and an account autokol starts never has it (autogrim's Azazel
 	// quest sat started with the setting unset). autoscend sets auto_getSteelOrgan from the player's preference,
@@ -965,9 +924,19 @@ void autokol_play()
 		boolean[location] closed;
 		boolean nemesis = autokol_nemesisWanted();
 		item marty = autokol_martyWant();		// a weapon to earn from Marty, once the Nemesis is done or waiting (user, 2026-12-30)
+		boolean dungeon = autokol_dailyDungeonWanted();		// the day's dungeon first, once (autokol_dailyDungeon)
 		string waiting = "";		// what the Nemesis was waiting on when a step could do nothing (autokol_nemesisWaitingOn)
 		while(autokol_betweenTurns())
 		{
+			if(dungeon && my_adventures() > 0)
+			{
+				dungeon = false;
+				resetState();		// as autokol_nemesisStep: autoscend's loop no longer does it after the King
+				set_property("_autokol_inTurn", true);
+				int spent = autokol_dailyDungeon("autokol", limited ? get_property("_autokol_stopAtTurn").to_int() - my_turncount() : -1);
+				set_property("_autokol_inTurn", false);
+				if(spent > 0) continue;
+			}
 			// With the Nemesis done the turns go to the sea, unless Meat is short: then they farm Meat first (user,
 			// 2026-12-27: "After nemesis it's generally time to go to the sea not meatfarm", "we don't want to go to the
 			// sea with less than" 20,000 Meat). A Nemesis still waiting for its assassins farms Meat: they don't come

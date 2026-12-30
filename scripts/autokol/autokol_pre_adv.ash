@@ -7,23 +7,6 @@ import <autokol/autokol_upgrade.ash>
 // it just before each adventure, when my_location() is the zone being entered, so autokol adds that zone's own terms to
 // this turn's statement (regen in a single-hit kill zone, autokol_addZoneRegen) and then calls autoscend's own
 // pre-adventure script as it stands (vanilla's and the fork's mains differ), which picks the gear with that statement.
-// True once the account owns any familiar: a new account starts with none, and has one within its first turns. A
-// familiar stays owned for good (ascending keeps them), so once one is seen autokol_ownsFamiliar records it and this
-// goes quiet: no more scanning the familiar list before each adventure.
-boolean autokol_ownsAnyFamiliar()
-{
-	if(my_familiar() != $familiar[none] || get_property("autokol_ownsFamiliar").to_boolean()) return true;
-	foreach fam in $familiars[]
-	{
-		if(have_familiar(fam))
-		{
-			set_property("autokol_ownsFamiliar", true);
-			return true;
-		}
-	}
-	return false;
-}
-
 void main()
 {
 	int started = now_to_int();		// timed (user, 2026-12-10: "add the timing"): autokol's part, then autoscend's

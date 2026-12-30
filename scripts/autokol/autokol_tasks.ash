@@ -984,6 +984,72 @@ boolean autokol_fallbackAdventure(location loc)
 	return autokol_fallbackAdventure(loc, "");
 }
 
+// ---- The Daily Dungeon, for its fat loot token (user, 2026-12-30: "add the daily dungeon step to both, though it should be
+// a shared function so that autodread and autohobo also do it... There is an autoscend option to turn doing the daily on
+// each day so tie into that") ----
+// auto_forceFatLootToken is that option. In a run autoscend does the dungeon itself every day with it (LX_fatLootToken);
+// after the King nothing did, so autokol and the other auto scripts call this at the start of their turns. A token a day,
+// 27 for a Gelatinous Cubeling at the vending machine (wiki_cache Gelatinous_Cubeling.md). autoscend's own turn is played
+// (LX_dailyDungeonToken): it buys the pole, ring and lockpicks (about 100 Meat each), starts only with the adventures to
+// finish, and its choice handler, through autokol_choice.ash, takes each room. About 4 turns with the kit.
+boolean autokol_dailyDungeonWanted()
+{
+	return get_property("auto_forceFatLootToken").to_boolean() && !get_property("dailyDungeonDone").to_boolean() && can_interact()
+		&& my_inebriety() <= inebriety_limit();
+}
+
+// Plays the day's dungeon to its end, if it's wanted and fits in maxTurns (-1: no limit). Returns the turns it spent.
+int autokol_dailyDungeon(string script, int maxTurns)
+{
+	if(!autokol_dailyDungeonWanted()) return 0;
+	item ring = $item[ring of Detect Boring Doors];
+	foreach it in $items[eleven-foot pole, ring of Detect Boring Doors, Pick-O-Matic lockpicks]
+	{
+		if(available_amount(it) == 0) auto_buyUpTo(1, it);
+	}
+	int need = 1 + ceil(estimateDailyDungeonAdvNeeded());
+	if(my_adventures() < need || (maxTurns >= 0 && maxTurns < need))
+	{
+		autokol_info(script, "The Daily Dungeon takes about " + need + " turns and there are "
+			+ (maxTurns >= 0 ? min(maxTurns, my_adventures()) : my_adventures()) + ", so it waits.");
+		return 0;
+	}
+	int start = my_turncount();
+	int tokens = item_amount($item[fat loot token]);
+	autokol_info(script, "Doing the Daily Dungeon for its fat loot token (auto_forceFatLootToken), about " + need + " turns.");
+	string choices = get_property("choiceAdventureScript");
+	set_property("choiceAdventureScript", "scripts/autokol/autokol_choice.ash");
+	try
+	{
+		autokol_maximize("mainstat, spell damage percent, moxie, 0.5 hp, 3 dr" + (available_amount(ring) > 0 ? ", +equip " + ring : ""), false);
+		for i from 1 to 20		// 15 rooms
+		{
+			if(get_property("dailyDungeonDone").to_boolean() || (maxTurns >= 0 && my_turncount() - start >= maxTurns)) break;
+			if(have_effect($effect[Beaten Up]) > 0)
+			{
+				autokol_warn(script, "Beaten Up in the Daily Dungeon, so leaving it for today.");
+				break;
+			}
+			autokol_recover(0.9, 100, 150, false);
+			int turn = my_turncount();
+			string room = get_property("_lastDailyDungeonRoom");
+			LX_dailyDungeonToken();
+			if(my_turncount() == turn && get_property("_lastDailyDungeonRoom") == room && !get_property("dailyDungeonDone").to_boolean())
+			{
+				autokol_warn(script, "The Daily Dungeon didn't move on from room " + room + ", so leaving it.");
+				break;
+			}
+		}
+	}
+	finally
+	{
+		set_property("choiceAdventureScript", choices);
+	}
+	autokol_info(script, "The Daily Dungeon took " + (my_turncount() - start) + " turns: "
+		+ (item_amount($item[fat loot token]) > tokens ? "a fat loot token, " + item_amount($item[fat loot token]) + " held." : "no token."));
+	return my_turncount() - start;
+}
+
 // One farming turn, for HP or for an item (user, 2026-12-03: "farming for hp vs items can have a similar path but the
 // zones and maximiser and exit strategies will have their sub-paths"). The shared path is here: the turn is marked with
 // its goal and played as a fallback adventure, without healing first when skipHeal says so (_auto_lowHpZone, which
@@ -4830,23 +4896,61 @@ int autokol_nemesisWearableClowniness()
 	return numeric_modifier("Generated:_spec", "Clowniness").to_int();
 }
 
-// pull the fewest clown items needed for the 100 Clowniness Beelzebozo wants
+// Get what is short of the 100 Clowniness Beelzebozo wants, once his door is near (user, 2026-12-30: "i don't think the
+// clown gear should be bought on entry to the zone, you need it before the door and that takes some turns"). On 40 fresh
+// visits in both accounts' 2026 logs the door (Adventurer, $1.99) never came before the 13th encounter, and comes back
+// about 11 turns after one we aren't dressed for. Until AUTOKOL_CLOWN_TURNS the clowns' own drops are left to come: at the
+// door they alone gave 100 in 7 of 43. Then clown skins are made up, and the rest is pulled.
+int AUTOKOL_CLOWN_TURNS = 10;
+
+boolean autokol_clownDoorNear()
+{
+	return $location[The "Fun" House].turns_spent >= AUTOKOL_CLOWN_TURNS;
+}
+
+// Pull the fewest clown items that reach 100: each time the piece worth most that we can wear now (that day autogrim, at 9
+// Mysticality, pulled a belt that needs 10, and then a third piece) and that beats what we hold for its slot.
+void autokol_pullClowniness(int have)
+{
+	boolean[item] tried;
+	while (have < 100 && pulls_remaining() > 0)
+	{
+		item pick = $item[none];
+		foreach i, it in autokol_nemesisClownGear
+		{
+			if ((tried contains it) || available_amount(it) > 0 || storage_amount(it) == 0 || !auto_can_equip(it)
+				|| (it == $item[clownskin harness] && !hasTorso()))
+			{
+				continue;
+			}
+			float worth = numeric_modifier(it, "Clowniness");
+			boolean beaten = false;
+			foreach j, other in autokol_nemesisClownGear
+			{
+				if (to_slot(other) == to_slot(it) && to_slot(it) != $slot[acc1] && available_amount(other) > 0 && auto_can_equip(other)
+					&& numeric_modifier(other, "Clowniness") >= worth) beaten = true;
+			}
+			if (!beaten && (pick == $item[none] || worth > numeric_modifier(pick, "Clowniness"))) pick = it;
+		}
+		if (pick == $item[none])
+		{
+			return;
+		}
+		tried[pick] = true;
+		pullXWhenHaveY(pick, 1, 0);
+		have = autokol_nemesisWearableClowniness();
+	}
+}
+
 boolean autokol_nemesisGetClowniness()
 {
-	foreach i, it in autokol_nemesisClownGear
+	if (autokol_nemesisWearableClowniness() >= 100)
 	{
-		if (autokol_nemesisWearableClowniness() >= 100)
-		{
-			return true;
-		}
-		if (it == $item[clownskin harness] && !hasTorso())
-		{
-			continue;
-		}
-		if (available_amount(it) == 0 && storage_amount(it) > 0)
-		{
-			pullXWhenHaveY(it, 1, 0);
-		}
+		return true;
+	}
+	if (!autokol_clownDoorNear())
+	{
+		return false;
 	}
 	// make clown-skin gear (each 50) from what we hold, while each one raises what we could wear (user, 2026-11-30:
 	// "clown skin makes clowniness clothes, were they checked", then "try all five"). That day grimwiz spent 63 turns in
@@ -4871,6 +4975,7 @@ boolean autokol_nemesisGetClowniness()
 			before = now;
 		}
 	}
+	autokol_pullClowniness(before);
 	return autokol_nemesisWearableClowniness() >= 100;
 }
 
@@ -4879,14 +4984,15 @@ boolean autokol_nemesisLegendaryEpicWeapon(int status)
 	item lew = epicWeapons[my_class()];
 	if (status == 5)	// defeat Beelzebozo in the Fun House, which needs 100 Clowniness
 	{
-		if (!autokol_nemesisGetClowniness())
+		boolean clownish = autokol_nemesisGetClowniness();
+		if (!clownish)
 		{
 			// the Clownlord's door is a superlikely, so -combat doesn't help; item drop finds the clown gear sooner
 			auto_log_info("Nemesis: only " + autokol_nemesisWearableClowniness() + " Clowniness to wear; looking for clown gear in the Fun House.", "blue");
 			addToMaximize(autokol_balancedTerms(autokol_runStatement(), "1item 300max"));	// an item farm, within the balance cap
 		}
 		auto_log_info("Nemesis: hunting the Clownlord Beelzebozo for the Legendary Epic Weapon's missing piece.", "blue");
-		addToMaximize("100clowniness 100max");
+		if (clownish || autokol_clownDoorNear()) addToMaximize("100clowniness 100max");
 		return autoAdv($location[The "Fun" House]);
 	}
 	if (status == 6 || status == 8)
@@ -5489,6 +5595,29 @@ string[int] autokol_ownTasks()
 		3: "autokol_lowHpTask"};
 }
 
+// The Typical Tavern's cellar is entered by autoAdvBypass, which calls autoscend's pre-adventure script directly, so
+// autokol's (autokol_pre_adv.ash: no familiar, the stat gate, the safety gates) never ran there. On 2026-12-30 autogrim1
+// stopped in it for having no familiar, straight after losing to a drunken rat there with 8 Mysticality against the 9 the
+// loss had set. So autokol's script runs first, for the cellar (user, 2026-12-30), and if it cancels the adventure the
+// task's hold is recorded and the tavern waits. Only when L3_tavern would go in: autoscend puts it off on days 1 and 2
+// until powerlevelling is next, unless we have 20 damage of each element.
+boolean autokol_tavern()
+{
+	int status = internalQuestStatus("questL03Rat");
+	boolean goes = my_daycount() > 2 || my_level() > 11 || isAboutToPowerlevel() || get_property("auto_forceTavern").to_boolean()
+		|| (numeric_modifier("cold damage") >= 20 && numeric_modifier("hot damage") >= 20
+			&& numeric_modifier("spooky damage") >= 20 && numeric_modifier("stench damage") >= 20);
+	if(goes && (status == 0 || status == 1))
+	{
+		location cellar = $location[The Typical Tavern Cellar];
+		set_property("nextAdventure", cellar);		// as autoAdvBypass does
+		cli_execute("try; call scripts/autokol/autokol_pre_adv.ash");
+		remove_property("_autokol_preAdv");		// L3_tavern going without a turn isn't KoL refusing us (autokol_refusedHere)
+		if(get_property("_autokol_dangerStop") == my_turncount() + "@" + cellar) return false;
+	}
+	return L3_tavern();
+}
+
 // process_tasks() with autokol's tasks first, autokol's gate on each of autoscend's, and autokol's fallback in place of
 // autoscend's last resort once that has released its softblocks (it returns true without a turn while releasing them).
 boolean autokol_processTasks()
@@ -5551,6 +5680,7 @@ boolean autokol_processTasks()
 		if(run == task_function && !tower) run = autokol_islandTask(run);		// the island by the Old Landfill
 		if(run == task_function && !tower) run = autokol_palindomeTask(run);	// Mr. Alarm's stew, crafted
 		if(run == task_function && !tower) run = autokol_pyramidTask(run);		// wheels on a first ascension
+		if(run == "L3_tavern" && !tower) run = "autokol_tavern";		// autokol's pre-adventure checks first
 		if(run == "")
 		{
 			continue;
@@ -6045,11 +6175,58 @@ void autokol_summonGarnishes()
 	autokol_summonIngredient($skill[Advanced Saucecrafting], get_property("auto_haveoven").to_boolean());
 }
 
+// True once the account owns any familiar: a new account starts with none, and has one within its first turns. A
+// familiar stays owned for good (ascending keeps them), so once one is seen autokol_ownsFamiliar records it and this
+// goes quiet: no more scanning the familiar list before each adventure.
+boolean autokol_ownsAnyFamiliar()
+{
+	if(my_familiar() != $familiar[none] || get_property("autokol_ownsFamiliar").to_boolean()) return true;
+	foreach fam in $familiars[]
+	{
+		if(have_familiar(fam))
+		{
+			set_property("autokol_ownsFamiliar", true);
+			return true;
+		}
+	}
+	return false;
+}
+
+// The first familiar: the level 2 council quest pays 500 Meat and lets you keep the mosquito larva, but hatching it
+// needs a Familiar-Gro Terrarium (General Store, 500 Meat), which autoscend doesn't buy. Anyone who owns a familiar
+// already has a terrarium. Tried each loop (user, 2026-12-30): once a day, at the start, missed the larva that autogrim1
+// earned at turn 36 of its first day, and it played on without a familiar.
+boolean autokol_terrariumWaitSaid;
+void autokol_hatchFirstFamiliar()
+{
+	if(item_amount($item[mosquito larva]) == 0 || have_familiar($familiar[Mosquito])) return;
+	if(get_property("questL02Larva") != "finished") return;		// the council still wants the larva
+	if(!autokol_ownsAnyFamiliar())
+	{
+		item terrarium = $item[Familiar-Gro&trade; Terrarium];
+		if(item_amount(terrarium) == 0)
+		{
+			if(my_meat() < npc_price(terrarium))
+			{
+				if(!autokol_terrariumWaitSaid) print("autokol: can't afford a terrarium (" + npc_price(terrarium) + " Meat) to hatch the mosquito larva yet.", "blue");
+				autokol_terrariumWaitSaid = true;
+				return;
+			}
+			print("autokol: buying a terrarium to hatch the mosquito larva.", "blue");
+			buy(1, terrarium);
+		}
+		use(1, terrarium);
+	}
+	print("autokol: hatching the mosquito larva.", "blue");
+	use(1, $item[mosquito larva]);
+}
+
 // Each loop, where the fork's doTasks() ran them: Meat from Hagnk's when short, tonic water from the still, then the
 // oven and cocktailcrafting kit as soon as there's 1,000 Meat to spare beyond each (cooked food and mixed drinks then
 // compete with pulled ones), the bartender, and the day's ingredient summons.
 void autokol_loopUpkeep()
 {
+	autokol_hatchFirstFamiliar();
 	autokol_outOfRoninTasks();
 	autokol_pullForMeat();
 	autokol_buyAttackSpell();
