@@ -3528,6 +3528,18 @@ float autokol_speedTurns(item it, int level)
 	return expectedAdventuresFrom(it) + autokol_statTurns(it, level);
 }
 
+// The most a potion or other consumable may cost: the player's auto_consumablePriceLimit, a Meat amount or a share of the
+// Meat on hand such as "15%", never over KoLmafia's own autoBuyPriceLimit, which is all vanilla autoscend goes by. Our
+// own, so autokol runs on vanilla too (user, 2026-12-30); the grimwiz fork has the same (auto_getConsumablePriceLimit).
+int autokol_consumablePriceLimit()
+{
+	int most = get_property("autoBuyPriceLimit").to_int();
+	string own = get_property("auto_consumablePriceLimit").trim();
+	int pct = own.index_of("%");
+	int limit = pct > 0 ? max(1, to_int(my_meat() * own.substring(0, pct).to_float() / 100)) : own.to_int();
+	return limit < 1 ? most : min(limit, most);
+}
+
 // The food, drink and spleen items a speed run will want, chosen the way autoscend's diet chooses (user, 2026-12-02:
 // "pretend that you're a level with 5k to spend, not use logs that are for a different situation", then "priced at
 // 500/turn recovered rather than a fixed 5000"): at each level, the items it could have then (auto_is_valid, the level
@@ -3541,7 +3553,7 @@ float autokol_speedTurns(item it, int level)
 // bought for their keys and take their stomach first, from the level they can be eaten.
 item[int] autokol_planDiet()
 {
-	int limit = auto_getConsumablePriceLimit();
+	int limit = autokol_consumablePriceLimit();
 	float perTurn = 500.0;
 	int[int] food = {4: 1, 6: 5, 7: 6, 9: 8, 10: 7, 11: 10, 12: 3};
 	int[int] drink = {4: 5, 5: 4, 7: 2, 8: 12, 9: 6, 10: 17, 11: 15, 12: 7};
@@ -3664,7 +3676,7 @@ void autokol_speedprep()
 	}
 	int[item] wanted;
 	int spent = 0;
-	int limit = auto_getConsumablePriceLimit();
+	int limit = autokol_consumablePriceLimit();
 	foreach i, it in wants
 	{
 		wanted[it] += 1;
