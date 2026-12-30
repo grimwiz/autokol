@@ -6232,29 +6232,29 @@ void autokol_undoTelegramGuess(string before)
 	if(before != "telegram" && (my_level() < 5 || before == "unstarted")) set_property("questM20Necklace", "unstarted");
 }
 
-// The telegram read as soon as it's here: autoscend only looks for it when a run starts. False while a first life at
-// level 5 still waits for it. The stat floor and hold the refusals above left go with it.
-boolean autokol_readTelegram()
+// The telegram read, looked for once at each level from 5 (user, 2026-12-30: "check every level from 5+"): autoscend only
+// looks when a run starts. The stat floor and hold the refusals above left go with it.
+void autokol_readTelegram()
 {
-	if(my_ascensions() > 0 || my_level() < 5 || get_property("questM20Necklace") != "unstarted") return true;
+	if(my_ascensions() > 0 || my_level() < 5 || get_property("questM20Necklace") != "unstarted") return;
 	item telegram = $item[telegram from Lady Spookyraven];
 	if(item_amount(telegram) == 0) cli_execute("refresh inv");		// it comes by mail, which KoLmafia doesn't see
-	if(item_amount(telegram) == 0) return false;
+	if(item_amount(telegram) == 0) return;
 	print("autokol: reading Lady Spookyraven's telegram, which opens the Haunted Kitchen.", "blue");
-	if(!use(1, telegram)) return false;
+	if(!use(1, telegram)) return;
 	set_property("questM20Necklace", "started");
 	autokol_setRec("autokol_zoneFloors", "The Haunted Kitchen", "");
 	autokol_setRec("autokol_statHolds", "LX_spookyravenManorFirstFloor", "");
-	return true;
 }
 
 // What is only worth checking when we level up (user, 2026-12-30: "sometimes hundreds of turns go past without
-// levelling"): once at each level of a life, or again next loop while a step says it isn't done.
+// levelling"): once at each level of a life, never again until the next.
 void autokol_levelUpTasks()
 {
 	string level = my_level().to_string();
 	if(autokol_rec("autokol_levelUps", "level") == level) return;
-	if(autokol_readTelegram()) autokol_setRec("autokol_levelUps", "level", level);
+	autokol_setRec("autokol_levelUps", "level", level);
+	autokol_readTelegram();
 }
 
 // Each loop, where the fork's doTasks() ran them: Meat from Hagnk's when short, tonic water from the still, then the
