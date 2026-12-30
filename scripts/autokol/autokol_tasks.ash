@@ -316,6 +316,7 @@ boolean autokol_holdNeeds(string only, string when)
 	return false;
 }
 
+string autokol_accessKey(location loc);
 boolean autokol_taskAllowed(string task)
 {
 	if(autokol_inTower()) return true;
@@ -336,6 +337,13 @@ boolean autokol_taskAllowed(string task)
 	{
 		return autokol_skipTask(task, "ghosts" + my_turncount(), loc + ", whose ghosts autoscend won't face"
 			+ " without a spell or 10 elemental damage, and our gear doesn't reach that yet.");
+	}
+	string accessHold = autokol_rec("autokol_accessHolds", task);
+	if(accessHold != "")
+	{
+		location shut = split_string(accessHold, ";")[0].to_location();
+		if(accessHold == autokol_accessKey(shut)) return autokol_skipTask(task, "access" + accessHold, shut + ", which isn't open to us yet.");
+		autokol_setRec("autokol_accessHolds", task, "");		// something moved: try it again
 	}
 	string statHold = autokol_rec("autokol_statHolds", task);
 	if(statHold != "")
@@ -878,12 +886,31 @@ int autokol_refusedZoneStat(location loc)
 	return need;
 }
 
+// A zone that isn't open to us ("You can't get to that area"): our stats are enough for it, so its stat floor stays as it
+// is (user, 2026-12-30: "a 'you can't get there' error should not be counted as a death"; that day autogrim1's Haunted
+// Kitchen went from 20 to 23 for a telegram it hadn't been sent). The task waits for what can open a zone: a quest
+// moving, a level, or a new day (autokol_turnsSinceQuestMoved starts again each day). A hold: "<zone>;<level>;<turn the
+// quests last moved>"
+int autokol_turnsSinceQuestMoved();
+string autokol_accessKey(location loc)
+{
+	return loc + ";" + my_level() + ";" + (my_turncount() - autokol_turnsSinceQuestMoved());
+}
+
+void autokol_holdForAccess(string task, location loc)
+{
+	autokol_noteTaskZone(task, loc);
+	autokol_setRec("autokol_accessHolds", task, autokol_accessKey(loc));
+	print("autokol: " + loc + " isn't open to us yet (turned away 3 times with enough " + my_primestat() + "), so "
+		+ task + " waits for a quest to move, a level or a new day.", "blue");
+}
+
 // KoL turns a zone away when our stats are under its recommendation ("It is recommended that you have at least ...")
 // and KoLmafia makes no adventure ("Your stats are too low for this location"). The zone goes on the task's record so
 // the gate holds the task until we can do it (user, 2026-11-26: "add the gate code so the zone opens when it can be
 // done"): at once when its recommendation is over our stat, as on 2026-11-26 when autogrim's L10_rainOnThePlains tried
 // the Castle Basement (130) with 121 buffed Muscle thirty times; else after 3 refusals in a row, with its floor set to
-// the disguised zone's recommendation or one over our stat, as when autogrim's L12_islandWar tried to start the war in
+// the disguised zone's recommendation when that is over our stat (else the zone isn't open: autokol_holdForAccess), as when autogrim's L12_islandWar tried to start the war in
 // the Wartime Hippy Camp (165 in the frat outfit, 128 Muscle) thirty times, twice, and halted for no progress.
 void autokol_noteRefusal(string task, location loc)
 {
@@ -899,6 +926,11 @@ void autokol_noteRefusal(string task, location loc)
 	set_property("_autokol_refusals", key + "#" + n);
 	if(n < 3) return;
 	remove_property("_autokol_refusals");
+	if(my_buffedstat(my_primestat()) >= autokol_refusedZoneStat(loc))
+	{
+		autokol_holdForAccess(task, loc);
+		return;
+	}
 	int ours = autokol_gateStatNow() + 1;		// over what the gate sees, or it lets us straight back
 	int floor = max(autokol_refusedZoneStat(loc), ours);
 	autokol_setStatFloor(loc, floor, "KoL turned " + task + " away from " + loc + " 3 times in a row",
