@@ -827,7 +827,10 @@ void autokol_begin()
 	// otherwise worn first (on 2026-12-20 a cap format the maximizer refuses stopped grimwiz's restart here)
 	autokol_applyNeeds();
 	resetMaximize(); // initializeDay calls equipBaseline for some reason so this is needed until it is refactored.
+	// a telegram in hand is read by initializeDay itself, so that isn't a guess
+	string necklace = item_amount($item[telegram from Lady Spookyraven]) > 0 ? "telegram" : get_property("questM20Necklace");
 	initializeDay(my_daycount());
+	autokol_undoTelegramGuess(necklace);
 	handlePulls(my_daycount());
 
 	dailyEvents(); // All once-per-day stuff (which doesn't spend adventures) should go in here

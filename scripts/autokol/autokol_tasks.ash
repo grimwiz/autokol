@@ -6221,11 +6221,48 @@ void autokol_hatchFirstFamiliar()
 	use(1, $item[mosquito larva]);
 }
 
+// Lady Spookyraven's telegram opens the Haunted Kitchen. A new player is mailed it on reaching level 5; once you have
+// ascended it comes with entering the Manor (the wiki). autoscend's initializeDay, finding no telegram, marks the quest
+// started, which on a first life isn't so: on 2026-12-30 autogrim1, level 3-4, was turned away from the Kitchen ("You can't
+// get to that area") and autokol raised the Kitchen's stat floor for it, twice. So on a first life that guess is taken
+// back (before: the quest's status before initializeDay, or "telegram" when it had one to read), and autoscend leaves the Manor alone.
+void autokol_undoTelegramGuess(string before)
+{
+	if(my_ascensions() > 0 || get_property("questM20Necklace") != "started") return;
+	if(before != "telegram" && (my_level() < 5 || before == "unstarted")) set_property("questM20Necklace", "unstarted");
+}
+
+// The telegram read as soon as it's here: autoscend only looks for it when a run starts. False while a first life at
+// level 5 still waits for it. The stat floor and hold the refusals above left go with it.
+boolean autokol_readTelegram()
+{
+	if(my_ascensions() > 0 || my_level() < 5 || get_property("questM20Necklace") != "unstarted") return true;
+	item telegram = $item[telegram from Lady Spookyraven];
+	if(item_amount(telegram) == 0) cli_execute("refresh inv");		// it comes by mail, which KoLmafia doesn't see
+	if(item_amount(telegram) == 0) return false;
+	print("autokol: reading Lady Spookyraven's telegram, which opens the Haunted Kitchen.", "blue");
+	if(!use(1, telegram)) return false;
+	set_property("questM20Necklace", "started");
+	autokol_setRec("autokol_zoneFloors", "The Haunted Kitchen", "");
+	autokol_setRec("autokol_statHolds", "LX_spookyravenManorFirstFloor", "");
+	return true;
+}
+
+// What is only worth checking when we level up (user, 2026-12-30: "sometimes hundreds of turns go past without
+// levelling"): once at each level of a life, or again next loop while a step says it isn't done.
+void autokol_levelUpTasks()
+{
+	string level = my_level().to_string();
+	if(autokol_rec("autokol_levelUps", "level") == level) return;
+	if(autokol_readTelegram()) autokol_setRec("autokol_levelUps", "level", level);
+}
+
 // Each loop, where the fork's doTasks() ran them: Meat from Hagnk's when short, tonic water from the still, then the
 // oven and cocktailcrafting kit as soon as there's 1,000 Meat to spare beyond each (cooked food and mixed drinks then
 // compete with pulled ones), the bartender, and the day's ingredient summons.
 void autokol_loopUpkeep()
 {
+	autokol_levelUpTasks();
 	autokol_hatchFirstFamiliar();
 	autokol_outOfRoninTasks();
 	autokol_pullForMeat();
