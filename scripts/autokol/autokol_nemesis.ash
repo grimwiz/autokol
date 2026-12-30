@@ -314,7 +314,9 @@ item autokol_nemesisGone()
 string autokol_nemesisSlimeCombat(int round, monster enemy, string text)
 {
 	item gone = autokol_nemesisGone();
-	if(item_amount(gone) > 0 && round < 28) return "item " + gone;
+	// by number: its name comes out as "G&uuml;-Gone", and KoLmafia sends any command with a ; in it as a macro (grimwiz,
+	// 2026-12-30: the first slime fight stopped the run)
+	if(item_amount(gone) > 0 && round < 28) return gone.to_int().to_string();
 	return auto_combatHandler(round, enemy, text);
 }
 

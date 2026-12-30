@@ -152,7 +152,7 @@ void finishLeftoverFight()
 		}
 		cli_execute("refresh all");
 	}
-	else if(my_turncount() == 0)
+	else if(my_turncount() == 0 && !fightOpen())	// a refresh inside a fight stops the script; it is done after the fight
 	{
 		cli_execute("refresh all");
 	}
@@ -162,6 +162,15 @@ void finishLeftoverFight()
 	}
 	print("autostart: a fight was left open by the last run, finishing it.", "blue");
 	run_combat();
+	// the character's own combat setting can do nothing (grimwiz's SimpleSmack against a vendor slime, 2026-12-30)
+	if(fightOpen())
+	{
+		print("autostart: the fight is still open (round " + current_round() + "), so attacking until it ends.", "blue");
+		autokol_nemesisFightOn("", "attack; repeat");	// tries again through fight.php if KoLmafia didn't take the fight up
+		print("autostart: round " + current_round() + " after attacking.", "blue");
+	}
+	// a login inside a fight never sees the character sheet, so no skills: autoscend refused to start on them
+	cli_execute("refresh all");
 }
 
 

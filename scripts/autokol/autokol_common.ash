@@ -405,8 +405,10 @@ boolean autokol_flees(monster m)
 	if(m == $monster[wild seahorse] && autokol_tamingSeahorse()) return false;
 	return autokol_fleeMonsters contains m;
 }
-// the rounds a taming takes (3 sea cowbells and the lasso), for the model when it's tamed instead of fought
-int AUTOKOL_TAME_ROUNDS = 4;
+// The rounds of a taming it can hit us in: only before our first action. Each sea cowbell stuns it and the lasso ends the
+// fight (wiki_cache Sea_cowbell; user, 2026-12-30: "i don't think it does damage when a lasso is thrown"; autogrim's
+// taming of 2026-12-19 took one opening hit of 122 and nothing after). It was 4, which refused the Corral at 342 HP.
+int AUTOKOL_TAME_ROUNDS = 1;
 
 float autokol_hitExposure(monster m, float k)
 {

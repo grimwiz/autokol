@@ -3027,7 +3027,7 @@ float autokol_fightValue(monster m, autokol_gearCtx c)
 	}
 	if(m == $monster[wild seahorse])
 	{
-		// tamed with 3 cowbells and the lasso (autokol_tamingSeahorse): the quest's gain, its hits over those rounds
+		// tamed with 3 cowbells and the lasso (autokol_tamingSeahorse): the quest's gain, less its opening hit
 		float tameActs = autokol_hitExposure(m, AUTOKOL_TAME_ROUNDS);
 		autokol_lastLose = 0;
 		autokol_lastHurt = 1 - autokol_jumpChance(m);
