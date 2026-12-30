@@ -106,6 +106,31 @@ boolean autokol_snailChoice(int choice)
 	return true;
 }
 
+// Marty's Quest (autokol_martyTurn): the swamp's three forks take the way not opened yet, and the maze in Swamp Beaver
+// Territory (702) goes where the shrunken navigator head faces, then "And then..." to the fight. The head turns afresh at
+// each page (wiki_cache No_Corn,_Only_Thorns.md); without it the maze can't be passed, so any way out will do.
+boolean autokol_martyChoice(int choice, string[int] options, string page)
+{
+	string[int] ways = {696: "Dark,Wildlife", 697: "Corpse,Wizard", 698: "Beaver,Village"};
+	if(ways contains choice)
+	{
+		string first = ways[choice].split_string(",")[0];
+		run_choice(get_property("marais" + first + "Unlock").to_boolean() ? 2 : 1);
+		return true;
+	}
+	if(choice != 702) return false;
+	int pick = 1;
+	matcher faces = create_matcher("(?i)(?:facing|to face|to indicate)(?:\\s|<[^>]*>)+(north|east|south|west)", page);
+	string way = faces.find() ? faces.group(1).to_lower_case() : "";
+	foreach opt, text in options
+	{
+		string t = text.to_lower_case();
+		if(t.contains_text("and then") || (way != "" && t.contains_text(way))) pick = opt;
+	}
+	run_choice(pick);
+	return true;
+}
+
 // The "Fun" House's Clownlord door, for the in-run Nemesis (autokol_nemesisTask; from the fork's auto_choice_adv):
 // fight the Clownlord Beelzebozo when clownish enough at that step of the quest, otherwise walk away.
 boolean autokol_funHouseChoice(int choice)
@@ -172,7 +197,7 @@ void main(int choice, string page)
 	boolean ret = false;
 	try
 	{
-		ret = autokol_ncPickChoice(choice, available_choice_options()) || autokol_treesLastStand(choice) || autokol_noEmailChoice(choice) || autokol_funHouseChoice(choice)
+		ret = autokol_ncPickChoice(choice, available_choice_options()) || autokol_treesLastStand(choice) || autokol_noEmailChoice(choice) || autokol_martyChoice(choice, available_choice_options(), page) || autokol_funHouseChoice(choice)
 			|| autokol_lastStandChoice(choice) || autokol_snailChoice(choice)
 			|| autokol_lodgeChoice(choice, available_choice_options()) || autokol_tombRetryChoice(choice, page)
 			|| auto_run_choice(choice, page);

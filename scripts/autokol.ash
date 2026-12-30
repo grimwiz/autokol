@@ -964,6 +964,7 @@ void autokol_play()
 		// once its ducks are used up (2026-12-04), and opens again tomorrow
 		boolean[location] closed;
 		boolean nemesis = autokol_nemesisWanted();
+		item marty = autokol_martyWant();		// a weapon to earn from Marty, once the Nemesis is done or waiting (user, 2026-12-30)
 		string waiting = "";		// what the Nemesis was waiting on when a step could do nothing (autokol_nemesisWaitingOn)
 		while(autokol_betweenTurns())
 		{
@@ -971,7 +972,7 @@ void autokol_play()
 			// 2026-12-27: "After nemesis it's generally time to go to the sea not meatfarm", "we don't want to go to the
 			// sea with less than" 20,000 Meat). A Nemesis still waiting for its assassins farms Meat: they don't come
 			// underwater. autosea is run by main, once autokol's settings are put back; the diet and bedtime are its own.
-			if(!autokol_nemesisWanted() && my_meat() >= AUTOKOL_SEA_MEAT)
+			if(!autokol_nemesisWanted() && marty == $item[none] && my_meat() >= AUTOKOL_SEA_MEAT)
 			{
 				string sea = "autosea farm" + (limited ? " " + (get_property("_autokol_stopAtTurn").to_int() - my_turncount()) : "");
 				set_property("_autokol_seaCommand", sea);
@@ -996,6 +997,17 @@ void autokol_play()
 				set_property("_autokol_inTurn", false);
 				if(!nemesis) waiting = autokol_nemesisWaitingOn();
 				continue;		// a step it couldn't take played no turn: on to the Meat farm, or out
+			}
+			// Marty's Quest before the sea, with the Meat the sea would want (user, 2026-12-28: "if gear is missing then all the
+			// way to collect the missing gear"). A step it can't take leaves it for this start.
+			if(marty != $item[none] && my_meat() >= AUTOKOL_SEA_MEAT)
+			{
+				resetState();		// as autokol_nemesisStep: autoscend's loop no longer does it after the King
+				set_property("_autokol_inTurn", true);
+				boolean played = autokol_martyTurn(marty);
+				set_property("_autokol_inTurn", false);
+				if(!played || autokol_martyDone()) marty = $item[none];
+				continue;
 			}
 			location zone = autokol_bestZone("meat", closed);
 			if(zone == $location[none]) break;

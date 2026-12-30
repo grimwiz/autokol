@@ -2235,11 +2235,140 @@ location autokol_fallbackZone()
 	return z == $location[none] ? autokol_easiestZone() : z;
 }
 
+// ---- Marty's Quest (user, 2026-12-30: "it seems a good piece, can you add it to autokol") ----
+// Marty in Little Canadia (a Platypus, Opossum or Marmot sign) carves one weapon an ascension: the hand-carved bokken, bow
+// or staff, power 130 at 30 in a stat, untradeable, so nothing else gives them. grimwiz's runs have put the bow and the
+// staff on over 1,000 times since it earned them. The quest (wiki_cache Marty's_Quest.md), its zones easiest first:
+//   1. The Edge of the Swamp: Stick a Fork In It (696) twice, once for each way on;
+//   2. The Dark and Spooky Swamp: Sophie's Choice (697) twice;  3. The Wildlife Sanctuarrrrrgh: From Bad to Worst (698) twice;
+//   4. The Ruined Wizard Tower: the shrunken navigator head, which 5 needs;
+//   5. Swamp Beaver Territory: the maze (702), then the conservationist hippy for the branch from the Great Tree;
+//   6. The Weird Swamp Village: a swamp skunk for the bouquet;  7. The Corpse Bog: the ghost of Phil Bunion for his axe.
+// The choices are answered by autokol_choice.ash. Each of those ten encounters took 9 to 10 turns in its zone on grimwiz's
+// playthrough (2025-04-15, turns 1816-1914), whatever the zone's combat rate.
+// Planned like a farmed part (bestDropZone), behind anything quicker to farm: a run has only 13 to 27 spare turns (both
+// accounts, December 2026), so it's finished after the King, once the Nemesis is done and before the sea (autokol_play).
+int[item] AUTOKOL_MARTY = {$item[hand-carved bokken]: 1, $item[hand-carved bow]: 2, $item[hand-carved staff]: 3};
+float AUTOKOL_MARTY_TURNS = 9.5;		// turns an encounter
+
+boolean autokol_martyDone()
+{
+	return get_property("autokol_martyDone") == my_ascensions().to_string();
+}
+
+// Marty's house: his first visit starts the quest; with want, the three things are handed over and want is picked (the
+// buttons are read by their text). No turn. True when want is ours.
+boolean autokol_martyVisit(item want)
+{
+	string page = visit_url("place.php?whichplace=canadia&action=lc_marty");
+	if(page.contains_text("DO NOT DISTURB")) set_property("autokol_martyDone", my_ascensions());		// already done this life
+	string[int] says = {0: "Not yet", 1: "Um..."};
+	if(want != $item[none]) says = {0: "branch", 1: "axe", 2: "swamp roses", 3: "last of it", 4: "Pick the " + (AUTOKOL_MARTY[want] == 1 ? "sword" : AUTOKOL_MARTY[want] == 2 ? "bow" : "staff")};
+	for i from 1 to 8
+	{
+		if(!handling_choice() || last_choice() != 699) break;
+		int pick = 0;
+		foreach j, say in says
+		{
+			foreach opt, text in available_choice_options()
+			{
+				if(pick == 0 && text.contains_text(say)) pick = opt;
+			}
+		}
+		if(pick == 0) break;
+		run_choice(pick);
+	}
+	if(want == $item[none] || available_amount(want) == 0) return false;
+	set_property("autokol_martyDone", my_ascensions());
+	print("autokol: Marty's Quest: he carved us a " + want + ".", "blue");
+	return true;
+}
+
+// The zone of the step we're on, or none when he isn't reachable or has nothing for us. The first call in an ascension
+// goes to see him, which opens the swamp.
+location autokol_martyZone()
+{
+	if(!canadia_available() || autokol_martyDone()) return $location[none];
+	if(get_property("autokol_martySeen") != my_ascensions().to_string())
+	{
+		set_property("autokol_martySeen", my_ascensions());
+		autokol_martyVisit($item[none]);
+		if(autokol_martyDone()) return $location[none];
+	}
+	boolean open(string way) { return get_property("marais" + way + "Unlock").to_boolean(); }
+	if(!open("Dark") || !open("Wildlife")) return $location[The Edge of the Swamp];
+	if(!open("Corpse") || !open("Wizard")) return $location[The Dark and Spooky Swamp];
+	if(!open("Beaver") || !open("Village")) return $location[The Wildlife Sanctuarrrrrgh];
+	if(item_amount($item[branch from the Great Tree]) == 0)
+	{
+		return item_amount($item[shrunken navigator head]) == 0 ? $location[The Ruined Wizard Tower] : $location[Swamp Beaver Territory];
+	}
+	if(item_amount($item[bouquet of swamp roses]) == 0) return $location[The Weird Swamp Village];
+	return $location[The Corpse Bog];
+}
+
+boolean autokol_martyReady()
+{
+	return !autokol_martyDone() && item_amount($item[branch from the Great Tree]) > 0 && item_amount($item[bouquet of swamp roses]) > 0
+		&& item_amount($item[Phil Bunion's axe]) > 0;
+}
+
+float autokol_martyTurnsLeft()
+{
+	int left = 0;
+	foreach way in $strings[Dark, Wildlife, Corpse, Wizard, Beaver, Village]
+	{
+		if(!get_property("marais" + way + "Unlock").to_boolean()) left += 1;
+	}
+	if(item_amount($item[branch from the Great Tree]) == 0) left += item_amount($item[shrunken navigator head]) == 0 ? 2 : 1;
+	if(item_amount($item[bouquet of swamp roses]) == 0) left += 1;
+	if(item_amount($item[Phil Bunion's axe]) == 0) left += 1;
+	return max(1.0, left * AUTOKOL_MARTY_TURNS);
+}
+
+// After the King: the weapon to ask him for, or none when he isn't reachable or we own all three: the next life's main
+// stat first (autokol_ascendClass), then this one's.
+item autokol_martyWant()
+{
+	if(!canadia_available() || autokol_martyDone()) return $item[none];
+	item[int] order;
+	foreach i, st in stat[int] {0: get_property("autokol_ascendClass").to_class().primestat, 1: my_primestat()}
+	{
+		order[i] = st == $stat[Muscle] ? $item[hand-carved bokken] : st == $stat[Moxie] ? $item[hand-carved bow] : $item[hand-carved staff];
+	}
+	foreach it in AUTOKOL_MARTY order[count(order)] = it;
+	foreach i, it in order
+	{
+		if(autokol_heldAnywhere(it) == 0) return it;
+	}
+	return $item[none];
+}
+
+// One turn of the quest, or the hand-in (no turn). False when it can't go on: a zone not open, or too tough for us.
+boolean autokol_martyTurn(item want)
+{
+	if(autokol_martyReady()) return autokol_martyVisit(want);
+	location zone = autokol_martyZone();
+	if(zone == $location[none] || !autokol_zoneOk(zone))
+	{
+		if(zone != $location[none]) print("autokol: Marty's Quest: " + zone + " isn't open or is too tough for us now.", "red");
+		return false;
+	}
+	print("autokol: Marty's Quest for a " + want + ": " + zone + ", about " + round(autokol_martyTurnsLeft()) + " turns left.", "blue");
+	return autokol_fallbackAdventure(zone);
+}
+
 // The farm target (auto_farmZone and auto_farmItem, set by autokol's upgrade check), when we can go there.
 boolean autokol_farmTargetOpen()
 {
 	location zone = get_property("auto_farmZone").to_location();
 	item want = get_property("auto_farmItem").to_item();
+	if((AUTOKOL_MARTY contains want) && available_amount(want) == 0)		// its zone moves on with the quest, between checks too
+	{
+		if(autokol_martyReady()) autokol_martyVisit(want);
+		zone = autokol_martyZone();
+		set_property("auto_farmZone", zone);
+	}
 	return zone != $location[none] && want != $item[none] && available_amount(want) == 0 && autokol_zoneOk(zone);
 }
 

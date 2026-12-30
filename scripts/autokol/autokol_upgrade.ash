@@ -1131,6 +1131,11 @@ location bestDropZone(item part, float itemBonus)
 		best = autokol_atwZone();
 		bestChance = 1.0 / max(1.0, autokol_atwTurnsLeft());
 	}
+	if((AUTOKOL_MARTY contains part) && autokol_zoneOk(autokol_martyZone()))
+	{
+		best = autokol_martyZone();
+		bestChance = 1.0 / autokol_martyTurnsLeft();
+	}
 	if(autokol_ncRewards contains part)
 	{
 		boolean[string] spent;
@@ -2066,7 +2071,7 @@ item[int] autokol_allGear()
 		slot sl = to_slot(it);
 		if(sl == $slot[none] || sl == $slot[familiar] || !is_unrestricted(it)) continue;
 		if(is_tradeable(it) || (autokol_recipes contains it) || count(get_ingredients(it)) > 0 || (autokol_stores contains it)
-			|| (drops contains it) || (autokol_ncRewards contains it))
+			|| (drops contains it) || (autokol_ncRewards contains it) || (AUTOKOL_MARTY contains it))
 		{
 			autokol_allGearList[count(autokol_allGearList)] = it;
 		}
@@ -2097,6 +2102,7 @@ void autokol_findCandidates(float[string] w)
 	autokol_askMaximizer();
 	boolean[item] farmable;
 	foreach it in autokol_ncRewards farmable[it] = true;
+	if(autokol_martyZone() != $location[none]) foreach it in AUTOKOL_MARTY farmable[it] = true;
 	if(!autokol_dropTableBuilt) autokol_buildDropTable(1.0 + numeric_modifier("Item Drop") / 100.0);
 	foreach it in autokol_dropZoneOf
 	{
@@ -2192,6 +2198,7 @@ boolean upgradePass(boolean act)
 				+ " in " + r.zone + (r.part == pick ? "" : " for the " + pick) + " ahead of the quests.", "blue");
 		}
 	}
+	item marty;					// the best of Marty's weapons, farmed for when nothing else is
 	boolean[item] watch;		// parts the listed upgrades are short of: a drop of one reruns the check at once
 	foreach i, it in order
 	{
@@ -2256,7 +2263,11 @@ boolean upgradePass(boolean act)
 				autokol_noteWish(it, cap, r.waitMeat, gain[it]);
 				verdict += " - buying it for " + r.waitMeat + " Meat once " + (r.why != "" ? "Ronin allows (" + r.why + ")" : "it fits the budget (" + budget + ")");
 			}
-			if(!act && !farmSet)
+			if(!act && !farmSet && (AUTOKOL_MARTY contains it))		// about 95 turns: behind anything else there is to farm
+			{
+				if(marty == $item[none]) marty = it;
+			}
+			else if(!act && !farmSet)
 			{
 				// the best-scoring upgrade with something to farm: gear is replaced long before a run ends, so its use is
 				// its score, not the turns left (user, 2026-11-19)
@@ -2296,6 +2307,12 @@ boolean upgradePass(boolean act)
 			logged += 1;
 			print("autokol: upgrade " + label + ": " + verdict + ".", "blue");
 		}
+	}
+	if(!act && !farmSet && marty != $item[none])
+	{
+		autokol_setFarmTarget(route[marty], false);
+		print("autokol: with nothing else to farm, spare turns go to Marty's Quest for a " + marty + " (about "
+			+ round(autokol_martyTurnsLeft()) + " turns).", "blue");
 	}
 	if(!act)
 	{
