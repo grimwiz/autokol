@@ -357,11 +357,31 @@ boolean autokol_noteGaveUpFreeFight()
 // 27 adventures left, after the war outfit's mall pieces. _autokol_hpFarmToFull has autokol_lowHpDecide farm the best
 // farm location, with regen gear and the regen pet, until we're full. A second such stop with no turn between ends the
 // day, as for the other aborts.
+// When what it couldn't restore was MP, the last "Target mp => N - couldnt determine" before it says so, and
+// autokol_lowMpTask gets the N (2026-12-31: autogrim1 at 23/23 HP and 4/45 MP was sent to farm HP, had none to farm, and
+// stopped again at once).
 boolean autokol_noteRestoreFailure()
 {
-	if(!autokol_thisTurnLog().contains_text("Aborting due to restore failure")) return false;
-	if(!autokol_firstAbort(my_turncount() + "@restore")) return false;
+	string log = autokol_thisTurnLog();
+	if(!log.contains_text("Aborting due to restore failure")) return false;
+	matcher m = create_matcher("Target (hp|mp) => (\\d+) - couldnt determine", log);
+	string short = "";
+	int wanted = 0;
+	while(m.find())
+	{
+		short = m.group(1);
+		wanted = m.group(2).to_int();
+	}
+	// HP and MP stops are noted apart, so one at the same turn as the other isn't taken for a repeat of it
+	if(!autokol_firstAbort(my_turncount() + (short == "mp" ? "@restoremp" : "@restore"))) return false;
 	remove_property("_autokol_currentTask");
+	if(short == "mp")
+	{
+		set_property("_autokol_mpShort", wanted);
+		print("autokol: autoscend found no restore it would use at " + my_mp() + "/" + my_maxmp() + " MP and wants " + wanted
+			+ ", so autokol gets the MP by farming Meat or resting.", "blue");
+		return true;
+	}
 	set_property("_autokol_hpFarmToFull", true);
 	print("autokol: autoscend found no restore it would use at " + my_hp() + "/" + my_maxhp() + " HP, so autokol farms HP until we're full.", "blue");
 	return true;
@@ -423,7 +443,7 @@ string dropsText(int[item] drops)
 // One line in the session log and one row in data/autokol_turns_<name>_<ascension>_<day>.txt for each turn.
 void reportTurn(autokol_turn t)
 {
-	string what = (t.rests > 0 ? "rested " + t.rests + " turn(s) for HP, then " : "")
+	string what = (t.rests > 0 ? "rested " + t.rests + " turn(s), then " : "")
 		+ (t.turn == 0 ? "no adventure" : "turn " + t.turn + " at " + t.loc + ": " + t.encounter
 		+ (t.choice != "" ? " (choice " + t.choice + ")" : "")
 		+ (t.result != "" ? ", " + t.result + " in " + t.rounds + " rounds (dealt " + t.dealt + ", took " + t.taken + ")" : "")
@@ -885,6 +905,71 @@ int autokol_sealsWorthSummoning()
 
 int AUTOKOL_SEA_MEAT = 20000;	// Meat on hand to go to the sea after the Nemesis; under it, the Meat farm
 
+// Milk of magnesium we can't afford (user, 2026-12-31: "skip the milk"). Out of Ronin vanilla autoscend buys one before a
+// meal and at bedtime, and aborts when it costs more than the Meat on hand ("Don't have enough meat to restock, big sad"):
+// that stopped autogrim1 at turn 179 with 563 Meat, 9 adventures and nothing eaten. The fork goes without it.
+boolean autokol_milkTooDear()
+{
+	item milk = $item[milk of magnesium];
+	return can_interact() && item_amount(milk) == 0 && !get_property("_milkOfMagnesiumUsed").to_boolean()
+		&& !get_property("milkOfMagnesiumActive").to_boolean() && auto_mall_price(milk) > my_meat()
+		&& !(item_amount($item[glass of goat's milk]) > 0 && have_skill($skill[Advanced Saucecrafting]));	// autoscend makes it
+}
+
+// Out of Ronin autoscend buys a meal or drink a shop sells through a mall search (auto_buyUpTo's price limit), which on
+// autogrim1 finds nothing: the Typical Tavern's beer failed all 15 times over two days and stopped it at turn 228 with 8
+// liver free. So when that's the next thing autoscend would have, it's bought straight from its shop first, as restores
+// are (autokol_buyRestorer), and autoscend finds it held (user, 2026-12-31, yes to "buys it straight from that shop
+// first"). Only when consumeStuff() is about to consume: its own test of the adventures left.
+void autokol_buyShopMeal()
+{
+	if(!can_interact() || my_adventures() >= max(10, 1 + auto_advToReserve())) return;
+	ConsumeAction next = auto_findBestConsumeAction();
+	if(next.it == $item[none] || next.howToGet != AUTO_OBTAIN_BUY) return;
+	int price = npc_price(next.it);
+	if(price <= 0 || price > my_meat()) return;
+	int had = item_amount(next.it);
+	autokol_buyRestorer(1, next.it);
+	print("autokol: " + (item_amount(next.it) > had ? "bought" : "couldn't buy") + " autoscend's next meal or drink, " + next.it + ", from its shop for "
+		+ price + " Meat.", "blue");
+}
+
+// Autoscend's consumeStuff(), or its doBedtime() (whose answer this returns), with the milk marked as used for the call
+// when it's too dear. _autokol_milkCall stays true if a call that could still buy it aborts (autokol_noteMilkAbort).
+boolean autokol_withoutDearMilk(boolean bedtime)
+{
+	boolean skip = autokol_milkTooDear();
+	boolean done = false;
+	set_property("_autokol_milkCall", !skip);
+	if(skip) set_property("_milkOfMagnesiumUsed", true);
+	try
+	{
+		if(bedtime) done = doBedtime();
+		else
+		{
+			autokol_buyShopMeal();
+			consumeStuff();
+		}
+		remove_property("_autokol_milkCall");
+	}
+	finally
+	{
+		if(skip) set_property("_milkOfMagnesiumUsed", false);
+	}
+	return done;
+}
+
+// The food bought first can leave too little for milk we could afford before it, and autoscend then aborts after all.
+// The milk is too dear now, so running again goes without it.
+boolean autokol_noteMilkAbort()
+{
+	if(!get_property("_autokol_milkCall").to_boolean()) return false;
+	remove_property("_autokol_milkCall");
+	if(!autokol_milkTooDear() || !autokol_firstAbort(my_turncount() + "@milk")) return false;
+	print("autokol: autoscend stopped as it can't afford milk of magnesium with " + my_meat() + " Meat, so autokol goes without it.", "blue");
+	return true;
+}
+
 // autoscend's day as its auto_begin plays it, with autokol_betweenTurns before each turn of the task loop.
 void autokol_play()
 {
@@ -896,7 +981,7 @@ void autokol_play()
 	// Try to consume something if not enough adventures to get going
 	if(!auto_unreservedAdvRemaining())
 	{
-		consumeStuff();
+		autokol_withoutDearMilk(false);
 	}
 
 	while(autokol_betweenTurns())
@@ -908,7 +993,7 @@ void autokol_play()
 		{
 			break;
 		}
-		consumeStuff();
+		autokol_withoutDearMilk(false);
 	}
 	// After the King the day's turns are still played (user, 2026-12-28: "you'd never ascend without using your days
 	// turns otherwise you'd waste them. autokol should continue with nemesis if the king has been freed, and with the sea
@@ -1022,7 +1107,7 @@ void autokol_play()
 	boolean bedtime = false;
 	try
 	{
-		bedtime = doBedtime();
+		bedtime = autokol_withoutDearMilk(true);
 		if(bedtime)
 		{
 			while(autokol_gearPull(true)) {}	// spare pulls: the best gear worth a pull first, then Meat
@@ -1078,8 +1163,8 @@ void autokol_playWrapped(int level)
 				set_property("_autokol_restart", true);		// an abort autokol works around: run again
 			}
 		}
-		// outside a turn (bedtime's free fights): only a given-up fight is worked around
-		else if(level == 1 && get_property("_autokol_playing").to_boolean() && autokol_noteGaveUpFreeFight())
+		// outside a turn: milk we can't afford, and a given-up fight (bedtime's free fights), are worked around
+		else if(level == 1 && get_property("_autokol_playing").to_boolean() && (autokol_noteMilkAbort() || autokol_noteGaveUpFreeFight()))
 		{
 			set_property("_autokol_restart", true);
 		}
@@ -1161,6 +1246,7 @@ void autokol_ascend()
 			}
 			if(!have_skill(sk)) abort("autokol ascend: " + sk + " isn't known, so it can't be permed.");
 		}
+		autokol_getCubeling();	// the last chance to have it for the next run
 		// the next run's food and drink, made before the jump (user, 2026-12-20: "doing it by hand is apparently
 		// unreliable": life 118 started without it). Once an ascension, so a rerun after an abort doesn't buy it twice.
 		if(get_property("autokol_prevalhallaDone") != get_property("knownAscensions"))

@@ -108,6 +108,34 @@ int autokol_restorerPrice(item it)
 	return is_tradeable(it) ? max(0, mall_price(it)) : 0;
 }
 
+// n more of a restorer at autokol_restorerPrice: straight from the NPC store that sells it to us, else from the mall. A
+// price limit on buy() sends KoLmafia through a mall search out of Ronin, store items included, and an account whose mall
+// search comes back empty gets nothing: on 2026-12-31 autogrim1, the Galaktik quest done, was due a tonic at Doc
+// Galaktik's 60 Meat (KoLmafia's npc_price has the quest's third off), bought none and paid 100 for a mystery juice
+// (user: "ensure that when the galaktik quest is complete the prices for his shop reflect that correctly").
+void autokol_buyRestorer(int n, item it)
+{
+	if(n <= 0) return;
+	if(npc_price(it) <= 0)
+	{
+		cli_execute("try; ash buy(" + n + ", to_item(" + it.to_int() + "), " + round(autokol_restorerPrice(it) * 1.2) + ")");
+		return;
+	}
+	string npcs = get_property("autoSatisfyWithNPCs");
+	string mall = get_property("autoSatisfyWithMall");
+	set_property("autoSatisfyWithNPCs", true);
+	set_property("autoSatisfyWithMall", false);
+	try
+	{
+		cli_execute("try; ash retrieve_item(" + (item_amount(it) + n) + ", to_item(" + it.to_int() + "))");
+	}
+	finally
+	{
+		set_property("autoSatisfyWithNPCs", npcs);
+		set_property("autoSatisfyWithMall", mall);
+	}
+}
+
 // Meat an MP costs from the cheapest MP item we can buy (each use's MP capped at our maximum). 0 if none.
 float autokol_meatPerMpBought()
 {
@@ -164,7 +192,7 @@ void autokol_mpCheapest(int target)
 	{
 		item it = autokol_mpPick;
 		int short = autokol_mpUses - item_amount(it);
-		if(short > 0) cli_execute("try; ash buy(" + short + ", to_item(" + it.to_int() + "), " + round(autokol_restorerPrice(it) * 1.2) + ")");
+		autokol_buyRestorer(short, it);
 		int have = min(autokol_mpUses, item_amount(it));
 		if(have > 0) cli_execute("try; use " + have + " " + it);
 	}
@@ -237,7 +265,7 @@ boolean autokol_healCheapest()
 		{
 			item it = autokol_healPick.to_item();
 			int short = autokol_healUses - item_amount(it);
-			if(short > 0) cli_execute("try; ash buy(" + short + ", to_item(" + it.to_int() + "), " + round(autokol_restorerPrice(it) * 1.2) + ")");
+			autokol_buyRestorer(short, it);
 			int have = min(autokol_healUses, item_amount(it));
 			if(have <= 0) return false;
 			cli_execute("try; use " + have + " " + it);

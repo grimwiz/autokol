@@ -458,7 +458,7 @@ int autokol_missMlLimit(location loc)
 	return mox - 10 - top;
 }
 
-// Whether this turn in loc is a farming turn for goal ("hp" or "item"), as autokol_farmTurn marked it.
+// Whether this turn in loc is a farming turn for goal ("hp", "mp" or "item"), as autokol_farmTurn marked it.
 boolean autokol_farmingFor(location loc, string goal)
 {
 	return get_property("_autokol_farmGoal") == goal + "@" + loc + "@" + my_turncount();
@@ -1688,13 +1688,19 @@ boolean autokol_noteQuestTurnCap()
 	return true;
 }
 
-// HP a paid rest gives: the dwelling's (autoscend_restoration.txt) plus Bonus Resting HP.
-float autokol_restHp()
+// HP (hp true) or MP a paid rest gives: the dwelling's (autoscend_restoration.txt) plus Bonus Resting HP or MP.
+float autokol_restGives(boolean hp)
 {
 	__RestorationMetadata[string] known = __restoration_methods();
 	string dwelling = get_dwelling().to_string().to_lower_case();
-	float hp = (known contains dwelling) ? known[dwelling].hp_restored : known["big rock"].hp_restored;
-	return hp + numeric_modifier("Bonus Resting HP");
+	if(!(known contains dwelling)) dwelling = "big rock";
+	return hp ? known[dwelling].hp_restored + numeric_modifier("Bonus Resting HP")
+		: known[dwelling].mp_restored + numeric_modifier("Bonus Resting MP");
+}
+
+float autokol_restHp()
+{
+	return autokol_restGives(true);
 }
 
 // Out of Ronin, everything in Hagnk's is free to use (autokol_emptyStorage, autokol_common.ash). That's at turn 1000 or,
@@ -2254,9 +2260,31 @@ float autokol_hpFarmHp(location loc)
 //     allows taking some damage"). Never a zone of ghosts (autoscend's is_ghost_in_zone): a draining pet heals by the
 //     damage it deals, and a ghost takes 1 a hit (user, 2026-11-29: "aboo peak with ghosts is useless for a regen pet,
 //     dont fight ghosts when hp farming"). grimwiz's turn 872 there stalled 17 rounds for 10 HP.
+//   "mp": the MP a turn gives (autokol_mpFarmMp), only where we can't be hit and the free weapon attack kills everything
+//     within 20 rounds, as there's no MP to cast with.
 //   "xp": its monsters' attack (autokol_zoneExpScore).
 //   "easiest": the open zone that asks least of us, whatever the gates say.
 float autokol_zoneNone = -1000000000.0;
+
+int autokol_freeAttackRounds(monster mob);
+
+// The MP a Meat-farming turn there gives when we're out of it: the Meat its monsters drop at what an NPC's MP costs, plus
+// our MP regen. Only Meat, not what its item drops would sell for: those may be kept, and MP is bought with Meat.
+// -1 where the free weapon attack can't kill something there within 20 rounds.
+float autokol_mpFarmMp(location loc)
+{
+	float meat = 0;
+	foreach mob, rate in appearance_rates(loc, false)
+	{
+		if(mob == $monster[none] || rate <= 0) continue;
+		int rounds = autokol_freeAttackRounds(mob);
+		if(rounds < 0 || rounds > 20) return -1;
+		meat += rate / 100.0 * meat_drop(mob);
+	}
+	meat = meat * (1.0 + numeric_modifier("Meat Drop") / 100.0);
+	float per = autokol_meatPerMp();		// 0 if no NPC sells an MP restore: the Meat buys none
+	return (per > 0 ? meat / per : 0.0) + (numeric_modifier("MP Regen Min") + numeric_modifier("MP Regen Max")) / 2;
+}
 
 float autokol_zoneScore(location loc, string goal)
 {
@@ -2271,6 +2299,12 @@ float autokol_zoneScore(location loc, string goal)
 		if(!autokol_monstersMiss(loc) || autokol_zoneHitsPerFight(loc) > 20 || is_ghost_in_zone(loc)) return autokol_zoneNone;
 		float hp = autokol_hpFarmHp(loc);
 		return hp < 0 ? autokol_zoneNone : hp;
+	}
+	if(goal == "mp")
+	{
+		if(!autokol_monstersMiss(loc) || is_ghost_in_zone(loc)) return autokol_zoneNone;
+		float mp = autokol_mpFarmMp(loc);
+		return mp < 0 ? autokol_zoneNone : mp;
 	}
 	return autokol_zoneNone;
 }
@@ -4853,6 +4887,104 @@ boolean autokol_lowHpTask()
 	return done;
 }
 
+// Out of MP (user, 2026-12-31: "it should have been able to recover in a variety of ways... 1. new day, new pulls, get a
+// pearl and drink 2. meat farm in a safe spot 3. rest in the house. all these should have been options instead of
+// stopping"): vanilla autoscend wants 32 MP before a fight and aborts when it can't restore it, which ended autogrim1's
+// day at turn 149 with 4/45 MP, 11 Meat and 39 adventures. After such a stop _autokol_mpShort is the MP it wanted
+// (autokol_noteRestoreFailure), and until we have it, in this order:
+//   1. autokol_pullForMeat has already pulled something to sell at the start of the loop, where Hagnk's has it, so
+//      autoscend's own restores are tried first, with the Meat on hand and any free rest;
+//   2. a turn farming Meat where monsters can't hit us and the weapon kills them (autokol_bestZone("mp")), when its MP
+//      (autokol_mpFarmMp), counted autokol_farmBias() times as for HP, is at least a rest's;
+//   3. a turn's rest in the house.
+// One turn a call, so the choice is made again as Meat comes in. It runs ahead of the farm target's task, whose
+// adventure would stop on the same MP.
+// On vanilla the MP is checked every loop, not only after a stop (user, 2026-12-31, yes to "check MP before each quest turn
+// instead of waiting for a stop"): with some Meat on hand vanilla picks a mall restore it doesn't hold (tonic water),
+// fails to use it and fights on, and autogrim1 fought the Boss Bat's bodyguards at 6-7 MP for 1-4 a hit, against its
+// spell's 30, and lost. autokol buys the MP itself then (autokol_mpCheapest), when that costs no more than the rests
+// would in turns (autokol_turnValue). Under 32 max MP vanilla doesn't ask for it, and nor do we.
+int AUTOKOL_VANILLA_MP = 32;	// auto_pre_adv.ash's mpNeeded
+
+// Whether the autoscend installed is loathers' own, not the grimwiz fork.
+boolean autokol_onVanilla()
+{
+	return git_info("autoscend").url.contains_text("loathers/autoscend");
+}
+
+// Vanilla aborts when it can't cure Beaten Up ("We failed to remove beaten up"); the fork rests it off, and on vanilla
+// this does, just before that check (user, 2026-12-31, yes to "if there's no cure, rest in the house until it clears"):
+// autogrim1 stopped so at turn 189 with 13 adventures. Not after Dr. Awkward, whose Beaten Up vanilla plays on with.
+void autokol_restOffBeatenUp()
+{
+	if(have_effect($effect[Beaten Up]) == 0 || !autokol_onVanilla() || get_property("lastEncounter") == "Dr. Awkward") return;
+	uneffect($effect[Beaten Up]);
+	while(have_effect($effect[Beaten Up]) > 0 && my_adventures() > 0)
+	{
+		print("autokol: nothing we have cures Beaten Up, so resting it off.", "blue");
+		int before = get_property("timesRested").to_int();
+		if(doRest() <= before) return;
+	}
+}
+
+boolean autokol_lowMpTask()
+{
+	int wanted = get_property("_autokol_mpShort").to_int();
+	if(my_maxmp() >= AUTOKOL_VANILLA_MP && my_mp() < AUTOKOL_VANILLA_MP && autokol_onVanilla()) wanted = max(wanted, AUTOKOL_VANILLA_MP);
+	int goal = min(my_maxmp(), wanted);
+	if(goal <= 0) return false;
+	string ignore = get_property("_auto_ignoreRestoreFailureToday");
+	set_property("_auto_ignoreRestoreFailureToday", true);		// these turns are the restore, as in autokol_lowHpTask
+	boolean done = false;
+	try
+	{
+		if(my_mp() < goal) acquireMP(goal, 0);
+		if(my_mp() < goal)
+		{
+			float cost = autokol_mpCost(goal - my_mp());
+			int rests = ceil((goal - my_mp()) / max(1.0, autokol_restGives(false)));
+			if(autokol_mpPick != $item[none] && cost <= my_meat() && cost <= rests * autokol_turnValue(my_meat()))
+			{
+				print("autokol: at " + my_mp() + "/" + my_maxmp() + " MP of the " + goal + " autoscend wants, buying " + autokol_mpUses + " "
+					+ autokol_mpPick + " for " + round(cost) + " Meat rather than resting " + rests + " turn(s).", "blue");
+				autokol_mpCheapest(goal);
+			}
+		}
+		if(my_mp() >= goal)
+		{
+			remove_property("_autokol_mpShort");
+			print("autokol: " + my_mp() + "/" + my_maxmp() + " MP, enough for autoscend's " + goal + ", so back to the quests.", "blue");
+		}
+		else
+		{
+			string at = "autokol: at " + my_mp() + "/" + my_maxmp() + " MP of the " + goal + " autoscend wants, with " + my_meat() + " Meat: ";
+			float rest = autokol_restGives(false);
+			location zone = have_effect($effect[Beaten Up]) > 0 ? $location[none] : autokol_bestZone("mp");
+			float farm = zone == $location[none] ? 0.0 : autokol_mpFarmMp(zone);
+			string sums = "a turn's rest gives " + round(rest) + " MP, farming "
+				+ (zone == $location[none] ? "has no safe zone" : "in " + zone + " about " + to_string(farm, "%.1f") + " (counted "
+				+ to_string(autokol_farmBias(), "%.1f") + " times)");
+			if(zone != $location[none] && farm > 0 && farm * autokol_farmBias() >= rest)
+			{
+				print(at + sums + ", so farming Meat there.", "blue");
+				done = autokol_farmTurn(zone, "mp", true, "");
+			}
+			if(!done)
+			{
+				print(at + sums + ", so resting.", "blue");
+				int before = get_property("timesRested").to_int();
+				done = doRest() > before;
+				if(!done) remove_property("_autokol_mpShort");		// it can't rest either: nothing left to try
+			}
+		}
+	}
+	finally
+	{
+		set_property("_auto_ignoreRestoreFailureToday", ignore);
+	}
+	return done;
+}
+
 // ---- autokol's own tasks, ahead of autoscend's quests ----
 // A farm target autokol's upgrade check marks as first (auto_farmFirst, with auto_farmZone and auto_farmItem): the
 // parts of a better dwelling (user, 2026-11-21: "Farming house instead of resting seems the priority"). The fallback
@@ -5623,8 +5755,8 @@ string[string] autokol_tasksAfter()
 // autokol's tasks, run in this order before the task file's.
 string[int] autokol_ownTasks()
 {
-	return {0: "autokol_emptyStorageTask", 1: "autokol_sideQuestHandInsTask", 2: "autokol_farmFirstTask",
-		3: "autokol_lowHpTask"};
+	return {0: "autokol_emptyStorageTask", 1: "autokol_sideQuestHandInsTask", 2: "autokol_lowMpTask",
+		3: "autokol_farmFirstTask", 4: "autokol_lowHpTask"};
 }
 
 // The Typical Tavern's cellar is entered by autoAdvBypass, which calls autoscend's pre-adventure script directly, so
@@ -6015,6 +6147,48 @@ void autokol_knucklebonesToDiet()
 		+ (item_amount($item[Smoking Pope]) - p0) + " Smoking Pope (" + item_amount($item[knucklebone]) + " left).", "blue");
 }
 
+// A Gelatinous Cubeling before the next ascension (user, 2026-12-31: "can you put the cubeling acquisition as a
+// pre-ascention goal, it's shown to be meaningful"). Each life it drops the eleven-foot pole, the ring of Detect Boring
+// Doors and the Pick-O-Matic lockpicks (6, 9 and 12 fights won with it; autoscend brings it out for them), three day-1
+// pulls: on 2026-12-30 grimwiz got all three by turn 16 while autogrim pulled them and then had no pull left for a drink,
+// about 30 adventures' difference. Got once the King is freed, whenever it can be paid for, so the sea's pearls count
+// towards it: with 27 fat loot tokens at the Vending Machine, else from the mall up to autokol_cubelingMaxPrice (300,000;
+// it was 280,000 that day), keeping AUTOKOL_CUBELING_KEEP on hand. Tried at every start after the King, and by
+// `autokol ascend` before the jump. It isn't held to the shop's tenth of our Meat.
+int AUTOKOL_CUBELING_KEEP = 20000;	// as AUTOKOL_SEA_MEAT: under it the turns farm Meat instead of the sea
+
+void autokol_getCubeling()
+{
+	familiar cubeling = $familiar[Gelatinous Cubeling];
+	item cube = $item[dried gelatinous cube];
+	if(have_familiar(cubeling) || !can_interact() || !get_property("kingLiberated").to_boolean()) return;
+	if(!autokol_fetch("autokol", 1, cube, false))
+	{
+		int most = get_property("autokol_cubelingMaxPrice") == "" ? 300000 : get_property("autokol_cubelingMaxPrice").to_int();
+		int tokens = item_amount($item[fat loot token]);
+		if(tokens >= 27)
+		{
+			print("autokol: 27 of our " + tokens + " fat loot tokens for a " + cube + " (" + cubeling + ").", "blue");
+			buy($coinmaster[Vending Machine], 1, cube);
+		}
+		else
+		{
+			int price = mall_price(cube);
+			if(price <= 0 || price > most || my_meat() - price < AUTOKOL_CUBELING_KEEP)
+			{
+				print("autokol: before the next ascension we want a " + cubeling + " (three pulls saved a life): " + (price <= 0 ? "no mall price for it."
+					: price + " Meat in the mall, and we have " + my_meat() + (price > most ? "; over our limit of " + most + "."
+					: ", keeping " + AUTOKOL_CUBELING_KEEP + ".")) + " Tokens: " + tokens + " of 27.", "blue");
+				return;
+			}
+			print("autokol: buying a " + cube + " (" + cubeling + ") for " + price + " Meat, to save three pulls every life.", "blue");
+			buy(1, cube, min(most, price * 11 / 10));
+		}
+	}
+	if(item_amount(cube) > 0) use(1, cube);
+	print("autokol: " + (have_familiar(cubeling) ? "the " + cubeling + " is ours." : "no " + cubeling + " yet; the CLI output above says why."), "blue");
+}
+
 void autokol_outOfRoninTasks()
 {
 	if(!can_interact())
@@ -6026,6 +6200,7 @@ void autokol_outOfRoninTasks()
 	// halt skips, so the shopping list was paid from Meat on hand and Hagnk's stayed full (user: "Fix the code that
 	// empties hagnk, I guess it didn't fire")
 	autokol_emptyStorageWhenFree();
+	autokol_getCubeling();		// before the shop, whose budget is a tenth of what's left
 	autokol_buyShoppingList();
 	autokol_knucklebonesToDiet();
 }
@@ -6466,6 +6641,7 @@ boolean autokol_doTasks()
 	auto_waveTheZone();
 	
 	ocrs_postCombatResolve();
+	autokol_restOffBeatenUp();	// autokol: vanilla's next line aborts when nothing cures it
 	beatenUpResolution();
 	if(!autokol_lowHpDecide()) autokol_healToThreshold();	// autokol: farm HP this loop, or heal to 75% now
 	lar_safeguard();
