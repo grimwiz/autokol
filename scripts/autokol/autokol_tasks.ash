@@ -133,6 +133,8 @@ void autokol_noteNoDamage(location loc, monster mob, int dealt, string result)
 // autokol_holdForDanger; stats, autokol_holdForStat) must be ones we can now meet, and we must be able to hurt the ghosts
 // of the zone it last went to.
 boolean autokol_canHurtGhosts(location loc);
+boolean autokol_canHurtGhosts(location loc, item weapon);
+item autokol_ghostWeapon(string task, location loc);
 
 // The tower is autoscend's (user, 2026-11-25: "autokol needs an override for the tower levels, it needs to let go and
 // allow autoscend to handle it without interfering"). That day grimwiz beat the wall of bones with the electric boning
@@ -316,10 +318,43 @@ boolean autokol_holdNeeds(string only, string when)
 	return false;
 }
 
+// A quest whose next item costs more than our Meat (user, 2027-01-01: "two level fallback, quest elsewhere and then meat
+// farm"). Out of Ronin vanilla autoscend buys what it would pull, and aborts when the mall price is over the Meat on hand
+// ("Don't have enough meat to restock, big sad"): with the mall just opened, autogrim1's day stopped on its first turn over
+// a 100 Meat eleven-foot pole. autokol_noteDearItem (autokol.ash) holds that quest until we have the price, so the other
+// quests go on, and with none of them left the fallback farms Meat (autokol_shortOfMeat). A hold: "<price>;<item number>;
+// <day>"; a price of 0 is one we couldn't tell, held for that day only.
+boolean autokol_meatHeld(string hold)
+{
+	if(hold == "") return false;
+	string[int] h = split_string(hold, ";");
+	return h[0].to_int() > 0 ? h[0].to_int() > my_meat() : h[2] == today_to_string();
+}
+
+// The lowest price a held quest waits for, 0 when none does.
+int autokol_meatHeldFor()
+{
+	int least = 0;
+	foreach task, hold in autokol_lifeMap("autokol_meatHolds")
+	{
+		if(!autokol_meatHeld(hold)) continue;
+		int price = split_string(hold, ";")[0].to_int();
+		if(price > 0 && (least == 0 || price < least)) least = price;
+	}
+	return least;
+}
+
 string autokol_accessKey(location loc);
 boolean autokol_taskAllowed(string task)
 {
 	if(autokol_inTower()) return true;
+	string meatHold = autokol_rec("autokol_meatHolds", task);
+	if(meatHold != "")
+	{
+		if(autokol_meatHeld(meatHold)) return false;		// said when it was held
+		autokol_setRec("autokol_meatHolds", task, "");
+		print("autokol: trying " + task + " again with " + my_meat() + " Meat.", "blue");
+	}
 	location loc = autokol_taskZone(task);
 	string hold = autokol_rec("autokol_dangerHolds", task);
 	if(hold != "")
@@ -333,9 +368,11 @@ boolean autokol_taskAllowed(string task)
 		}
 		autokol_setRec("autokol_dangerHolds", task, "");		// a gate can be met: the pre-adventure check decides again
 	}
-	if(loc != $location[none] && !autokol_canHurtGhosts(loc))
+	item ghostWeapon = autokol_ghostWeapon(task, loc);
+	if(loc != $location[none] && !autokol_canHurtGhosts(loc, ghostWeapon))
 	{
 		return autokol_skipTask(task, "ghosts" + my_turncount(), loc + ", whose ghosts autoscend won't face"
+			+ (ghostWeapon == $item[none] ? "" : " with the " + ghostWeapon + " it wields there")
 			+ " without a spell or 10 elemental damage, and our gear doesn't reach that yet.");
 	}
 	string accessHold = autokol_rec("autokol_accessHolds", task);
@@ -1135,7 +1172,8 @@ string autokol_ghostTerms(location loc)
 // own. Raising the zone's stat gate after each abort didn't stop the retries: autogrim hit the abort 77 times on
 // 2026-11-22, once each time its Muscle passed the new gate, with no more elemental damage than before. Same order and
 // terms as auto_ghost_prep (autokol_ghostTerms); for a spell, enough max MP to cast it, since it first restores MP.
-boolean autokol_canHurtGhosts(location loc)
+// weapon: the one autoscend insists on for the quest, if any (autokol_ghostWeapon).
+boolean autokol_canHurtGhosts(location loc, item weapon)
 {
 	if(loc == $location[none] || !is_ghost_in_zone(loc) || in_plumber() || get_property("youRobotBottom").to_int() == 2)
 	{
@@ -1155,13 +1193,28 @@ boolean autokol_canHurtGhosts(location loc)
 		return true;
 	}
 	string terms = autokol_ghostTerms(loc);
-	simMaximizeWith(loc, "," + terms);
+	simMaximizeWith(loc, "," + (weapon == $item[none] ? "" : "+equip " + weapon + ",") + terms);
 	float bonus = 0;
 	foreach el in $strings[hot, cold, spooky, sleaze, stench]
 	{
 		if(contains_text(terms, el + " dmg")) bonus += simValue(el + " damage");
 	}
 	return bonus > 9;
+}
+
+boolean autokol_canHurtGhosts(location loc)
+{
+	return autokol_canHurtGhosts(loc, $item[none]);
+}
+
+// The weapon autoscend insisted on when it last stopped over a zone's ghosts on this quest ("<zone>;<item number>", kept
+// by autokol_noteAbortedTurn). On 2027-01-01 autogrim1 beat the Haunted Billiards Room's ghosts with its best gear, won
+// the pool cue, and autoscend then wielded the cue there: under 10 elemental damage with it, while this check, without it,
+// kept sending the quest back (user, the same day: yes to counting the weapon autoscend insists on).
+item autokol_ghostWeapon(string task, location loc)
+{
+	string[int] r = split_string(autokol_rec("autokol_ghostWeapons", task), ";");
+	return count(r) == 2 && r[0] == loc.to_string() ? r[1].to_int().to_item() : $item[none];
 }
 
 void autokol_addNeed(location loc, string task, string terms, string why)
@@ -1611,8 +1664,10 @@ boolean autokol_noteAbortedTurn()
 	string task = get_property("_autokol_currentTask");
 	remove_property("_autokol_currentTask");
 	if(loc == $location[none] || !is_ghost_in_zone(loc)) return false;
-	if(!autokol_firstAbort(my_turncount() + "@" + loc)) return false;
+	item weapon = get_property("_auto_maximize_equip_weapon").to_item();
+	if(!autokol_firstAbort(my_turncount() + "@" + loc + (weapon == $item[none] ? "" : "@" + weapon))) return false;
 	if(task != "") autokol_noteTaskZone(task, loc);
+	if(task != "") autokol_setRec("autokol_ghostWeapons", task, weapon == $item[none] ? "" : loc + ";" + weapon.to_int());
 	autokol_raiseStatFloor(loc, "autoscend stopped before going into " + loc + " because we can't hurt its ghosts", 0);
 	if(task != "") autokol_addNeed(loc, task, autokol_ghostTerms(loc).replace_string(" dmg", " dmg 10max"), "we can't hurt the ghosts in " + loc);
 	return true;
@@ -2194,7 +2249,7 @@ boolean autokol_sideQuestStep(boolean start)
 
 boolean autokol_shortOfMeat()
 {
-	return my_meat() < get_property("auto_permanentReserve").to_int();
+	return my_meat() < max(get_property("auto_permanentReserve").to_int(), autokol_meatHeldFor());
 }
 
 float autokol_lowHpFightCost(location loc, int hp);
@@ -2646,8 +2701,10 @@ boolean autokol_fallbackTask(boolean viaAutoscend)
 		location zone = autokol_bestZone("meat");
 		if(zone != $location[none])
 		{
+			int held = autokol_meatHeldFor();
 			print("autokol: nothing for the quests and short of Meat (" + my_meat() + " of the "
-				+ get_property("auto_permanentReserve") + " kept for permanent purchases), so farming Meat in " + zone
+				+ (held > 0 ? held + " a held quest's item costs" : get_property("auto_permanentReserve") + " kept for permanent purchases")
+				+ "), so farming Meat in " + zone
 				+ " (about " + round(autokol_zoneMeatPerTurn(zone)) + " a turn).", "blue");
 			if(autokol_vmfFarm(zone)) return true;
 			return autokol_fallbackBest("meat", zone);

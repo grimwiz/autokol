@@ -387,6 +387,33 @@ boolean autokol_noteRestoreFailure()
 	return true;
 }
 
+// Autoscend stopped at a quest's item that costs more than our Meat: the quest is held until we have it
+// (autokol_meatHeld). The abort's own text isn't in the session log, but its stack trace is, and that abort is the only
+// one in pullXWhenHaveYCasual. The item is the last one the quest searched the mall for; KoLmafia doesn't search again for
+// a price it has, so with none found the quest waits for tomorrow. Not in the tower, where autokol holds nothing.
+boolean autokol_noteDearItem()
+{
+	string log = autokol_thisTurnLog();
+	matcher trace = create_matcher("Stack trace:[^a-zA-Z]*at pullXWhenHaveYCasual ", log);
+	if(!trace.find() || autokol_inTower()) return false;
+	string[int] aborted = split_string(get_property("_autokol_abortedTask"), "\\|");
+	string task = count(aborted) == 2 && aborted[0].to_int() == my_turncount() ? aborted[1] : "";
+	if(task == "") return false;
+	string before = log.substring(0, trace.start());
+	matcher search = create_matcher("mallsearch \"([^\"]+)\"", before.substring(max(0, before.last_index_of("Attempting to execute task"))));
+	item it = $item[none];
+	while(search.find()) it = search.group(1).to_item();
+	int price = it == $item[none] ? 0 : historical_price(it);
+	if(price <= my_meat()) price = 0;
+	if(!autokol_firstAbort(my_turncount() + "@dear@" + task + "@" + (price > 0 ? it.to_int() : 0))) return false;
+	remove_property("_autokol_currentTask");
+	autokol_setRec("autokol_meatHolds", task, price + ";" + it.to_int() + ";" + today_to_string());
+	print("autokol: autoscend stopped as " + task + " needs " + (price > 0 ? it + " at " + price + " Meat" : "an item we can't afford") + " and we have "
+		+ my_meat() + ", so it waits " + (price > 0 ? "until we have that" : "until tomorrow")
+		+ ": the other quests first, then farming Meat.", "blue");
+	return true;
+}
+
 // autoscend's post-adventure script aborts when it can't remove Temporary Amnesia ("Could not remove temporary amnesia
 // and now I suckzor"), which the airship's Protagonist casts. uneffect uses a soft green echo eyedrop antidote held, and
 // doesn't pull one in Ronin: on 2026-11-30 grimwiz met the Protagonist before any Quiet Healer dropped one and the day
@@ -1157,7 +1184,7 @@ void autokol_playWrapped(int level)
 			set_property("_autokol_abortedTask", my_turncount() + "|" + get_property("_autokol_currentTask"));
 			// the lost fight before the ghost check: autokol_noteAbortedTurn clears the task even when the abort isn't its own,
 			// and the lost fight then had no task (2026-12-23: autogrim's day stopped at the Bonerdagon with 17 turns left)
-			if(autokol_noteHeldAbort() || autokol_noteGaveUpFight() || autokol_noteLostFightAbort() || autokol_noteAbortedTurn() || autokol_noteRestoreFailure() || autokol_noteAmnesia()
+			if(autokol_noteHeldAbort() || autokol_noteGaveUpFight() || autokol_noteLostFightAbort() || autokol_noteAbortedTurn() || autokol_noteRestoreFailure() || autokol_noteDearItem() || autokol_noteAmnesia()
 				|| autokol_noteGaveUpFreeFight() || autokol_noteQuestTurnCap() || autokol_noteRefusedAbort())
 			{
 				set_property("_autokol_restart", true);		// an abort autokol works around: run again

@@ -3522,6 +3522,14 @@ float autokol_dietScore(item it)
 	return expectedAdventuresFrom(it) + autokol_statSubstats(it) / 100.0;
 }
 
+// What a pull costs a food or drink, in adventures: autoscend takes as much off everything it would pull, stored or bought
+// (vanilla's flat 5; the fork's own charges small items more while pulls are short). Without it the plan valued adventures
+// a point alone: on 2026-12-30 autokol ascend spent 25,179 Meat on 1-point food and drink for autogrim (2 tempura radish,
+// 2 dried fruit, 2 cake, 3 Goldschlepper), all still in Hagnk's two days later, while the life bought a fleetwood mac 'n'
+// cheese, a fancy beef jerky and a Lacryma Diaboli for 9,395 (user, 2027-01-01: "they should have been bought in the
+// pre-valhalla step").
+float AUTOKOL_DIET_PULL = 5.0;
+
 // The turns a consumable gives a speed run at a level: its adventures (autoscend's expectedAdventuresFrom) and its stats.
 float autokol_speedTurns(item it, int level)
 {
@@ -3602,12 +3610,12 @@ item[int] autokol_planDiet()
 			foreach it, size in sizeOf
 			{
 				float turns = autokol_speedTurns(it, level);
-				if(it.levelreq > level || size > room || (today contains it) || turns <= 0
+				if(it.levelreq > level || size > room || (today contains it) || autokol_dietScore(it) <= AUTOKOL_DIET_PULL
 					|| historical_price(it) > turns * perTurn) continue;
 				int n = count(cand);
 				cand[n] = it;
 				weight[n] = size;
-				value[n] = autokol_dietScore(it);
+				value[n] = autokol_dietScore(it) - AUTOKOL_DIET_PULL;
 			}
 			if(count(cand) == 0) continue;
 			foreach i in knapsack(room, count(cand), weight, value)
