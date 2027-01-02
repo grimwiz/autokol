@@ -339,6 +339,23 @@ record autokol_plan
 
 void planPart(item it, int n, int depth, int[item] claimed, autokol_plan plan);
 
+// What a plan comes to in Meat at last known prices (historical_price, no mall search): its Meat, its crafting turns, the
+// parts nothing we hold or can make covers, and in Ronin a pull for each part bought or pulled. -1 when one of those parts
+// has no known price.
+float autokol_planMeat(autokol_plan plan)
+{
+	float pull = inRonin() ? autokol_pullValue() : 0.0;
+	float cost = plan.meat + autokol_craftTurnCost(plan.turns);
+	foreach p, q in plan.farm
+	{
+		int pp = is_tradeable(p) ? historical_price(p) : 0;
+		if(pp <= 0) return -1;
+		cost += (pp + pull) * q;
+	}
+	foreach p, q in plan.pull cost += pull * q;
+	return cost;
+}
+
 // A recipe's tool, once a plan, as one more part (autokol_methodTool).
 void planTool(item it, int depth, int[item] claimed, autokol_plan plan)
 {
@@ -403,16 +420,8 @@ void planPart(item it, int n, int depth, int[item] claimed, autokol_plan plan)
 			planTool(it, depth, scratch, made);
 			foreach part, q in parts planPart(part, q * n, depth + 1, scratch, made);
 			float pull = inRonin() ? autokol_pullValue() : 0.0;
-			float madeCost = made.meat + autokol_craftTurnCost(made.turns);
-			boolean unpriced = false;		// a part with no known price: making stays the plan, as before
-			foreach p, q in made.farm
-			{
-				int pp = is_tradeable(p) ? historical_price(p) : 0;
-				if(pp <= 0) unpriced = true;
-				madeCost += (pp + pull) * q;
-			}
-			foreach p, q in made.pull madeCost += pull * q;
-			if(!made.ok || (!unpriced && (whole + pull) * n < madeCost))
+			float madeCost = autokol_planMeat(made);		// -1, a part with no known price: making stays the plan
+			if(!made.ok || (madeCost >= 0 && (whole + pull) * n < madeCost))
 			{
 				plan.farm[it] += n;
 				return;
@@ -445,6 +454,21 @@ autokol_plan planCraft(item it)
 	return planCraft(it, 1);
 }
 
+// The last known price of getting one of an item, bought whole or made, whichever is less, with no mall search: for
+// ordering a long list before autokol_planGet prices the few that matter. -1 when neither way has a known price.
+int autokol_knownPrice(item it)
+{
+	int whole = npc_price(it) > 0 ? npc_price(it)
+		: is_tradeable(it) && !(in_hardcore() && !can_interact()) ? historical_price(it) : 0;
+	if(count(autokol_partsOf(it)) > 0)
+	{
+		autokol_plan plan = planCraft(it);
+		float made = plan.ok ? autokol_planMeat(plan) : -1.0;
+		if(made >= 0 && (whole <= 0 || made < whole)) return ceil(made);
+	}
+	return whole > 0 ? whole : -1;
+}
+
 
 // The cap a statement puts on a modifier ("4.0ml 94max": Monster Level counts up to 94 in all), by modifier name, as
 // statementWeights last read them.
@@ -466,7 +490,8 @@ float[string] statementWeights(string stmt)
 		"moxie experience percent": "Moxie Experience Percent", "mus": "Muscle", "mys": "Mysticality", "mox": "Moxie",
 		"muscle": "Muscle", "myst": "Mysticality", "mysticality": "Mysticality", "moxie": "Moxie",
 		"mp regen": "MP Regen Min", "hp regen": "HP Regen Min", "mp regen min": "MP Regen Min", "mp regen max": "MP Regen Max",
-		"hp regen min": "HP Regen Min", "hp regen max": "HP Regen Max", "combat": "Combat Rate"};
+		"hp regen min": "HP Regen Min", "hp regen max": "HP Regen Max", "combat": "Combat Rate",
+		"better diver": "Better Diver"};
 	// "combat" was missing until 2026-12-29: a keyword not in this list weighs nothing, so with the need "10combat 5max"
 	// in force (autoscend refusing Sonofa Beach for want of +combat) grimwiz's check listed 47 upgrades and monster bait,
 	// the one piece that met the need, was not among them. The same day, with autosea's "-25combat" need for The Mer-Kin
@@ -1251,8 +1276,10 @@ boolean autokol_worthGetting(item it)
 // otherwise go (ref, autokol_fallbackZone), and buying wins only when it fits the budget and farming costs more than bias
 // times its price (autokol_farmBias). A part the budget can't cover yet is farmed, since farming is then the only way
 // forward (user, 2026-11-19).
+boolean autokol_buyOnly = false;		// set by a caller that won't farm: whatever is sold and fits the budget is bought
 boolean autokol_buyBeatsFarm(item p, int n, location z, float chance, int price, int budget, location ref, float bias)
 {
+	if(autokol_buyOnly) return price > 0 && price * n <= budget;
 	float refMeat = ref == $location[none] ? 0.0 : autokol_zoneMeatPerTurn(ref);
 	float refExp = ref == $location[none] ? 0.0 : autokol_zoneExpScore(ref);
 	float farmTurns = n / max(chance, 0.0001);
@@ -1467,7 +1494,7 @@ autokol_route autokol_planGet(item it, int n, int budget)
 			{
 				boolean heldOne = false;
 				foreach sib in allParts if(item_amount(sib) > 0 && bestDropZone(sib, itemBonus) == fz) heldOne = true;
-				if(heldOne || best.how == "Hagnk's" || !contains_text(firstParts[fz], " or ")) continue;	// the whole one in Hagnk's: one pull
+				if(heldOne || autokol_buyOnly || best.how == "Hagnk's" || !contains_text(firstParts[fz], " or ")) continue;	// the whole one in Hagnk's: one pull
 				c.how = "farm"; c.zone = fz; c.farmTurns = 1 / max(chance, 0.0001); c.farms = firstParts[fz] + " in " + fz;
 				foreach p in allParts
 				{
@@ -1925,9 +1952,9 @@ boolean autokol_farmRoute(autokol_route r, string what, int budget)
 // of a pull"), kept for this ascension in autokol_wishList ("<ascension>|<id>:<value>:<price>:<gain>:<main stat when seen>,...",
 // each item at its best value). Two sources: every upgrade the pass found worth its cost and didn't get (Meat short, Ronin's pulls, waiting
 // behind a better buy, farming it), and the mall's gear the maximizer would wear on the baseline statement, asked once a level (autokol_noteWishes).
-// The set is limited to gear costing at most a tenth of all our Meat, Hagnk's included (user, 2026-12-10: "limit this
-// set on 10% of total meat because when the king is freed and the purchase is queued we have hagnk's meat to buy it
-// with which opens the idea of buying things for a run which cant be purchased during it"). The baseline, not a zone's statement: the fork's zone-by-zone list
+// What we can afford doesn't limit it (user, 2027-01-01: "add remembering the items that would be worn if funds had been
+// available"): only its price against its worth does. Until then it was limited to a tenth of all our Meat (user,
+// 2026-12-10), so autogrim1, whose first three days ended with 36 Meat, had noted nothing. The baseline, not a zone's statement: the fork's zone-by-zone list
 // valued a 262 Meat tin foil hat at 2.1 million from one zone's own terms. Gear a need gate wants is got in the run as
 // the need arises (user: "that happens in the run - meat allowing"). Bought after the King by autokol_buyWishes.
 // Each entry also keeps the gain (the statement's improvement) and our main stat when it was seen: the shop buys in order
@@ -1937,7 +1964,7 @@ boolean autokol_farmRoute(autokol_route r, string what, int budget)
 // gain.
 void autokol_noteWish(item it, int value, int price, float gain)
 {
-	if(it == $item[none] || price <= 0 || value < price * autokol_costFactor(it) || price > autokol_totalMeat() / 10) return;
+	if(it == $item[none] || price <= 0 || value < price * autokol_costFactor(it)) return;
 	int seenAt = max(1, my_basestat(my_primestat()));
 	string[int] f = split_string(get_property("autokol_wishList"), "\\|");
 	string list = count(f) == 2 && f[0].to_int() == my_ascensions() ? f[1] : "";
@@ -1967,8 +1994,9 @@ void autokol_noteWish(item it, int value, int price, float gain)
 
 // The mall's part of the wish list: once a level, in or out of Ronin (user, 2026-12-11: "the shopping list was not to be
 // gated on ronin"; autogrim left Ronin at level 11 and noted nothing after), the maximizer is asked what it would buy and wear on the
-// baseline statement (price caps of 10,000 and a tenth of all our Meat, so each slot names its best at each: with no cap
-// it names gear listed for hundreds of millions), over the best owned gear,
+// baseline statement (price caps of 10,000, and of 100,000 or a tenth of all our Meat if that's more, so each slot names
+// its best at each: with no cap it names gear listed for hundreds of millions), over the best owned gear. KoLmafia names
+// only what the Meat on hand pays for, so what we can't afford yet comes from the upgrade pass, which looks at all gear,
 // and each suggestion is valued as a gear pull is (an empty slot's gain twice).
 void autokol_noteWishes()
 {
@@ -1984,7 +2012,7 @@ void autokol_noteWishes()
 	try
 	{
 		autokol_maximize(stmt, false);		// the best owned gear on first: the suggestions are gains over it
-		int[int] caps = {0: 10000, 1: max(10000, autokol_totalMeat() / 10)};
+		int[int] caps = {0: 10000, 1: max(100000, autokol_totalMeat() / 10)};
 		foreach c, cap in caps
 		foreach i, entry in maximize(stmt, cap, 1, 2, "equip")
 		{
@@ -2006,26 +2034,39 @@ void autokol_noteWishes()
 	}
 }
 
+// The place a wish fills: its slot, for each 25 main-stat points of requirement.
+string autokol_wishBand(item it)
+{
+	slot s = to_slot(it);
+	return (($slots[acc1, acc2, acc3] contains s) ? "acc" : s.to_string()) + "#" + autokol_reqMain(it) / 25;
+}
+
 // After the King (Hagnk's emptied): the wish list's gear still unowned, most valuable first, each through the getter
 // within its value, cap and the Meat past autoscend's reserve. Capped (user, 2026-12-10: "we should also cap the list"):
 // one per slot (three accessories) for each 25 main-stat points of requirement (an off-stat one as main stat,
-// autokol_reqMain), so near-equal gear for the same levels isn't bought twice. Tried once: the list is cleared after.
-void autokol_buyWishes(int budget)
+// autokol_reqMain), so near-equal gear for the same levels isn't bought twice. Tried once: the list is cleared after,
+// except while the account is setting up (autokol_settingUp), when it's kept and tried again at each start. Returns the
+// Meat still needed for what it lists and the budget didn't cover.
+boolean autokol_settingUp();
+int autokol_buyWishes(int budget)
 {
 	string[int] f = split_string(get_property("autokol_wishList"), "\\|");
-	if(count(f) < 2 || f[0].to_int() != my_ascensions()) return;
-	remove_property("autokol_wishList");
+	if(count(f) < 2 || f[0].to_int() != my_ascensions()) return 0;
+	boolean keep = autokol_settingUp();
+	if(!keep) remove_property("autokol_wishList");
 	autokol_loadReqs();
 	int[item] worth;
 	float[item] weighed;
 	item[int] order;
+	int[string] taken;
 	foreach i, e in split_string(f[1], ",")
 	{
 		string[int] p = split_string(e, ":");
 		item it = count(p) >= 5 ? p[0].to_int().to_item() : $item[none];
-		if(it == $item[none] || available_amount(it) + closet_amount(it) + storage_amount(it) + display_amount(it) + shop_amount(it) > 0
-			|| !autokol_nextLifeAllows(it))
+		if(it == $item[none] || !autokol_nextLifeAllows(it)) continue;
+		if(available_amount(it) + closet_amount(it) + storage_amount(it) + display_amount(it) + shop_amount(it) > 0)
 		{
+			if(keep) taken[autokol_wishBand(it)] += 1;		// got at an earlier start: its place is filled
 			continue;
 		}
 		worth[it] = p[1].to_int();
@@ -2033,14 +2074,24 @@ void autokol_buyWishes(int budget)
 		order[count(order)] = it;
 	}
 	sort order by -weighed[value];
-	int[string] taken;
 	int spent = 0;
+	int short = 0;
 	foreach i, it in order
 	{
-		slot s = to_slot(it);
-		boolean acc = $slots[acc1, acc2, acc3] contains s;
-		string band = (acc ? "acc" : s.to_string()) + "#" + autokol_reqMain(it) / 25;
-		if(taken[band] >= (acc ? 3 : 1)) continue;
+		string band = autokol_wishBand(it);
+		if(taken[band] >= (band.starts_with("acc") ? 3 : 1)) continue;
+		if(keep)
+		{
+			// what its worth would buy but the budget doesn't: waited for, and its place in the band is its own
+			autokol_route r = autokol_planGet(it, 1, worth[it]);
+			if(r.ok && r.now && r.meat > budget - spent)
+			{
+				print("autokol: " + it + " from the wish list waits for Meat: " + r.meat + " of the " + max(0, budget - spent) + " we can spend.", "blue");
+				short += r.meat;
+				taken[band] += 1;
+				continue;
+			}
+		}
 		int before = my_meat();
 		if(autokol_getNow(it, min(min(worth[it], budget - spent), my_meat() - meatReserve()),
 			it + " from the wish list (worth " + worth[it] + " Meat) for the next ascension"))
@@ -2050,6 +2101,7 @@ void autokol_buyWishes(int budget)
 		spent += max(0, before - my_meat());
 	}
 	if(spent > 0) print("autokol: the wish list cost " + spent + " Meat of the shop's " + budget + ".", "blue");
+	return short;
 }
 
 // The gear an upgrade check can consider at all, built once a session (user, 2026-12-10: "acquiring the list should be
@@ -3460,6 +3512,756 @@ void autokol_upgradeFor(string stmt, string needs)
 	}
 }
 
+// ---- Setting up a new account: the Meat farm after its first King (user, 2027-01-01) ----
+// "we dont just need to reach 50k, we need 50k for the mall and the equipment that will allow meat farming and 20k for the
+// sea funds plus sea equipment. as the farming gear arrives the profit per turn will rise. early on it may not be worth
+// buying potions for farming"; and, of spending all we have, "only in the attempt to get the essential equipment. later,
+// we'd need to be able to save". So an account is setting up from its first King until the essentials are owned, in order:
+//   1. Meat gear, the quickest to pay for itself first, while it earns its price back before the target below is reached;
+//   2. a Meat potion, only when no such gear is left and it earns more than it costs;
+//   3. our mall store, at 50,000 Meat: before the sea, as drops already queued for the mall then sell towards the rest;
+//   4. the sea's equipment, gear that survives its first pearl zone (a gate: no sea without it, autokol_seaReady) and
+//      AUTOKOL_SEA_MEAT to start with, then the sea and its pearls (autosea);
+//   5. resistance and survival gear for the five pearl zones (autokol_pearlGear), then the wish list and stock, again at each start, with all Meat over AUTOKOL_SEA_MEAT (autokol_buyShoppingList).
+// Then it's done for good (autokol_setup = done), and the shop is back to a tenth of our Meat a life, so Meat builds up.
+// An account that has ascended and has a store never sets up.
+int AUTOKOL_SEA_MEAT = 20000;		// Meat on hand to go to the sea after the Nemesis; under it, the Meat farm
+int AUTOKOL_STORE_PRICE = 50000;
+// What the sea takes: the Old Man's SCUBA tank when nothing we own breathes underwater (autosea buys it, as_buyScubaTank),
+// and sand dollars for the sushi mat, the boot and the first map: autogrim bought 79 on its first full day there
+// (2026-12-16, 21,251 Meat).
+int AUTOKOL_TANK_PRICE = 10000;
+int AUTOKOL_SEA_DOLLARS = 79;
+
+boolean autokol_settingUp()
+{
+	if(!get_property("kingLiberated").to_boolean() || !can_interact()) return false;
+	if(get_property("autokol_setup") == "") set_property("autokol_setup", my_ascensions() > 0 && ownsStore() ? "done" : "on");
+	return get_property("autokol_setup") == "on";
+}
+
+// Whether the store is still to be bought: not owned, and not refused today (_autokol_storeRefused).
+boolean autokol_storeWanted()
+{
+	return !ownsStore() && !get_property("_autokol_storeRefused").to_boolean();
+}
+
+int autokol_seaKitMeat()
+{
+	if(autokol_thisLife("autokol_setupSea")) return 0;		// been there: autosea has done its first buying
+	int need = AUTOKOL_TANK_PRICE;
+	foreach it in $items[]
+	{
+		if(to_slot(it) != $slot[none] && available_amount(it) > 0 && boolean_modifier(it, "Adventure Underwater")) { need = 0; break; }
+	}
+	return need + max(0, AUTOKOL_SEA_DOLLARS - item_amount($item[sand dollar])) * max(0, mall_price($item[sand dollar]));
+}
+
+// The Meat to go to the sea with (_autokol_seaGearNeed: what the gear to survive there still costs, autokol_seaReady).
+int autokol_seaMeat()
+{
+	if(!autokol_settingUp()) return AUTOKOL_SEA_MEAT;
+	return AUTOKOL_SEA_MEAT + autokol_seaKitMeat() + get_property("_autokol_seaGearNeed").to_int() + (autokol_storeWanted() ? AUTOKOL_STORE_PRICE : 0);
+}
+
+// ---- Gear for the pearl zones (user, 2027-01-01: "getting the mall isnt the only prerequisite for pearl farming. we need
+// equipment to survive in the zones as a cast iron limit, and resists make it more efficient, reducing the zone from 100
+// turns") ----
+// Surviving is a gate, not a price: no sea until an outfit we own survives The Briniest Deepests, the one pearl zone that
+// needs no map. It passes when no monster's biggest hit there can kill us (autokol_zoneSurvivable) and the whole fight
+// takes less than the share of our HP at which autosea refuses a zone (AUTOKOL_SEA_SHARE). What that gear costs is saved
+// for with the rest (autokol_seaMeat). Resistance is then bought by what it saves: a won fight is worth resistance / 3
+// sixtieths of a pearl, from 1 to 6 (autosea's pearls.ash), so a pearl takes 60 won fights under 6 resistance and 10 at
+// 18. autogrim's took 59 and 60 turns in the Briniest Deepests and Anemone Mine on 2026-12-16 to 19, and 10 and 12 on
+// 2026-12-30.
+// Planned from land: outfits are put together from what we own and everything sold or made (autokol_shopOutfit, on the
+// upgrade check's list and the getter's routes), at a few price caps and balances of resistance against survival, and the
+// fight model judges each one as a change from what we wear (autokol_modDelta), recovery included: autogrim's first sea
+// day, 2026-12-16, spent 43,400 of the 57,500 Meat its fights paid on MP, for 253 HP lost and 4 casts a fight (user,
+// 2027-01-02: "weighing up the whole cost included recovery"). Nothing is put on or bought to find out. The terms only bring outfits forward, so they are plain
+// ones: autosea's defence (its upgrade check's "moxie, 0.5 hp, 3 dr"), the attack's own stats, and a few weights of what
+// the zone pays in. The zone's gear statement (autokol_gearStatement) can't shop: it caps every term at what gear we own
+// reaches. Nor can KoLmafia's maximizer: with mall prices on it only names what the Meat on hand pays for
+// (CheckedItem.affordableMallQuantity), so for autogrim1, at 36 Meat on 2027-01-01, it named nothing from the mall.
+float AUTOKOL_SEA_SHARE = 0.9;		// autosea's (as_zoneSafeQuiet)
+int AUTOKOL_PEARL_DAYS = 3;			// the pearl days the gear is priced over (user: "pearl farming of maybe 3 days")
+int AUTOKOL_PEARL_RES = 18;
+string[location] AUTOKOL_PEARL_ZONES = {$location[The Briniest Deepests]: "cold", $location[The Marinara Trench]: "hot",
+	$location[Anemone Mine]: "spooky", $location[Madness Reef]: "stench", $location[The Dive Bar]: "sleaze"};
+
+// Diving gear (user, 2027-01-01: "we may also need diving gear otherwise drops are reduced"). A sea zone's pressure comes
+// off our Meat and item drop, and each point of Better Diver gives one back, up to the pressure. Pearls come from won
+// fights, not drops, so pressure doesn't touch them. Meat never falls under the monster's own: over autogrim's 1,600 or
+// so sea fights of 2026-12-16 to 30 the zones at 200% (the Trench, Anemone Mine, the Dive Bar) paid 0.98 to 1.03 times it
+// on average with or without diving gear, The Briniest Deepests (75%) 1.28 and the Briny Deeps (25%) 1.7. So Better Diver
+// earns Meat only where our bonus and it together beat the pressure, and that's what it's priced on.
+location AUTOKOL_SEA_FARM = $location[The Briniest Deepests];	// where the day's other turns earn most Meat
+int AUTOKOL_SEA_FARM_TURNS = 100;	// of those a day: autogrim played 125 to 172 there on its first three days
+
+// Items have no such floor: under enough pressure nothing drops, so there every point back counts once any do.
+float autokol_zoneBaseMeat(location loc);
+
+// What a zone's item drops sell for a fight, at an item drop after pressure: 100% is the monsters' own rates.
+float autokol_zoneItemMeat(location zone, float itemBonus)
+{
+	float worth = 0;
+	if(itemBonus <= 0) return worth;
+	foreach mob, rate in appearance_rates(zone, false)
+	{
+		if(mob == $monster[none] || rate <= 0) continue;
+		foreach i, d in item_drops_array(mob) worth += rate / 100.0 * autokol_dropChance(d.rate, d.type, itemBonus) * autokol_dropSaleValue(d.drop);
+	}
+	return worth;
+}
+
+// What a fight in a zone pays over its monsters' own Meat, at a Meat drop, item drop and Better Diver.
+float autokol_seaDrops(location zone, float meatDrop, float itemDrop, float diver)
+{
+	float meatPressure = max(0.0, 0 - numeric_modifier("Loc:" + zone, "Meat Drop Penalty") - max(0.0, diver));
+	float itemPressure = max(0.0, 0 - numeric_modifier("Loc:" + zone, "Item Drop Penalty") - max(0.0, diver));
+	return autokol_zoneBaseMeat(zone) * max(0.0, meatDrop - meatPressure) / 100.0
+		+ autokol_zoneItemMeat(zone, 1 + (itemDrop - itemPressure) / 100.0);
+}
+
+int autokol_pearlFights(float res)
+{
+	return ceil(60.0 / max(1, min(6, floor(res / 3))));
+}
+
+// What an outfit would change from the one on now, into autokol_modDelta (as autokol_tryEffect does for a potion).
+void autokol_tryOutfit(item[slot] outfit)
+{
+	clear(autokol_modDelta);
+	foreach sl, it in outfit
+	{
+		item was = equipped_item(sl);
+		if(was == it) continue;
+		// gearValue counts percent stats, and the max HP Muscle brings, already
+		foreach mod in AUTOKOL_FIGHT_MODS autokol_modDelta[mod] += gearValue(it, mod) - gearValue(was, mod);
+		foreach mod in $strings[Monster Level, Critical Hit Percent, Ranged Damage, hot Spell Damage, cold Spell Damage,
+			spooky Spell Damage, stench Spell Damage, sleaze Spell Damage]
+		{
+			autokol_modDelta[mod] += gearValue(it, mod) - gearValue(was, mod);
+		}
+	}
+}
+
+record autokol_seaFit
+{
+	boolean safe;
+	float danger;		// the share of max HP its worst fight takes
+	float res;
+	int fights;			// won fights a pearl
+	int cost;			// Meat for the pieces we don't own
+	boolean owned;		// whether an outfit we own survives too
+	float total;		// what it costs over AUTOKOL_PEARL_DAYS: its price and its turns, less the Meat it adds
+	float drops;		// what a fight pays over the monsters' own Meat (autokol_seaDrops)
+	float recovery;		// what a fight costs in HP, MP and lost fights (the fight model's, autokol_zoneFightValue)
+	item[slot] outfit;
+};
+
+// The best outfit for a statement's terms from gear we own and gear sold for at most cap apiece, whatever our Meat: a
+// piece a slot by what it adds up to each term's cap (gearScore's sum, with the caps over the whole outfit), gone over
+// until no slot changes. fixed: pieces that stay, such as what breathes underwater.
+record autokol_shopPiece
+{
+	item it;
+	int price;
+};
+autokol_shopPiece[slot, int] autokol_shopList;		// what could go in each slot, with its price (0: ours), a session's worth
+int autokol_shopListAt = -1;
+boolean[item] autokol_shopSkip;		// pieces a plan found it can't buy or make after all
+
+void autokol_buildShopList()
+{
+	if(autokol_shopListAt == my_level() && count(autokol_shopList) > 0) return;
+	clear(autokol_shopList);
+	autokol_shopListAt = my_level();
+	boolean[item] all;		// what we own, and every piece some route gives (autokol_allGear)
+	foreach it in $items[] if(available_amount(it) > 0) all[it] = true;
+	foreach i, it in autokol_allGear() all[it] = true;
+	foreach it in all
+	{
+		slot sl = to_slot(it);
+		if(!($slots[hat, weapon, off-hand, back, shirt, pants, acc1] contains sl) || !can_equip(it) || !is_unrestricted(it)) continue;
+		if((sl == $slot[off-hand] ? false : !gearFits(it)) || autokol_poisonousGear(it)) continue;
+		if(it == $item[hoverboard] || boolean_modifier(it, "Breakable") || boolean_modifier(it, "Lasts Until Rollover")) continue;
+		autokol_shopPiece p;
+		p.it = it;
+		p.price = available_amount(it) > 0 ? 0 : autokol_knownPrice(it);		// bought or made
+		if(p.price < 0) continue;
+		autokol_shopList[sl, count(autokol_shopList[sl])] = p;
+	}
+}
+
+// Whether a weapon is a chefstaff we can only hold with a special sauce glove on (a Sauceror's way; autokol_chefstaffWield).
+boolean autokol_needsGlove(item weapon)
+{
+	return item_type(weapon) == "chefstaff" && my_class() == $class[Sauceror] && !have_skill($skill[Spirit of Rigatoni]);
+}
+
+item[slot] autokol_shopOutfit(string stmt, int cap, item[slot] fixed)
+{
+	autokol_buildShopList();
+	float[string] w = statementWeights(stmt);
+	float[string] caps;
+	foreach mod, c in autokol_caps caps[mod] = c;
+	// what skills and effects give of the capped terms, and then the outfit so far
+	float[string] total;
+	foreach mod in caps
+	{
+		total[mod] = numeric_modifier(mod);
+		if(mod == "Better Diver") total[mod] = max(0.0, total[mod]);	// negative with none on
+		foreach sl, it in autokol_outfitNow() total[mod] -= gearValue(it, mod);
+	}
+	item[slot] out;
+	foreach sl, it in fixed
+	{
+		out[sl] = it;
+		foreach mod in caps total[mod] += gearValue(it, mod);
+	}
+	float adds(item it)
+	{
+		if(it == $item[none]) return 0;
+		float v = 0;
+		foreach mod, weight in w
+		{
+			float g = gearValue(it, mod);
+			if((caps contains mod) && g > 0) g = min(g, max(0.0, caps[mod] - total[mod]));
+			v += weight * g;
+		}
+		return v;
+	}
+	for pass from 1 to 3
+	{
+		boolean changed = false;
+		foreach sl in $slots[hat, weapon, off-hand, back, shirt, pants, acc1, acc2, acc3]
+		{
+			if(fixed contains sl) continue;
+			if(sl == $slot[off-hand] && weapon_hands(out[$slot[weapon]]) > 1) { out[sl] = $item[none]; continue; }
+			item was = out[sl];
+			foreach mod in caps total[mod] -= gearValue(was, mod);
+			item best = $item[none];
+			float most = 0;
+			boolean acc = $slots[acc1, acc2, acc3] contains sl;
+			boolean glove = sl == $slot[acc3] && autokol_needsGlove(out[$slot[weapon]]);
+			if(glove) best = $item[special sauce glove];
+			else foreach i, p in autokol_shopList[acc ? $slot[acc1] : sl]
+			{
+				if(autokol_shopSkip contains p.it) continue;
+				if(p.price > cap && available_amount(p.it) == 0) continue;		// bought since the list was made: ours
+				if(acc && ((sl != $slot[acc1] && out[$slot[acc1]] == p.it) || (sl != $slot[acc2] && out[$slot[acc2]] == p.it) || (sl != $slot[acc3] && out[$slot[acc3]] == p.it))) continue;
+				float v = adds(p.it);
+				// a two-handed weapon has to beat a one-handed one and what the off-hand adds
+				if(sl == $slot[weapon] && weapon_hands(p.it) > 1 && (out contains $slot[off-hand])) v -= adds(out[$slot[off-hand]]);
+				if(v > most) { most = v; best = p.it; }
+			}
+			foreach mod in caps total[mod] += gearValue(best, mod);
+			out[sl] = best;
+			if(best != was) changed = true;
+		}
+		if(!changed) break;
+	}
+	return out;
+}
+
+// The best outfit to farm a pearl zone in: of those that survive, the one whose pearls cost least in turns and Meat over
+// AUTOKOL_PEARL_DAYS. None survive: the least dangerous, with safe false. Without pearl, the same for farming Meat there
+// (AUTOKOL_SEA_FARM_TURNS a day): Meat drop, item drop and Better Diver instead of resistance.
+autokol_seaFit autokol_planSeaFit(location zone, boolean pearl)
+{
+	string resMod = autokol_hintModifier(AUTOKOL_PEARL_ZONES[zone] + " resistance");
+	// The Old Man's tank takes the back slot when nothing we own breathes underwater: the plan wears it, and its price is
+	// the sea kit's (autokol_seaKitMeat). Breathing is asked for ourselves only: "sea" wants it of the familiar too, whose
+	// bathysphere the Old Man gives on the first visit, so before that no outfit at all would pass.
+	item tank = $item[old SCUBA tank];
+	item[slot] fixed;
+	float least = 999999.0;
+	float[string] plain = statementWeights("moxie, 0.5 hp, 3 dr, 0.1 da, " + my_primestat());
+	foreach it in $items[]
+	{
+		slot sl = to_slot(it);
+		if(sl == $slot[none] || sl == $slot[familiar] || available_amount(it) == 0 || !can_equip(it) || !boolean_modifier(it, "Adventure Underwater")) continue;
+		float loses = slotBarOf(sl, plain, false) - gearScore(it, plain);		// what wearing it costs its slot
+		if(loses < least) { least = loses; clear(fixed); fixed[sl] = it; }
+	}
+	boolean breather = count(fixed) > 0;
+	if(!breather) fixed[$slot[back]] = tank;
+	float meatPoint = autokol_zoneBaseMeat(zone) / 100.0;
+	float itemPoint = autokol_zoneItemMeat(zone, 1) / 100.0;
+	string rules = "moxie, 0.5 hp, 3 dr, 0.1 da";
+	// what one point of the balance asks for: resistance for a pearl, else drops, Meat as the unit
+	string pays(float weight)
+	{
+		if(pearl) return ", " + to_string(weight, "%.1f") + " " + AUTOKOL_PEARL_ZONES[zone] + " resistance " + AUTOKOL_PEARL_RES + "max";
+		float drop = meatPoint > 0 ? weight * itemPoint / meatPoint : weight;
+		return ", " + to_string(weight, "%.1f") + " meat, " + to_string(drop, "%.2f") + " item, " + to_string(weight + drop, "%.1f") + " better diver "
+			+ round(0 - numeric_modifier("Loc:" + zone, "Meat Drop Penalty")) + "max";
+	}
+	string[int] modes;
+	if(autokol_strongestSpell($monster[none], false) != $skill[none]) modes[0] = "spell";
+	modes[count(modes)] = "weapon";
+	float turnValue = autokol_turnValue(my_meat());
+	autokol_seaFit best;
+	best.danger = 999999.0;
+	boolean owned = false;
+	string wasMode = autokol_attackMode;
+	item[slot] worn = autokol_outfitNow();
+	autokol_route[item] routes;
+	autokol_hint[int] noHints;
+	clear(autokol_shopSkip);
+	boolean wasBuyOnly = autokol_buyOnly;
+	// planned as if there: some gear gives its Meat only underwater (the anemoney clip), and KoLmafia, and our kept
+	// modifiers (autokol_modCol), read it by where we are
+	location here = my_location();
+	try
+	{
+		set_location(zone);
+		clear(autokol_modCol);
+		autokol_buyOnly = true;		// the sea waits for this gear, so what's sold is bought
+		float[monster] mobs = autokol_gearMonsters(zone, $monster[none]);
+		foreach i, mode in modes
+		foreach cap in $ints[0, 1000, 5000, 25000, 100000, 300000]
+		foreach weight in (pearl ? $floats[0.0, 10.0, 40.0] : $floats[0.0, 2.0, 10.0])
+		{
+			autokol_attackMode = mode;
+			string stmt = rules + (mode == "spell" ? ", mysticality, spell damage percent, 0.5 spell damage"
+				: ", " + current_hit_stat().to_string().to_lower_case() + ", weapon damage percent, weapon damage") + (weight > 0 ? pays(weight) : "");
+			autokol_seaFit fit;
+			// each missing piece by the getter's route, bought or made; one it can't get now is left out and the outfit
+			// put together again
+			boolean sold = false;
+			for tries from 1 to 10
+			{
+				clear(fit.outfit);
+				foreach sl, it in autokol_shopOutfit(stmt, cap, fixed) fit.outfit[sl] = it;
+				fit.cost = 0;
+				sold = true;
+				boolean gloved = false;		// a staff's route pays for its glove
+				foreach sl, it in fit.outfit
+				{
+					if(it == $item[none] || available_amount(it) > 0 || it == tank) continue;
+					if(!(routes contains it)) routes[it] = autokol_planGet(it, 1, 1000000000);
+					autokol_route r = routes[it];
+					if(!r.ok || !r.now || r.how == "farm")
+					{
+						autokol_shopSkip[it] = true;
+						sold = false;
+						continue;
+					}
+					fit.cost += autokol_routeCost(r);
+					if(r.mallParts contains $item[special sauce glove]) gloved = true;
+				}
+				if(gloved && available_amount($item[special sauce glove]) == 0) fit.cost -= autokol_routeCost(routes[$item[special sauce glove]]);
+				if(sold) break;
+			}
+			if(!sold) continue;
+			autokol_tryOutfit(fit.outfit);
+			fit.res = numeric_modifier(resMod);
+			foreach sl, it in fit.outfit fit.res += gearValue(it, resMod) - gearValue(worn[sl], resMod);
+			fit.danger = autokol_dangerShare(zone, $monster[none]);
+			fit.safe = autokol_zoneSurvivable(zone, $monster[none]) && fit.danger < AUTOKOL_SEA_SHARE && (breather || can_equip(tank));
+			fit.fights = autokol_pearlFights(fit.res);
+			if(fit.safe && fit.cost == 0) owned = true;
+			float meatDrop = numeric_modifier("Meat Drop");
+			float itemDrop = numeric_modifier("Item Drop");
+			float diver = max(0.0, numeric_modifier("Better Diver"));	// negative with none on: KoLmafia gives the zone's penalty
+			foreach sl, it in fit.outfit
+			{
+				meatDrop += gearValue(it, "Meat Drop") - gearValue(worn[sl], "Meat Drop");
+				itemDrop += gearValue(it, "Item Drop") - gearValue(worn[sl], "Item Drop");
+				diver += gearValue(it, "Better Diver") - gearValue(worn[sl], "Better Diver");
+			}
+			fit.drops = autokol_seaDrops(zone, meatDrop, itemDrop, diver);
+			// the shared fight model's whole cost of a fight there in it, as gear is chosen in play (autokol_wearFor): HP, MP,
+			// and the fights it would lose, at what a won one brings
+			autokol_gearCtx c = autokol_gearContext(noHints, mode);
+			c.gain = autokol_zoneBaseMeat(zone) + fit.drops;
+			fit.recovery = c.gain - autokol_zoneFightValue(mobs, c);
+			clear(autokol_modDelta);
+			fit.total = fit.cost + AUTOKOL_PEARL_DAYS * (pearl ? fit.fights * (turnValue - fit.drops + fit.recovery)
+				: AUTOKOL_SEA_FARM_TURNS * (fit.recovery - fit.drops));
+			if((fit.safe && (!best.safe || fit.total < best.total)) || (!fit.safe && !best.safe && fit.danger < best.danger)) best = fit;
+		}
+	}
+	finally
+	{
+		autokol_attackMode = wasMode;
+		autokol_buyOnly = wasBuyOnly;
+		clear(autokol_modDelta);
+		set_location(here);
+		clear(autokol_modCol);
+	}
+	best.owned = owned;
+	string missing = "";
+	foreach sl, it in best.outfit if(it != $item[none] && it != tank && available_amount(it) == 0) missing += (missing == "" ? "" : ", ") + it;
+	print("autokol: " + zone + ": " + (best.safe ? "we survive it" : "nothing we could buy survives it yet") + " (its worst fight takes about "
+		+ round(100 * best.danger) + "% of our HP), " + (pearl ? AUTOKOL_PEARL_ZONES[zone] + " resistance " + round(best.res) + ", " + best.fights + " won fights a pearl"
+			: "a fight there pays about " + round(best.drops) + " in drops over the monsters' own Meat")
+		+ ", about " + round(best.recovery) + " Meat a fight in HP and MP"
+		+ (missing == "" ? ", in gear we own." : ", once we have " + missing + " (" + best.cost + " Meat)."), "blue");
+	return best;
+}
+
+// Buys a plan's missing pieces. True when they're all ours.
+boolean autokol_buySeaFit(autokol_seaFit fit)
+{
+	foreach sl, it in fit.outfit
+	{
+		if(it == $item[none] || it == $item[old SCUBA tank] || available_amount(it) > 0) continue;
+		autokol_buyOnly = true;
+		autokol_route r = autokol_planGet(it, 1, my_meat());
+		autokol_buyOnly = false;
+		if(!r.ok || !r.now || r.how == "farm") return false;
+		print("autokol: for the pearl zones: " + it + ", " + autokol_routeText(r) + ".", "blue");
+		if(!autokol_doGet(it, 1, r)) return false;
+	}
+	return true;
+}
+
+// The gate to the sea while an account is setting up: an outfit we own survives The Briniest Deepests. Asked once the
+// rest of autokol_seaMeat is in hand; what it finds missing is bought, or saved for. Worked out again after a level, 30
+// turns, or once what it asked for has been saved.
+boolean autokol_seaReady()
+{
+	if(!autokol_settingUp()) return true;
+	string[int] at = split_string(get_property("_autokol_seaChecked"), ":");		// "<turn>:<level>:<ready>:<Meat wanted>"
+	if(count(at) == 4)
+	{
+		if(at[2] == "true") return true;
+		if(at[1].to_int() == my_level() && my_turncount() - at[0].to_int() < 30 && (at[3].to_int() == 0 || my_meat() < at[3].to_int())) return false;
+	}
+	remove_property("_autokol_seaGearNeed");
+	autokol_seaFit fit = autokol_planSeaFit($location[The Briniest Deepests], true);
+	boolean ready = fit.safe && fit.cost == 0;
+	int want = 0;
+	if(fit.safe && fit.cost > 0)
+	{
+		if(my_meat() - fit.cost >= autokol_seaMeat()) ready = autokol_buySeaFit(fit);
+		else
+		{
+			set_property("_autokol_seaGearNeed", fit.cost);
+			want = autokol_seaMeat();
+			print("autokol: no sea without that gear, so farming Meat to " + want + ".", "blue");
+		}
+	}
+	else if(!fit.safe) print("autokol: no sea yet: more levels and Meat first. Checked again after a level or 30 turns.", "blue");
+	set_property("_autokol_seaChecked", my_turncount() + ":" + my_level() + ":" + ready + ":" + want);
+	return ready;
+}
+
+// On a pearl day, before the wish list: gear for each pearl zone, bought when it costs less than the pearls and turns it
+// brings over AUTOKOL_PEARL_DAYS. Returns the Meat still needed for what the budget didn't cover.
+int autokol_pearlGear(int budget)
+{
+	int start = my_meat();
+	int short = 0;
+	float turnValue = autokol_turnValue(my_meat());
+	foreach zone, el in AUTOKOL_PEARL_ZONES
+	{
+		autokol_seaFit fit = autokol_planSeaFit(zone, true);
+		if(!fit.safe || fit.cost == 0) continue;
+		// with gear we own that survives, the plan already weighed its price against the turns it saves; without, the
+		// zone is worth its pearls and the turns a pearl with no resistance would take
+		if(!fit.owned && fit.cost + AUTOKOL_PEARL_DAYS * fit.fights * fit.recovery >= AUTOKOL_PEARL_DAYS * ((autokol_pearlFights(0) - fit.fights) * turnValue + autosell_price($item[unblemished pearl]))) continue;
+		if(fit.cost > budget - (start - my_meat()))
+		{
+			short += fit.cost;
+			continue;
+		}
+		autokol_buySeaFit(fit);
+	}
+	// then Meat and diving gear for the day's other turns, where it earns more than it costs
+	autokol_seaFit farm = autokol_planSeaFit(AUTOKOL_SEA_FARM, false);
+	if(farm.safe && farm.cost > 0 && (farm.owned || farm.total < 0))
+	{
+		if(farm.cost > budget - (start - my_meat())) short += farm.cost;
+		else autokol_buySeaFit(farm);
+	}
+	return short;
+}
+
+// Base Meat a turn in a zone, before our Meat drop: what one percent of Meat drop is a hundredth of.
+float autokol_zoneBaseMeat(location loc)
+{
+	float meat = 0;
+	foreach mob, rate in appearance_rates(loc, false)
+	{
+		if(mob != $monster[none] && rate > 0) meat += rate / 100.0 * meat_drop(mob);
+	}
+	return meat;
+}
+
+// The familiar we own that adds most Meat drop at its weight, with its own equipment if we have it; none if none does.
+float autokol_familiarMeat(familiar fam, int weight)
+{
+	return numeric_modifier(fam, "Meat Drop", weight, $item[none]);
+}
+
+familiar autokol_meatFamiliar()
+{
+	familiar best = $familiar[none];
+	float most = 0;
+	foreach fam in $familiars[]
+	{
+		if(!have_familiar(fam) || !canChangeToFamiliar(fam)) continue;
+		float m = autokol_familiarMeat(fam, familiar_weight(fam) + (available_amount(familiar_equipment(fam)) > 0 ? 5 : 0));
+		if(m > most) { most = m; best = fam; }
+	}
+	return best;
+}
+
+// Dress for Meat in a zone: the Meat familiar, then the shared gear value (autokol_wearFor) with the zone's Meat as its
+// gain, so survival and damage stay priced by the fight model. Gear that lets monsters hit where they couldn't before is
+// turned down: once more with the Moxie that keeps them missing worth a turn's Meat, else the outfit that was on.
+boolean autokol_dressForMeat(location zone)
+{
+	familiar fam = autokol_meatFamiliar();
+	if(fam != $familiar[none] && my_familiar() != fam) use_familiar(fam);
+	item gear = familiar_equipment(my_familiar());
+	if(fam != $familiar[none] && gear != $item[none] && equipped_item($slot[familiar]) != gear && available_amount(gear) > 0) equip($slot[familiar], gear);
+	item[slot] before = autokol_outfitNow();
+	boolean missed = autokol_monstersMiss(zone);
+	string hints = autokol_hoverboardGear("gain " + to_string(autokol_zoneBaseMeat(zone) / 100.0, "%.3f") + " meat");
+	boolean safe()
+	{
+		return (!missed || autokol_monstersMiss(zone)) && autokol_lowHpFightCost(zone, my_maxhp()) >= 0;
+	}
+	if(autokol_wearFor("autokol", zone, $monster[none], hints) && safe()) return true;
+	int wants = my_buffedstat($stat[Moxie]) - autokol_missMlLimit(zone) + monster_level_adjustment();		// the hardest attack + 10
+	string dodge = autokol_needGain("moxie", autokol_zoneBaseMeat(zone) / max(1, wants), wants);
+	if(dodge != "" && autokol_wearFor("autokol", zone, $monster[none], hints + ", " + dodge) && safe()) return true;
+	autokol_wearOutfit(before);
+	print("autokol: no Meat gear keeps us safe in " + zone + ", so the outfit that was on stays.", "blue");
+	return false;
+}
+
+// The turns of farming left to a target, at the zone's Meat in what we wear.
+float autokol_farmTurnsTo(location zone, int target)
+{
+	float rate = autokol_zoneBaseMeat(zone) * (1 + numeric_modifier("Meat Drop") / 100.0);
+	return rate <= 0 ? 0 : max(0.0, (target - my_meat()) / rate);
+}
+
+// Buy the one piece that pays for itself soonest: gear for any slot by what the last dressing's statement gives for it (a
+// point there is a Meat a turn, autokol_gearStatement), the Meat familiar, or its equipment. Only what earns its price
+// back before the target is reached, with at most three quarters of our Meat (autokol_budgetFor's top share). Returns
+// what it got, or none.
+item autokol_buyFarmGear(location zone, int target)
+{
+	float turns = autokol_farmTurnsTo(zone, target);
+	float base = autokol_zoneBaseMeat(zone);
+	int budget = my_meat() * 3 / 4;
+	if(turns <= 0 || autokol_lastGearStmt == "" || autokol_lastGearLoc != zone) return $item[none];
+	item best = $item[none];
+	autokol_route bestRoute;
+	float bestTurns = turns;		// the turns it takes to pay for itself
+	// the Leprechaun: a bowl of lucky charms hatches one half the time (wiki_cache Bowl_of_lucky_charms.md), so two bowls
+	// on average; it starts at 1 pound and gains one for each square of fights, so at half the turns left on average
+	familiar lep = $familiar[Leprechaun];
+	item bowl = $item[bowl of lucky charms];
+	familiar fam = autokol_meatFamiliar();
+	float famMeat = fam == $familiar[none] ? 0.0 : autokol_familiarMeat(fam, familiar_weight(fam));
+	if(!have_familiar(lep) && fullness_limit() - my_fullness() >= 1)
+	{
+		int price = autokol_mallPrice(bowl);
+		float gain = base * (autokol_familiarMeat(lep, min(20, max(1, floor(square_root(turns / 2))))) - famMeat) / 100.0;
+		if(price > 0 && price <= budget && gain > 0 && 2 * price / gain < bestTurns)
+		{
+			best = bowl;
+			bestTurns = 2 * price / gain;
+			bestRoute = autokol_planGet(bowl, 1, budget);
+		}
+	}
+	item famGear = familiar_equipment(fam);
+	if(famGear != $item[none] && available_amount(famGear) == 0)
+	{
+		autokol_route r = autokol_planGet(famGear, 1, budget);
+		float gain = base * (autokol_familiarMeat(fam, familiar_weight(fam) + 5) - famMeat) / 100.0;
+		if(r.ok && r.now && r.how != "farm" && gain > 0 && r.meat / gain < bestTurns)
+		{
+			best = famGear;
+			bestTurns = r.meat / gain;
+			bestRoute = r;
+		}
+	}
+	autokol_spanReset();
+	clear(autokol_barCache);
+	float[string] w = statementWeights(autokol_lastGearStmt);
+	float[item] gains;
+	item[int] order;
+	float[item] guess;		// turns to pay for itself at the last known price, which orders the real look-ups
+	foreach i, it in autokol_allGear()
+	{
+		if(!gearCandidate(it)) continue;
+		float g = slotGain(it, w);
+		if(g <= 0) continue;
+		int last = autokol_knownPrice(it);
+		if(last < 0) continue;
+		if(last > budget || last / g >= turns) continue;
+		gains[it] = g;
+		guess[it] = last / g;
+		order[count(order)] = it;
+	}
+	sort order by guess[value];
+	int looked = 0;
+	foreach i, it in order
+	{
+		if(looked >= 15 || guess[it] >= bestTurns) break;
+		looked += 1;
+		float useful = boolean_modifier(it, "Breakable") ? min(turns, to_float(AUTOKOL_BREAKABLE_TURNS))
+			: boolean_modifier(it, "Lasts Until Rollover") ? min(turns, to_float(my_adventures())) : turns;
+		autokol_route r = autokol_planGet(it, 1, budget);
+		if(!r.ok || !r.now || r.how == "farm") continue;
+		float back = r.meat / gains[it] + max(0, r.turns - free_crafts());
+		if(back < useful && back < bestTurns)
+		{
+			best = it;
+			bestTurns = back;
+			bestRoute = r;
+		}
+	}
+	if(best == $item[none]) return best;
+	print("autokol: Meat gear: " + best + ", " + autokol_routeText(bestRoute) + ", pays for itself in about " + ceil(bestTurns)
+		+ " of the " + round(turns) + " turns to " + target + " Meat.", "blue");
+	if(!autokol_doGet(best, 1, bestRoute)) return $item[none];
+	if(best == bowl)
+	{
+		eat(1, bowl);
+		hatchNewFamiliars();
+	}
+	clear(autokol_gearChosen);		// dressed again with it
+	return best;
+}
+
+// A Meat potion that earns more than it costs over its turns, or those left to the target: the Mad Tea Party's Dances
+// with Tweedles (a hat with 22 letters; wiki_cache The_Mad_Tea_Party.md), then the mall's potions, best profit first. None
+// that takes an organ, adds Monster Level or costs a stat or HP.
+int AUTOKOL_TEA_LETTERS = 22;
+boolean autokol_teaHat(item it)
+{
+	return to_slot(it) == $slot[hat] && can_equip(it) && length(create_matcher("\\s", it.to_string()).replace_all("")) == AUTOKOL_TEA_LETTERS;
+}
+
+boolean autokol_buyMeatPotions(location zone, int target)
+{
+	boolean any = false;
+	float base = autokol_zoneBaseMeat(zone);
+	float turns = min(autokol_farmTurnsTo(zone, target), to_float(my_adventures()));
+	item drink = $item[&quot;DRINK ME&quot; potion];
+	if(!get_property("_madTeaParty").to_boolean() && have_effect($effect[Dances with Tweedles]) == 0)
+	{
+		item hat = $item[none];
+		int hatPrice = 0;
+		foreach it in $items[]
+		{
+			if(!autokol_teaHat(it)) continue;
+			if(available_amount(it) > 0) { hat = it; hatPrice = 0; break; }
+			int p = is_tradeable(it) ? historical_price(it) : 0;
+			if(p > 0 && (hat == $item[none] || p < hatPrice)) { hat = it; hatPrice = p; }
+		}
+		if(hat != $item[none] && available_amount(hat) == 0) hatPrice = autokol_mallPrice(hat);
+		boolean inside = have_effect($effect[Down the Rabbit Hole]) > 0;
+		int cost = hatPrice + (inside || item_amount(drink) > 0 ? 0 : autokol_mallPrice(drink));
+		float worth = base * numeric_modifier($effect[Dances with Tweedles], "Meat Drop") / 100.0 * min(turns, 30.0);
+		boolean priced = available_amount(hat) > 0 || hatPrice > 0;
+		if(hat != $item[none] && priced && (inside || item_amount(drink) > 0 || autokol_mallPrice(drink) > 0) && worth > cost && cost <= my_meat() * 3 / 4)
+		{
+			print("autokol: the Mad Tea Party for Dances with Tweedles: worth about " + round(worth) + " Meat here for " + cost + ".", "blue");
+			boolean hold(item it)
+			{
+				if(available_amount(it) > 0) return true;
+				autokol_route r = autokol_planGet(it, 1, my_meat() * 3 / 4);
+				return r.ok && r.now && autokol_doGet(it, 1, r);
+			}
+			if(hold(hat) && (inside || hold(drink))) any = cli_execute("try; hatter " + AUTOKOL_TEA_LETTERS);
+		}
+	}
+	for n from 1 to 5
+	{
+		item best = $item[none];
+		float most = 0;
+		foreach it in $items[]
+		{
+			if(!it.usable || !it.tradeable || it.fullness + it.inebriety + it.spleen > 0) continue;
+			effect e = effect_modifier(it, "Effect");
+			if(e == $effect[none] || have_effect(e) > 0) continue;
+			float pct = numeric_modifier(e, "Meat Drop");
+			if(pct <= 0 || numeric_modifier(e, "Monster Level") > 0) continue;
+			boolean costs = false;
+			foreach m in $strings[Muscle, Mysticality, Moxie, Muscle Percent, Mysticality Percent, Moxie Percent, Maximum HP, Maximum HP Percent]
+			{
+				if(numeric_modifier(e, m) < 0) costs = true;
+			}
+			int price = item_amount(it) > 0 ? 0 : historical_price(it);
+			if(costs || (price <= 0 && item_amount(it) == 0) || price > my_meat() * 3 / 4) continue;
+			float profit = base * pct / 100.0 * min(turns, numeric_modifier(it, "Effect Duration")) - price;
+			if(profit > most) { most = profit; best = it; }
+		}
+		if(best == $item[none]) break;
+		autokol_route r = autokol_planGet(best, 1, min(my_meat() * 3 / 4, floor(most + (item_amount(best) > 0 ? 0 : historical_price(best)))));
+		if(!r.ok || !r.now || r.how == "farm" || r.turns > 0) break;
+		print("autokol: Meat potion: " + best + ", " + autokol_routeText(r) + ", earns about " + round(most) + " Meat more than it costs here.", "blue");
+		if(!autokol_doGet(best, 1, r) || !use(1, best)) break;
+		any = true;
+	}
+	return any;
+}
+
+// The setup's upgrade check, in place of autokol_upgrade while it farms (the quest gear that buys would eat the savings).
+// The gear pass itself waits for the farm's zone (autokol_setupFarmTurn).
+void autokol_setupCheck()
+{
+	openContainers();
+	hatchNewFamiliars();
+	set_property("_autokol_farmGearDue", true);
+}
+
+// Buys the store once it can be paid for. A refusal (buyStore says why) isn't asked again today, and isn't saved for.
+void autokol_setupStore()
+{
+	if(!autokol_settingUp() || !autokol_storeWanted() || my_level() < 9 || my_meat() < AUTOKOL_STORE_PRICE) return;
+	if(!buyStore()) set_property("_autokol_storeRefused", true);
+}
+
+// One Meat turn of the setup in a zone: dressed for Meat, buying what pays when a check is due. The fight is the shared
+// filter's (autokol_spellFilter), the one the gear was valued on. autoscend's pre-adventure script dresses by the
+// statement, so the statement is the outfit itself, piece by piece, and the familiar is locked in.
+boolean autokol_setupFarmTurn(location zone)
+{
+	resetState();		// as autokol_nemesisStep: autoscend's loop no longer does it after the King
+	boolean dressed = autokol_dressForMeat(zone);
+	if(dressed && get_property("_autokol_farmGearDue").to_boolean())
+	{
+		set_property("_autokol_farmGearDue", false);
+		int target = autokol_seaMeat();
+		boolean gearLeft = true;
+		for n from 1 to 12
+		{
+			item got = autokol_buyFarmGear(zone, target);
+			if(got == $item[none]) { gearLeft = false; break; }
+			if(!autokol_dressForMeat(zone)) break;
+			if(to_slot(got) != $slot[none] && equipped_amount(got) == 0)
+			{
+				print("autokol: the " + got + " isn't in the outfit it was bought for, so no more Meat gear this check.", "red");
+				break;
+			}
+		}
+		if(!gearLeft) autokol_buyMeatPotions(zone, target);
+	}
+	string pins = "-tie";
+	boolean[item] seen;
+	foreach sl in $slots[hat, weapon, off-hand, back, shirt, pants, acc1, acc2, acc3, familiar]
+	{
+		item it = equipped_item(sl);
+		if(it != $item[none] && !(seen contains it)) pins += ",+equip " + it;
+		seen[it] = true;
+	}
+	set_property("auto_maximize_current", pins);
+	if(my_familiar() != $familiar[none] && handleFamiliar(my_familiar())) set_property("auto_disableFamiliarChanging", true);
+	return autokol_fallbackAdventure(zone, "autokol_spellFilter");
+}
+
 // ---- Speed-run preparation (`autokol speedprep`) ----
 // The tail of a run's last day, after the King, gets the next run ready to be a speed run (user, 2026-12-01: "if a run
 // finishes in 3.1 days, we can spend 0.9 day preparing for a fast run, then do the next one faster, 2.x, so each pair of
@@ -3940,4 +4742,41 @@ void autokol_prevalhalla(boolean make, int budgetOverride)
 			if(!made) break;
 		}
 	}
+}
+
+// What an item the setup's budget didn't cover would cost, when Meat is all it waits for; 0 when something else stops it.
+int autokol_waitCost(item it, int budget)
+{
+	autokol_route r = autokol_planGet(it, 1, 1000000);
+	return r.ok && r.now && r.how != "held" && r.meat > budget ? r.meat : 0;
+}
+
+// The setup's last step: everything on the shop's list is bought (short: the Meat it still needs), the Gelatinous
+// Cubeling is ours or dearer than we pay, and the next run's food (autokol_planDiet) can be paid for over
+// AUTOKOL_SEA_MEAT. Then the setup is done for good and we say so; the jump stays the player's.
+void autokol_setupDone(int short)
+{
+	familiar cubeling = $familiar[Gelatinous Cubeling];
+	int most = get_property("autokol_cubelingMaxPrice") == "" ? 300000 : get_property("autokol_cubelingMaxPrice").to_int();
+	int cube = have_familiar(cubeling) ? 0 : mall_price($item[dried gelatinous cube]);
+	if(cube < 0 || cube > most) cube = 0;		// not for sale, or over our limit: not waited for
+	int food = 0;
+	if(short == 0 && cube == 0)
+	{
+		int[item] want;
+		foreach i, it in autokol_planDiet() want[it] += 1;
+		foreach it, n in want food += max(0, n - item_amount(it)) * max(0, historical_price(it));
+	}
+	int spare = my_meat() - AUTOKOL_SEA_MEAT;
+	if(short == 0 && cube == 0 && spare >= food)
+	{
+		set_property("autokol_setup", "done");
+		set_property("auto_shoppingListBought", my_ascensions());
+		remove_property("autokol_wishList");
+		print("autokol: READY TO ASCEND. The store, the wish list and the stock are bought, and there's Meat for the next run's food (about "
+			+ food + "). From here the shop keeps to a tenth of our Meat a life.", "green");
+		return;
+	}
+	print("autokol: not ready to ascend yet: " + (short > 0 ? short + " Meat for the pearl zones' gear, the wish list and stock" : cube > 0 ? cube + " Meat for the " + cubeling
+		: food + " Meat for the next run's food") + ", with " + max(0, spare) + " to spend.", "blue");
 }

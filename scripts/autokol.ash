@@ -676,8 +676,12 @@ boolean autokol_betweenTurns()
 	if(why != "")
 	{
 		print("autostart: running the upgrade check (" + why + ").", "blue");
-		autokol_noteKit();		// the quest test ahead our gear and buffs can't pass yet, for the check to go for
-		autokol_upgrade();
+		if(autokol_settingUp() && !autokol_nemesisWanted()) autokol_setupCheck();	// a new account saving up after its King
+		else
+		{
+			autokol_noteKit();		// the quest test ahead our gear and buffs can't pass yet, for the check to go for
+			autokol_upgrade();
+		}
 		set_property("_autokol_checkDue", false);
 		set_property("_autokol_lastCheckTurn", my_turncount());
 	}
@@ -930,8 +934,6 @@ int autokol_sealsWorthSummoning()
 	return worth;
 }
 
-int AUTOKOL_SEA_MEAT = 20000;	// Meat on hand to go to the sea after the Nemesis; under it, the Meat farm
-
 // Milk of magnesium we can't afford (user, 2026-12-31: "skip the milk"). Out of Ronin vanilla autoscend buys one before a
 // meal and at bedtime, and aborts when it costs more than the Meat on hand ("Don't have enough meat to restock, big sad"):
 // that stopped autogrim1 at turn 179 with 563 Meat, 9 adventures and nothing eaten. The fork goes without it.
@@ -1028,7 +1030,8 @@ void autokol_play()
 	// just farm the sea"), with a turn limit or without: the rest of the Nemesis first, a step a turn
 	// (autokol_nemesisStep), then the sea ("autosea farm": its quest goes past the boot only for an item we don't own,
 	// then it farms). Under AUTOKOL_SEA_MEAT, or while the Nemesis waits for its assassins, the turns farm Meat in
-	// autokol's own Meat zone. The Nemesis comes first whenever the King falls, in the middle of a run too: on 2026-12-27 autogrim
+	// autokol's own Meat zone. An account's first King comes with more to save for (autokol_seaMeat, "Setting up a new
+	// account" in autokol_upgrade.ash). The Nemesis comes first whenever the King falls, in the middle of a run too: on 2026-12-27 autogrim
 	// freed the King partway through 50 turns and spent the rest in The Oasis, with the Nemesis waiting for the next
 	// start (user: "it should have either stopped or started on nemesis").
 	if(inAftercore())
@@ -1056,8 +1059,10 @@ void autokol_play()
 			// 2026-12-27: "After nemesis it's generally time to go to the sea not meatfarm", "we don't want to go to the
 			// sea with less than" 20,000 Meat). A Nemesis still waiting for its assassins farms Meat: they don't come
 			// underwater. autosea is run by main, once autokol's settings are put back; the diet and bedtime are its own.
-			if(!autokol_nemesisWanted() && marty == $item[none] && my_meat() >= AUTOKOL_SEA_MEAT)
+			autokol_setupStore();
+			if(!autokol_nemesisWanted() && marty == $item[none] && my_meat() >= autokol_seaMeat() && autokol_seaReady())
 			{
+				if(autokol_settingUp()) set_property("autokol_setupSea", my_ascensions());
 				string sea = "autosea farm" + (limited ? " " + (get_property("_autokol_stopAtTurn").to_int() - my_turncount()) : "");
 				set_property("_autokol_seaCommand", sea);
 				print("autokol: after the King and the Nemesis, with " + my_meat() + " Meat: on to the sea (" + sea + ").", "blue");
@@ -1084,7 +1089,7 @@ void autokol_play()
 			}
 			// Marty's Quest before the sea, with the Meat the sea would want (user, 2026-12-28: "if gear is missing then all the
 			// way to collect the missing gear"). A step it can't take leaves it for this start.
-			if(marty != $item[none] && my_meat() >= AUTOKOL_SEA_MEAT)
+			if(marty != $item[none] && my_meat() >= autokol_seaMeat())
 			{
 				resetState();		// as autokol_nemesisStep: autoscend's loop no longer does it after the King
 				set_property("_autokol_inTurn", true);
@@ -1104,7 +1109,7 @@ void autokol_play()
 			// whether an adventure happened, by autoscend's autoAdv (adv1, or a new encounter or turn),
 			// not my_turncount() before and after: a choice skipped on the Airship ("Hammering the Armory", turn 2319 on
 			// 2026-12-04) used a turn the count hadn't caught up with yet, and the zone was closed for the run
-			boolean played = autokol_fallbackAdventure(zone);
+			boolean played = autokol_settingUp() ? autokol_setupFarmTurn(zone) : autokol_fallbackAdventure(zone);
 			set_property("_autokol_inTurn", false);
 			if(!played)
 			{

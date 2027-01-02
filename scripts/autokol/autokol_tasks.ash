@@ -2954,7 +2954,8 @@ boolean autokol_hitsCostNothing(location loc, monster mob)
 //    is usually done ... cap this to one hit kills");
 //  - a hint's gain (Meat a turn a point on a won fight, as the caller prices it) times the chance to win; resistance at
 //    most 20 a point (user: "no resist weighting above 20");
-//  - regen: autokol_regenWeights (an HP at the cheapest heal, an MP at the cheapest MP, capped at what's missing);
+//  - regen: autokol_regenWeights (an HP at the cheapest heal, an MP at the cheapest MP, capped at what will be missing
+//    after the fight, as V counts it: autokol_regenCounts);
 //  - a hint's need (no price: wanted, such as -combat for a noncombat or item drop for a quest drop): 40% of the score;
 // and no term may then make up more than 40% of the gear's score on the gear worn, unless no monster there can hurt us.
 // Spell gear and weapon gear are both tried where we know a damage spell, each maximized and valued by V, and the better
@@ -3209,7 +3210,19 @@ record autokol_gearCtx
 	float lossCost;		// what a lost fight costs besides its gain and the HP its hits took (autokol_lossCost)
 	float gain;
 	string mode;
+	float hpMissing;	// HP and MP short of full now, HP less what the healing pet gives back (autokol_regenCounts)
+	float mpMissing;
 };
+
+// The regen a turn that counts, in the fight model and in the gear weights alike (user, 2027-01-02: "align gear weights
+// with hp regen, a mismatch can cause one thing to get bought and another worn"): up to what is missing once the fight is
+// over, which is what's missing now and what the fight takes. Until then the weights stopped at what was missing now, so
+// at full HP regen was worth nothing however hard the zone hit (22 of autogrim's 44 gear choices on 2026-12-30), and the
+// model counted no HP regen at all and MP regen only up to the spells cast.
+float autokol_regenCounts(float regen, float missing, float taken)
+{
+	return min(max(0.0, regen), max(0.0, missing) + max(0.0, taken));
+}
 
 // What losing a fight costs besides the gain it didn't bring and the HP its hits took, which autokol_fightValue charges at
 // the flat price of an HP however the fight ends: the turn, and getting rid of Beaten Up, by Tongue of the Walrus's MP
@@ -3334,6 +3347,20 @@ float autokol_hitTried(monster m)
 float autokol_dmgOverride = -1;
 float autokol_lastLose = 0;
 float autokol_lastHurt = 0;		// the chance the last fight valued costs HP: a hit lands before it ends
+float autokol_lastHpTaken = 0;	// the HP it takes on average, and the MP we cast
+float autokol_lastMpUsed = 0;
+
+// a fight's HP and MP in Meat, less the regen that counts; it also keeps them for the gear weights' caps
+float autokol_recoveryCost(float hpTaken, float mpUsed, autokol_gearCtx c)
+{
+	autokol_lastHpTaken = hpTaken;
+	autokol_lastMpUsed = mpUsed;
+	float hpRegen = (autokol_mod("HP Regen Min") + autokol_mod("HP Regen Max")) / 2;
+	float mpRegen = (autokol_mod("MP Regen Min") + autokol_mod("MP Regen Max")) / 2;
+	return (hpTaken - autokol_regenCounts(hpRegen, c.hpMissing, hpTaken)) * c.hpPrice
+		+ (mpUsed - autokol_regenCounts(mpRegen, c.mpMissing, mpUsed)) * c.mpPrice;
+}
+
 float autokol_fightValue(monster m, autokol_gearCtx c)
 {
 	if(autokol_flees(m))
@@ -3341,7 +3368,7 @@ float autokol_fightValue(monster m, autokol_gearCtx c)
 		// fled by the zone's rule: nothing gained, a hit if it moves first, never lost
 		autokol_lastLose = 0;
 		autokol_lastHurt = autokol_monsterHitChance(m) > 0 && autokol_monsterDamage(m) > 0 ? 1 - autokol_jumpChance(m) : 0;
-		return 0 - autokol_hitExposure(m, 1) * autokol_monsterHitChance(m) * autokol_hitTried(m) * c.hpPrice;
+		return 0 - autokol_recoveryCost(autokol_hitExposure(m, 1) * autokol_monsterHitChance(m) * autokol_hitTried(m), 0, c);
 	}
 	if(m == $monster[wild seahorse])
 	{
@@ -3349,7 +3376,7 @@ float autokol_fightValue(monster m, autokol_gearCtx c)
 		float tameActs = autokol_hitExposure(m, AUTOKOL_TAME_ROUNDS);
 		autokol_lastLose = 0;
 		autokol_lastHurt = 1 - autokol_jumpChance(m);
-		return c.gain - tameActs * autokol_monsterHitChance(m) * autokol_hitTried(m) * c.hpPrice;
+		return c.gain - autokol_recoveryCost(tameActs * autokol_monsterHitChance(m) * autokol_hitTried(m), 0, c);
 	}
 	float d = autokol_modeDamage(m, c.mode);
 	if(autokol_dmgOverride >= 0) d = autokol_dmgOverride;
@@ -3395,9 +3422,8 @@ float autokol_fightValue(monster m, autokol_gearCtx c)
 	autokol_lastHurt = (hit <= 0 || p <= 0) ? 0 : 1 - (1 - min(1.0, p)) ** min(30.0, acts);
 	// every round after the first costs a little (1% of a turn's value): a faster kill is slightly better, and a slope
 	// leads up to the round-30 loss (user, 2026-12-21: "it's rude to the kol servers to make them work harder than they need")
-	// MP the gear regenerates in a turn costs nothing (user, 2026-12-21: the Staff of Frozen Lard's 15-20 MP a turn)
-	float mpRegen = (autokol_mod("MP Regen Min") + autokol_mod("MP Regen Max")) / 2;
-	return (1 - lose) * c.gain - acts * p * hit * c.hpPrice - max(0.0, mpUsed - mpRegen) * c.mpPrice
+	// HP and MP the gear regenerates in a turn cost nothing (user, 2026-12-21: the Staff of Frozen Lard's 15-20 MP a turn)
+	return (1 - lose) * c.gain - autokol_recoveryCost(acts * p * hit, mpUsed, c)
 		- max(0.0, rounds - 1) * 0.01 * c.turnValue
 		- lose * c.lossCost;
 }
@@ -3776,6 +3802,9 @@ autokol_gearCtx autokol_gearContext(autokol_hint[int] hs, string mode)
 	// 48 Briniest Deepests fights at the least pearl progress, each gear line "asking for 0% of the gains").
 	c.gain = gains ? gain : c.turnValue;
 	c.mode = mode;
+	float pet = my_familiar() == autokol_hpFamiliar() ? max(0.0, autokol_petHealPerFight()) : 0.0;
+	c.hpMissing = max(0.0, my_maxhp() - my_hp() - pet);
+	c.mpMissing = max(0.0, to_float(my_maxmp() - my_mp()));
 	return c;
 }
 
@@ -3797,6 +3826,8 @@ string autokol_gearStatement(location loc, monster mon, string hints, string mod
 	boolean[string] capped;
 	float[string] cap;
 	float hurt = 0;			// the chance a fight here costs HP
+	float hpTaken = 0;		// what a fight here takes on average, for the regen caps
+	float mpUsed = 0;
 	boolean[string] fightTerm;	// survival, damage and regen terms; the rest (gains, needs) are non-combat
 	boolean[string] gainTerm;
 	autokol_gearWin = 1;
@@ -3807,6 +3838,8 @@ string autokol_gearStatement(location loc, monster mon, string hints, string mod
 		{
 			autokol_fightValue(m, c);
 			win += rate * (1 - autokol_lastLose);
+			hpTaken += rate * autokol_lastHpTaken;
+			mpUsed += rate * autokol_lastMpUsed;
 			if(!autokol_hitsCostNothing(loc, m)) hurt += rate * autokol_lastHurt;
 		}
 		autokol_gearWin = win;
@@ -3874,14 +3907,15 @@ string autokol_gearStatement(location loc, monster mon, string hints, string mod
 		gainTerm[h.key] = true;
 		if(h.capped) { capped[h.key] = true; cap[h.key] = h.cap; }
 	}
-	// regen, priced the same way
+	// regen, priced the same way, up to what will be missing after a fight here, as the model counts it
+	// (autokol_regenCounts): autokol_regenWeights caps it at what's missing now, and the fight takes the rest
 	foreach i, raw in split_string(autokol_regenWeights(true), ",")
 	{
 		autokol_term t = autokol_parseTerm(raw);
 		if(!t.ok) continue;
 		w[t.key] += t.weight;
 		fightTerm[t.key] = true;
-		if(t.capped) { capped[t.key] = true; cap[t.key] = t.cap; }
+		if(t.capped) { capped[t.key] = true; cap[t.key] = t.cap + round(t.key.starts_with("mp") ? mpUsed : hpTaken); }
 	}
 	// a weight that isn't a number (a model edge case) is left out
 	boolean[string] bad;
@@ -6149,6 +6183,8 @@ void autokol_bartenderHandle()
 //     ensure are in stock"): a cottage, a wet stew and WA, which the fork's auto_craftInsteadOfPull made from pulled parts
 //     in runs up to 114, ND, the Wand's other half, and a bartender-in-the-box, which a run uses up (user: "bartender
 //     function should also have been obsoleted").
+int AUTOKOL_CUBELING_KEEP = 20000;	// as AUTOKOL_SEA_MEAT: under it the turns farm Meat instead of the sea
+
 void autokol_buyShoppingList()
 {
 	// once the King is freed, not merely out of Ronin (user, 2026-12-10: "it may have levelled so slowly that ronin has
@@ -6159,10 +6195,35 @@ void autokol_buyShoppingList()
 	{
 		return;
 	}
-	set_property("auto_shoppingListBought", my_ascensions());
-	int budget = get_property("auto_shoppingListBuyMax") == "" ? (my_meat() + my_closet_meat() + my_storage_meat()) / 10
+	// A new account setting up (autokol_upgrade.ash, "Setting up a new account"): nothing until its farm has paid for the
+	// store and the sea, then all Meat over the sea's, at every start until the list is bought (user, 2027-01-01).
+	string setting = "autokol_settingUp";
+	boolean setup = call boolean setting();
+	if(setup)
+	{
+		string now = my_turncount() + ":" + my_meat();
+		if(!autokol_thisLife("autokol_setupSea") || get_property("_autokol_setupShopAt") == now) return;
+		set_property("_autokol_setupShopAt", now);
+	}
+	else set_property("auto_shoppingListBought", my_ascensions());
+	int budget = setup ? max(0, my_meat() - AUTOKOL_CUBELING_KEEP)
+		: get_property("auto_shoppingListBuyMax") == "" ? (my_meat() + my_closet_meat() + my_storage_meat()) / 10
 		: get_property("auto_shoppingListBuyMax").to_int();
 	int spent = 0;
+	int short = 0;		// what the setup's list still needs
+	if(setup)
+	{
+		string pearls = "autokol_pearlGear";		// the pearl zones' gear first: it pays for the rest
+		int had = my_meat();
+		short += call int pearls(budget);
+		spent += max(0, had - my_meat());
+		if(short > 0)		// nothing else until it's bought
+		{
+			string waits = "autokol_setupDone";
+			call void waits(short);
+			return;
+		}
+	}
 	string getNow = "autokol_getNow";		// autokol_upgrade.ash
 	foreach it in $items[cottage, wet stew, WA, ND, bartender-in-the-box]
 	{
@@ -6171,11 +6232,18 @@ void autokol_buyShoppingList()
 		boolean allowed = call boolean allows(it);
 		if(!allowed) continue;
 		int before = my_meat();
-		call boolean getNow(it, min(budget - spent, my_meat() - meatReserve()), it + " for the next ascension's stock");
+		boolean got = call boolean getNow(it, min(budget - spent, my_meat() - meatReserve()), it + " for the next ascension's stock");
 		spent += max(0, before - my_meat());
+		if(setup && !got)
+		{
+			string cost = "autokol_waitCost";		// autokol_upgrade.ash
+			short += call int cost(it, budget - spent);
+		}
 	}
 	string buyWishes = "autokol_buyWishes";
-	call void buyWishes(budget - spent);
+	short += call int buyWishes(budget - spent);
+	string done = "autokol_setupDone";
+	if(setup) call void done(short);
 }
 
 // The Skeleton of Crimbo Past's knucklebones into its shop's food and drink (user, 2026-12-02: "with 2k stock we should
@@ -6212,8 +6280,6 @@ void autokol_knucklebonesToDiet()
 // towards it: with 27 fat loot tokens at the Vending Machine, else from the mall up to autokol_cubelingMaxPrice (300,000;
 // it was 280,000 that day), keeping AUTOKOL_CUBELING_KEEP on hand. Tried at every start after the King, and by
 // `autokol ascend` before the jump. It isn't held to the shop's tenth of our Meat.
-int AUTOKOL_CUBELING_KEEP = 20000;	// as AUTOKOL_SEA_MEAT: under it the turns farm Meat instead of the sea
-
 void autokol_getCubeling()
 {
 	familiar cubeling = $familiar[Gelatinous Cubeling];
